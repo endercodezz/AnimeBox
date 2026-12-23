@@ -21,11 +21,9 @@ frontend/dist/
 frontend/dist-ssr/
 frontend/*.local
 
-# Runtime data — keep directory placeholders only
-/data/*
-!/data/.gitkeep
-/library/*
-!/library/.gitkeep
+# Runtime data — the app creates these directories on start
+/data/
+/library/
 *.db
 *.db-shm
 *.db-wal
@@ -33,8 +31,7 @@ frontend/*.local
 
 # Local upstream reference checkouts are cloned by install/release scripts.
 # AnimeBox compatibility changes belong in tracked patches/, never as hidden edits here.
-/.references/*
-!/.references/.gitkeep
+/.references/
 
 # Portable output — keep release source/spec/docs
 /release/work/
