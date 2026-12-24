@@ -107,8 +107,9 @@ impl Core {
 }
 
 /// Файл удалили, а не отключили диск: папка, в которой он лежал, на месте.
+/// Пустая библиотека бывает на месте отключённого диска, поэтому о пропаже не говорит.
 fn really_gone(path: &Path, library: &Path) -> bool {
-    path.parent().is_some_and(Path::is_dir) || (path.starts_with(library) && library.is_dir())
+    path.parent().is_some_and(Path::is_dir) || (path.starts_with(library) && !subfolders(library).is_empty())
 }
 
 /// Папки тайтлов, а внутри них — `Season 1` из 2.0. Первый сезон раньше второго.
@@ -257,6 +258,8 @@ mod tests {
                 NewFile { id: "animego:/anime/1", number, voice: "", quality: 0, path: &path, size: 1 };
             core.0.store.save_file(&file).unwrap();
         }
+        assert_eq!(core.rescan().unwrap().removed, 0);
+        fs::create_dir_all(root.path().join("library/Другой")).unwrap();
         assert_eq!(core.rescan().unwrap().removed, 1);
         assert_eq!(core.library().unwrap()[0].episodes[0].number, 2.0);
     }
