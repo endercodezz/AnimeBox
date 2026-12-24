@@ -1,0 +1,306 @@
+//! Вся логика AnimeBox без окна: поиск, выбор озвучки, библиотека, история, загрузки.
+#![forbid(unsafe_code)]
+
+mod downloads;
+mod error;
+mod ffmpeg;
+mod files;
+mod settings;
+mod store;
+mod streams;
+
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
+};
+
+use anicli::{Client, Hit, Player, Source, Title};
+use serde::Serialize;
+use tokio::{sync::broadcast, task::JoinSet, time::timeout};
+
+pub use anicli;
+pub use downloads::{Job, JobState};
+pub use error::{Error, Result};
+pub use settings::Settings;
+pub use store::{HistoryItem, LibraryEpisode, LibraryTitle};
+pub use streams::{Playable, Voice};
+
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
+const TITLE_LIFETIME: Duration = Duration::from_secs(15 * 60);
+const PLAYERS_LIFETIME: Duration = Duration::from_secs(10 * 60);
+
+/// Где лежат данные приложения.
+#[derive(Clone, Debug)]
+pub struct Paths {
+    pub data: PathBuf,
+    /// Папка для серий, пока пользователь не выбрал свою.
+    pub library: PathBuf,
+    pub ffmpeg: PathBuf,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Event {
+    Job { job: Job },
+    JobRemoved { id: i64 },
+    LibraryChanged,
+}
+
+#[derive(Clone)]
+pub struct Core(Arc<Inner>);
+
+struct Inner {
+    paths: Paths,
+    store: store::Store,
+    client: Mutex<Client>,
+    titles: Cache<Title>,
+    players: Cache<Vec<Player>>,
+    failures: Mutex<HashMap<String, (u32, Instant)>>,
+    queue: downloads::Queue,
+    events: broadcast::Sender<Event>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SourceResult {
+    pub source: &'static str,
+    pub label: &'static str,
+    pub hits: Vec<FoundTitle>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct FoundTitle {
+    pub id: String,
+    #[serde(flatten)]
+    pub hit: Hit,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TitlePage {
+    pub id: String,
+    pub source: &'static str,
+    pub title: String,
+    pub original: Option<String>,
+    pub poster: Option<String>,
+    pub year: Option<u16>,
+    pub description: String,
+    pub genres: Vec<String>,
+    pub episodes: Vec<EpisodeItem>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EpisodeItem {
+    pub number: f64,
+    pub name: Option<String>,
+    pub position: f64,
+    pub duration: f64,
+    pub downloaded: bool,
+}
+
+impl Core {
+    /// Вызывать внутри tokio: прерванные загрузки сразу продолжаются.
+    pub fn open(paths: Paths) -> Result<Self> {
+        std::fs::create_dir_all(&paths.data)?;
+        let store = store::Store::open(&paths.data.join("animebox.db"))?;
+        let settings = store.settings(&paths.library)?;
+        let core = Self(Arc::new(Inner {
+            client: Mutex::new(Client::new(settings.proxy.as_deref())?),
+            store,
+            paths,
+            titles: Cache::new(TITLE_LIFETIME),
+            players: Cache::new(PLAYERS_LIFETIME),
+            failures: Mutex::default(),
+            queue: downloads::Queue::default(),
+            events: broadcast::channel(256).0,
+        }));
+        core.start_downloads()?;
+        Ok(core)
+    }
+
+    pub fn events(&self) -> broadcast::Receiver<Event> {
+        self.0.events.subscribe()
+    }
+
+    fn emit(&self, event: Event) {
+        // Ошибка значит только то, что никто не слушает.
+        let _ = self.0.events.send(event);
+    }
+
+    fn client(&self) -> Client {
+        lock(&self.0.client).clone()
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
+        self.0.store.settings(&self.0.paths.library)
+    }
+
+    pub fn save_settings(&self, settings: Settings) -> Result<Settings> {
+        let settings = settings.checked()?;
+        let client = Client::new(settings.proxy.as_deref())?;
+        std::fs::create_dir_all(&settings.library)?;
+        self.0.store.save_settings(&settings)?;
+        *lock(&self.0.client) = client;
+        self.pump();
+        Ok(settings)
+    }
+
+    /// Ищет сразу везде. Сбой одного сайта не мешает остальным: у каждого свой результат.
+    pub async fn search(&self, query: &str) -> Vec<SourceResult> {
+        let query = query.trim().to_owned();
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let mut tasks = JoinSet::new();
+        for source in Source::ALL {
+            let (client, query) = (self.client(), query.clone());
+            tasks.spawn(async move {
+                let answer = timeout(SEARCH_TIMEOUT, client.search(source, &query)).await;
+                (source, answer.unwrap_or(Err(anicli::Error::Timeout)))
+            });
+        }
+        let mut answers = HashMap::new();
+        while let Some(answer) = tasks.join_next().await {
+            match answer {
+                Ok((source, answer)) => {
+                    answers.insert(source, answer);
+                }
+                Err(error) => tracing::error!("поиск прерван: {error}"),
+            }
+        }
+        Source::ALL
+            .into_iter()
+            .map(|source| {
+                let answer = answers.remove(&source).unwrap_or(Err(anicli::Error::Parse("поиск")));
+                let (hits, error) = match answer {
+                    Ok(hits) => (hits, None),
+                    Err(error) => {
+                        tracing::warn!("{}: {error}", source.label());
+                        (Vec::new(), Some(error.to_string()))
+                    }
+                };
+                let hits = hits.into_iter().map(|hit| FoundTitle { id: title_id(source, &hit.key), hit });
+                SourceResult { source: source.id(), label: source.label(), hits: hits.collect(), error }
+            })
+            .collect()
+    }
+
+    pub async fn title(&self, id: &str) -> Result<TitlePage> {
+        let (source, _) = parse_id(id)?;
+        let title = self.load_title(id).await?;
+        let history = self.0.store.positions(id)?;
+        let downloaded = self.0.store.downloaded(id)?;
+        let find = |number: f64| history.iter().find(|(n, ..)| *n == number);
+        Ok(TitlePage {
+            id: id.to_owned(),
+            source: source.label(),
+            episodes: title
+                .episodes
+                .iter()
+                .map(|episode| EpisodeItem {
+                    number: episode.number,
+                    name: episode.name.clone(),
+                    position: find(episode.number).map_or(0.0, |(_, position, _)| *position),
+                    duration: find(episode.number).map_or(0.0, |(.., duration)| *duration),
+                    downloaded: downloaded.contains(&episode.number),
+                })
+                .collect(),
+            title: title.title,
+            original: title.original,
+            poster: title.poster,
+            year: title.year,
+            description: title.description,
+            genres: title.genres,
+        })
+    }
+
+    /// Тайтл с сайта. Заодно запоминаем название и постер: они нужны истории и библиотеке.
+    async fn load_title(&self, id: &str) -> Result<Title> {
+        if let Some(title) = self.0.titles.get(id) {
+            return Ok(title);
+        }
+        let (source, key) = parse_id(id)?;
+        let title = self.client().title(source, key).await?;
+        self.0.store.save_title(id, &title)?;
+        self.0.titles.set(id, &title);
+        Ok(title)
+    }
+
+    pub fn history(&self) -> Result<Vec<HistoryItem>> {
+        self.0.store.history()
+    }
+
+    pub fn save_position(
+        &self,
+        id: &str,
+        number: f64,
+        voice: &str,
+        position: f64,
+        duration: f64,
+    ) -> Result<()> {
+        if !(position.is_finite() && duration.is_finite() && position >= 0.0 && duration > 0.0) {
+            return Ok(());
+        }
+        self.0.store.save_position(id, number, voice, position.min(duration), duration)
+    }
+
+    pub fn forget(&self, id: &str) -> Result<()> {
+        self.0.store.forget(id)
+    }
+
+    pub fn library(&self) -> Result<Vec<LibraryTitle>> {
+        self.0.store.library()
+    }
+
+    pub fn delete_episode(&self, id: &str, number: f64) -> Result<()> {
+        if let Some(path) = self.0.store.file(id, number)? {
+            files::delete_episode(&path)?;
+            self.0.store.remove_file(id, number)?;
+            self.emit(Event::LibraryChanged);
+        }
+        Ok(())
+    }
+}
+
+/// `animego:/anime/keyon-2512` — на этом держатся история и библиотека.
+fn title_id(source: Source, key: &str) -> String {
+    format!("{}:{key}", source.id())
+}
+
+fn parse_id(id: &str) -> Result<(Source, &str)> {
+    id.split_once(':')
+        .and_then(|(source, key)| Some((Source::from_id(source)?, key)))
+        .ok_or(Error::UnknownTitle)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Память на несколько минут, чтобы не запрашивать одну страницу при каждом нажатии.
+struct Cache<T> {
+    lifetime: Duration,
+    items: Mutex<HashMap<String, (Instant, T)>>,
+}
+
+impl<T: Clone> Cache<T> {
+    fn new(lifetime: Duration) -> Self {
+        Self { lifetime, items: Mutex::default() }
+    }
+
+    fn get(&self, key: &str) -> Option<T> {
+        let items = lock(&self.items);
+        items.get(key).filter(|(saved, _)| saved.elapsed() < self.lifetime).map(|(_, value)| value.clone())
+    }
+
+    fn set(&self, key: &str, value: &T) {
+        let mut items = lock(&self.items);
+        items.retain(|_, (saved, _)| saved.elapsed() < self.lifetime);
+        items.insert(key.to_owned(), (Instant::now(), value.clone()));
+    }
+
+    fn remove(&self, key: &str) {
+        lock(&self.items).remove(key);
+    }
+}

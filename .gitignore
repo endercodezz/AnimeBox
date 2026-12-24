@@ -76,3 +76,8 @@ desktop.ini
 .claude/
 .codex/
 .cursor/
+
+# Rust
+/target/
+/prototypes/**/target/
+/apps/desktop/gen/

@@ -1,0 +1,152 @@
+{
+ "response": [
+  {
+   "video_id": 488827,
+   "data": {
+    "player": "Плеер Alloha",
+    "dubbing": "Озвучка 2x2",
+    "player_id": 2
+   },
+   "author": {
+    "avatars": {
+     "small": "//static.yani.tv/img/no-photo.avif",
+     "big": "//static.yani.tv/img/no-photo.avif",
+     "full": "//static.yani.tv/img/no-photo.avif"
+    },
+    "roles": []
+   },
+   "number": "1",
+   "date": 1677782797,
+   "iframe_url": "https://alloha.yani.tv/?token_movie=f174d1e9bc42d32d073a2914fd1334&translation=1&token=x&hidden=translation,season,episode",
+   "index": 169542,
+   "skips": {
+    "opening": null,
+    "ending": {
+     "time": 1352,
+     "length": 24
+    }
+   },
+   "views": 1619,
+   "duration": 1376
+  },
+  {
+   "video_id": 168527,
+   "data": {
+    "player": "Плеер Kodik",
+    "dubbing": "Озвучка 2x2",
+    "player_id": 4
+   },
+   "author": {
+    "avatars": {
+     "small": "//static.yani.tv/img/no-photo.avif",
+     "big": "//static.yani.tv/img/no-photo.avif",
+     "full": "//static.yani.tv/img/no-photo.avif"
+    },
+    "roles": []
+   },
+   "number": "1",
+   "date": 0,
+   "iframe_url": "https://kodikplayer.com/serial/6646/4698b2bea53c04aa757d3d1ff42fea53/720p?season=1&only_episode=true&episode=1",
+   "index": 168527,
+   "skips": {
+    "opening": null,
+    "ending": {
+     "time": 1365,
+     "length": 24
+    }
+   },
+   "views": 4634,
+   "duration": 1376
+  },
+  {
+   "video_id": 168528,
+   "data": {
+    "player": "Плеер Kodik",
+    "dubbing": "Озвучка 2x2",
+    "player_id": 4
+   },
+   "author": {
+    "avatars": {
+     "small": "//static.yani.tv/img/no-photo.avif",
+     "big": "//static.yani.tv/img/no-photo.avif",
+     "full": "//static.yani.tv/img/no-photo.avif"
+    },
+    "roles": []
+   },
+   "number": "2",
+   "date": 0,
+   "iframe_url": "https://kodikplayer.com/serial/6646/4698b2bea53c04aa757d3d1ff42fea53/720p?season=1&only_episode=true&episode=2",
+   "index": 168528,
+   "skips": {
+    "opening": {
+     "time": 0,
+     "length": 89
+    },
+    "ending": {
+     "time": 1365,
+     "length": 24
+    }
+   },
+   "views": 3116,
+   "duration": 1376
+  },
+  {
+   "video_id": 204469,
+   "data": {
+    "player": "Плеер Kodik",
+    "dubbing": "Субтитры",
+    "player_id": 4
+   },
+   "author": {
+    "avatars": {
+     "small": "//static.yani.tv/img/no-photo.avif",
+     "big": "//static.yani.tv/img/no-photo.avif",
+     "full": "//static.yani.tv/img/no-photo.avif"
+    },
+    "roles": []
+   },
+   "number": "1",
+   "date": 0,
+   "iframe_url": "https://kodikplayer.com/season/81233/231822bac878155baedc44e0ee52de38/720p?translations=false&only_episode=true&only_season=true&episode=1",
+   "index": 169322,
+   "skips": {
+    "opening": null,
+    "ending": {
+     "time": 1364,
+     "length": 19
+    }
+   },
+   "views": 1180,
+   "duration": 1401
+  },
+  {
+   "video_id": 204470,
+   "data": {
+    "player": "Плеер Kodik",
+    "dubbing": "Субтитры",
+    "player_id": 4
+   },
+   "author": {
+    "avatars": {
+     "small": "//static.yani.tv/img/no-photo.avif",
+     "big": "//static.yani.tv/img/no-photo.avif",
+     "full": "//static.yani.tv/img/no-photo.avif"
+    },
+    "roles": []
+   },
+   "number": "2",
+   "date": 0,
+   "iframe_url": "https://kodikplayer.com/season/81233/231822bac878155baedc44e0ee52de38/720p?translations=false&only_episode=true&only_season=true&episode=2",
+   "index": 169323,
+   "skips": {
+    "opening": null,
+    "ending": {
+     "time": 1273,
+     "length": 109
+    }
+   },
+   "views": 600,
+   "duration": 1401
+  }
+ ]
+}

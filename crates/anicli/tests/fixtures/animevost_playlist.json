@@ -1,0 +1,28 @@
+[
+ {
+  "name": "1 серия",
+  "hd": "http://video.animetop.info/720/1987690292.mp4",
+  "std": "http://video.animetop.info/1987690292.mp4",
+  "preview": "http://media.animetop.info/img/1987690292.jpg",
+  "thumbnails": null,
+  "markers": {
+   "intro": null,
+   "opening": null,
+   "ending": null,
+   "midrolls": []
+  }
+ },
+ {
+  "name": "2 серия",
+  "hd": "http://video.animetop.info/720/1677551717.mp4",
+  "std": "http://video.animetop.info/1677551717.mp4",
+  "preview": "http://media.animetop.info/img/1677551717.jpg",
+  "thumbnails": null,
+  "markers": {
+   "intro": null,
+   "opening": null,
+   "ending": null,
+   "midrolls": []
+  }
+ }
+]

@@ -1,0 +1,123 @@
+{
+ "response": [
+  {
+   "description": "Это история, в которой рассказывается про мальчика-ниндзя. Он мечтает стать Хокаге: главой своей деревни. Но Хокаге – это самый мудрый и сильный ниндзя деревни, поэтому парень попытается преодолеть кучу испытаний, победить множество противников, заслужить уважение, подрасти морально и физически.\nP.S. 202-я серия в версии Anidub без озвучки, её никто не озвучивал.\n",
+   "poster": {
+    "fullsize": "//static.yani.tv/posters/full/1636691890.jpg",
+    "big": "//static.yani.tv/posters/big/1636691890.webp",
+    "small": "//static.yani.tv/posters/small/1636691890.webp",
+    "medium": "//static.yani.tv/posters/medium/1636691890.webp",
+    "huge": "//static.yani.tv/posters/huge/1636691890.avif",
+    "mega": "//static.yani.tv/posters/mega/1636691890.avif"
+   },
+   "title": "Наруто",
+   "anime_url": "naruto-tv-1",
+   "anime_id": 111,
+   "created_at": 0,
+   "rating": {
+    "average": 8.66293103396124,
+    "counters": 6960,
+    "kp_rating": 7.8,
+    "imdb_rating": 8.4,
+    "anidub_rating": 0,
+    "myanimelist_rating": 8.03,
+    "shikimori_rating": 8.41836310024528
+   },
+   "genres": [
+    {
+     "title": "Сёнэн",
+     "url": "/catalog/category/senen",
+     "id": 8,
+     "alias": "senen"
+    },
+    {
+     "title": "Комедия",
+     "url": "/catalog/category/komediya",
+     "id": 16,
+     "alias": "komediya"
+    },
+    {
+     "title": "Убийцы",
+     "url": "/catalog/category/ubijcy",
+     "id": 24,
+     "alias": "ubijcy"
+    },
+    {
+     "title": "Приключения",
+     "url": "/catalog/category/priklyucheniya",
+     "id": 32,
+     "alias": "priklyucheniya"
+    },
+    {
+     "title": "Фэнтези",
+     "url": "/catalog/category/fentezi",
+     "id": 42,
+     "alias": "fentezi"
+    },
+    {
+     "title": "Экшен",
+     "url": "/catalog/category/ekshen",
+     "id": 63,
+     "alias": "ekshen"
+    },
+    {
+     "title": "Боевые искусства",
+     "url": "/catalog/category/boevye-iskusstva",
+     "id": 64,
+     "alias": "boevye-iskusstva"
+    },
+    {
+     "title": "Ниндзя",
+     "url": "/catalog/category/nindzya",
+     "id": 65,
+     "alias": "nindzya"
+    },
+    {
+     "title": "Суперспособности",
+     "url": "/catalog/category/supersposobnosti",
+     "id": 70,
+     "alias": "supersposobnosti"
+    }
+   ],
+   "year": 2002,
+   "min_age": {
+    "value": 3,
+    "title_long": "PG-13 (от 13 лет)",
+    "title": "PG-13"
+   },
+   "views": 7864870,
+   "season": 4,
+   "anime_status": {
+    "value": 0,
+    "title": "вышел",
+    "alias": "released",
+    "class": ""
+   },
+   "type": {
+    "name": "Сериал",
+    "value": 1,
+    "shortname": "ТВ",
+    "alias": "tv"
+   },
+   "remote_ids": {
+    "worldart_id": 262,
+    "shikimori_id": 20,
+    "anidub_id": 0,
+    "anilibria_alias": "",
+    "myanimelist_id": 20,
+    "kp_id": 283290,
+    "imdb_id": "tt0409591",
+    "worldart_type": "animation",
+    "sr_id": 0
+   },
+   "top": {
+    "category": 92,
+    "global": 137
+   },
+   "blocked_in": [
+    "RU",
+    "IN"
+   ]
+  }
+ ]
+}

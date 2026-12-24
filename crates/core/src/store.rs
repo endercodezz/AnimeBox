@@ -1,0 +1,446 @@
+//! База SQLite: тайтлы, история, скачанные серии, очередь, настройки.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use anicli::Title;
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::Serialize;
+
+use crate::{Job, JobState, Result, Settings, files, lock};
+
+const SCHEMA: &str = "
+    CREATE TABLE title (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, original TEXT, poster TEXT, year INTEGER, description TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE history (
+        title_id TEXT NOT NULL REFERENCES title(id), number REAL NOT NULL, voice TEXT NOT NULL,
+        position REAL NOT NULL, duration REAL NOT NULL, updated INTEGER NOT NULL,
+        PRIMARY KEY (title_id, number)
+    ) STRICT;
+    CREATE TABLE file (
+        title_id TEXT NOT NULL REFERENCES title(id), number REAL NOT NULL, voice TEXT NOT NULL,
+        quality INTEGER NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL, added INTEGER NOT NULL,
+        PRIMARY KEY (title_id, number)
+    ) STRICT;
+    CREATE TABLE job (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, title_id TEXT NOT NULL REFERENCES title(id), number REAL NOT NULL,
+        voice TEXT, quality INTEGER NOT NULL, state TEXT NOT NULL, error TEXT,
+        UNIQUE (title_id, number)
+    ) STRICT;
+    CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+    PRAGMA user_version = 1;
+";
+
+pub struct Store(Mutex<Connection>);
+
+/// Последняя начатая серия тайтла.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HistoryItem {
+    pub id: String,
+    pub title: String,
+    pub poster: Option<String>,
+    pub number: f64,
+    pub voice: String,
+    pub position: f64,
+    pub duration: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LibraryTitle {
+    pub id: String,
+    pub title: String,
+    /// Постер на диске, чтобы библиотека выглядела так же без интернета.
+    pub poster_file: Option<PathBuf>,
+    pub poster: Option<String>,
+    pub year: Option<u16>,
+    pub description: String,
+    pub size: u64,
+    pub episodes: Vec<LibraryEpisode>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LibraryEpisode {
+    pub number: f64,
+    pub voice: String,
+    pub quality: u32,
+    pub size: u64,
+    pub position: f64,
+    pub duration: f64,
+    /// Файл на месте. Если диск отключён, запись остаётся.
+    pub available: bool,
+}
+
+pub struct NewFile<'a> {
+    pub id: &'a str,
+    pub number: f64,
+    pub voice: &'a str,
+    pub quality: u32,
+    pub path: &'a Path,
+    pub size: u64,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        Self::prepare(Connection::open(path)?)
+    }
+
+    fn prepare(mut connection: Connection) -> Result<Self> {
+        connection.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
+        )?;
+        let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if version == 0 {
+            let transaction = connection.transaction()?;
+            transaction.execute_batch(SCHEMA)?;
+            transaction.commit()?;
+        }
+        Ok(Self(Mutex::new(connection)))
+    }
+
+    pub fn settings(&self, library: &Path) -> Result<Settings> {
+        let saved: Option<String> = lock(&self.0)
+            .query_row("SELECT value FROM setting WHERE name = 'settings'", [], |row| row.get(0))
+            .optional()?;
+        let mut settings: Settings =
+            saved.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        if settings.library.as_os_str().is_empty() {
+            settings.library = library.to_owned();
+        }
+        Ok(settings)
+    }
+
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        let text = serde_json::to_string(settings).map_err(|e| std::io::Error::other(e.to_string()))?;
+        lock(&self.0).execute("INSERT OR REPLACE INTO setting VALUES ('settings', ?1)", [text])?;
+        Ok(())
+    }
+
+    pub fn save_title(&self, id: &str, title: &Title) -> Result<()> {
+        lock(&self.0).execute(
+            "INSERT INTO title VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (id) DO UPDATE SET title = ?2, original = ?3, poster = ?4, year = ?5, description = ?6",
+            params![id, title.title, title.original, title.poster, title.year, title.description],
+        )?;
+        Ok(())
+    }
+
+    pub fn title_name(&self, id: &str) -> Result<Option<(String, Option<String>)>> {
+        Ok(lock(&self.0)
+            .query_row("SELECT title, poster FROM title WHERE id = ?1", [id], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()?)
+    }
+
+    pub fn save_position(
+        &self,
+        id: &str,
+        number: f64,
+        voice: &str,
+        position: f64,
+        duration: f64,
+    ) -> Result<()> {
+        lock(&self.0).execute(
+            "INSERT INTO history SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM title WHERE id = ?1)
+             ON CONFLICT DO UPDATE SET voice = ?3, position = ?4, duration = ?5, updated = ?6",
+            params![id, number, voice, position, duration, now()],
+        )?;
+        Ok(())
+    }
+
+    /// Номер серии, место остановки, длительность.
+    pub fn positions(&self, id: &str) -> Result<Vec<(f64, f64, f64)>> {
+        let connection = lock(&self.0);
+        let mut query =
+            connection.prepare("SELECT number, position, duration FROM history WHERE title_id = ?1")?;
+        let rows = query.query_map([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn last_voice(&self, id: &str) -> Result<Option<String>> {
+        Ok(lock(&self.0)
+            .query_row(
+                "SELECT voice FROM history WHERE title_id = ?1 ORDER BY updated DESC LIMIT 1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn history(&self) -> Result<Vec<HistoryItem>> {
+        let connection = lock(&self.0);
+        // В SQLite остальные колонки берутся из строки с наибольшим `updated`.
+        let mut query = connection.prepare(
+            "SELECT t.id, t.title, t.poster, h.number, h.voice, h.position, h.duration, MAX(h.updated) AS last
+             FROM history h JOIN title t ON t.id = h.title_id GROUP BY t.id ORDER BY last DESC LIMIT 50",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok(HistoryItem {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                poster: row.get(2)?,
+                number: row.get(3)?,
+                voice: row.get(4)?,
+                position: row.get(5)?,
+                duration: row.get(6)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn forget(&self, id: &str) -> Result<()> {
+        lock(&self.0).execute("DELETE FROM history WHERE title_id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn save_file(&self, file: &NewFile) -> Result<()> {
+        lock(&self.0).execute(
+            "INSERT OR REPLACE INTO file VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                file.id,
+                file.number,
+                file.voice,
+                file.quality,
+                file.path.to_string_lossy(),
+                file.size as i64,
+                now()
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn file(&self, id: &str, number: f64) -> Result<Option<PathBuf>> {
+        Ok(self.file_details(id, number)?.map(|(path, ..)| path))
+    }
+
+    /// Путь, озвучка, качество.
+    pub fn file_details(&self, id: &str, number: f64) -> Result<Option<(PathBuf, String, u32)>> {
+        Ok(lock(&self.0)
+            .query_row(
+                "SELECT path, voice, quality FROM file WHERE title_id = ?1 AND number = ?2",
+                params![id, number],
+                |row| Ok((PathBuf::from(row.get::<_, String>(0)?), row.get(1)?, row.get(2)?)),
+            )
+            .optional()?)
+    }
+
+    /// Папка, в которой уже лежат серии тайтла.
+    pub fn title_folder(&self, id: &str) -> Result<Option<PathBuf>> {
+        let path: Option<String> = lock(&self.0)
+            .query_row("SELECT path FROM file WHERE title_id = ?1 LIMIT 1", [id], |row| row.get(0))
+            .optional()?;
+        Ok(path.and_then(|path| Path::new(&path).parent().map(Path::to_owned)))
+    }
+
+    pub fn remove_file(&self, id: &str, number: f64) -> Result<()> {
+        lock(&self.0).execute("DELETE FROM file WHERE title_id = ?1 AND number = ?2", params![id, number])?;
+        Ok(())
+    }
+
+    /// Номера серий, которые можно смотреть без интернета.
+    pub fn downloaded(&self, id: &str) -> Result<Vec<f64>> {
+        let connection = lock(&self.0);
+        let mut query = connection.prepare("SELECT number, path FROM file WHERE title_id = ?1")?;
+        let rows = query.query_map([id], |row| Ok((row.get::<_, f64>(0)?, row.get::<_, String>(1)?)))?;
+        let rows: Vec<_> = rows.collect::<rusqlite::Result<_>>()?;
+        Ok(rows.into_iter().filter(|(_, path)| Path::new(path).is_file()).map(|(number, _)| number).collect())
+    }
+
+    pub fn library(&self) -> Result<Vec<LibraryTitle>> {
+        let connection = lock(&self.0);
+        let mut query = connection.prepare(
+            "SELECT t.id, t.title, t.poster, t.year, t.description, f.number, f.voice, f.quality, f.size, f.path,
+                    COALESCE(h.position, 0.0), COALESCE(h.duration, 0.0)
+             FROM file f JOIN title t ON t.id = f.title_id
+             LEFT JOIN history h ON h.title_id = f.title_id AND h.number = f.number
+             ORDER BY (SELECT MAX(added) FROM file WHERE title_id = t.id) DESC, t.id, f.number",
+        )?;
+        let mut rows = query.query([])?;
+        let mut titles: Vec<LibraryTitle> = Vec::new();
+        while let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            let path = PathBuf::from(row.get::<_, String>(9)?);
+            let episode = LibraryEpisode {
+                number: row.get(5)?,
+                voice: row.get(6)?,
+                quality: row.get(7)?,
+                size: row.get::<_, i64>(8)? as u64,
+                position: row.get(10)?,
+                duration: row.get(11)?,
+                available: path.is_file(),
+            };
+            if titles.last().is_none_or(|title| title.id != id) {
+                titles.push(LibraryTitle {
+                    id,
+                    title: row.get(1)?,
+                    poster: row.get(2)?,
+                    year: row.get(3)?,
+                    description: row.get(4)?,
+                    poster_file: path.parent().and_then(files::poster),
+                    size: 0,
+                    episodes: Vec::new(),
+                });
+            }
+            if let Some(title) = titles.last_mut() {
+                title.size += episode.size;
+                title.episodes.push(episode);
+            }
+        }
+        Ok(titles)
+    }
+
+    /// Возвращает `None`, если серия уже стоит в очереди.
+    pub fn add_job(&self, id: &str, number: f64, voice: Option<&str>, quality: u32) -> Result<Option<i64>> {
+        let connection = lock(&self.0);
+        connection.execute(
+            "DELETE FROM job WHERE title_id = ?1 AND number = ?2 AND state IN ('failed', 'done')",
+            params![id, number],
+        )?;
+        let added = connection.execute(
+            "INSERT OR IGNORE INTO job (title_id, number, voice, quality, state) VALUES (?1, ?2, ?3, ?4, 'queued')",
+            params![id, number, voice, quality],
+        )?;
+        Ok((added > 0).then(|| connection.last_insert_rowid()))
+    }
+
+    pub fn jobs(&self) -> Result<Vec<Job>> {
+        let connection = lock(&self.0);
+        let mut query = connection.prepare(&format!("{JOB} ORDER BY j.id"))?;
+        let rows = query.query_map([], read_job)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn job(&self, id: i64) -> Result<Option<Job>> {
+        Ok(lock(&self.0).query_row(&format!("{JOB} WHERE j.id = ?1"), [id], read_job).optional()?)
+    }
+
+    pub fn set_job(&self, id: i64, state: JobState, error: Option<&str>) -> Result<()> {
+        lock(&self.0).execute(
+            "UPDATE job SET state = ?2, error = ?3 WHERE id = ?1",
+            params![id, state.name(), error],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_job(&self, id: i64) -> Result<()> {
+        lock(&self.0).execute("DELETE FROM job WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// После перезапуска прерванные задачи снова ждут очереди.
+    pub fn requeue_interrupted(&self) -> Result<()> {
+        lock(&self.0).execute("UPDATE job SET state = 'queued' WHERE state = 'running'", [])?;
+        Ok(())
+    }
+
+    /// Папки других тайтлов: чужие серии перезаписывать нельзя.
+    pub fn other_folders(&self, id: &str) -> Result<HashMap<PathBuf, String>> {
+        let connection = lock(&self.0);
+        let mut query = connection.prepare("SELECT path, title_id FROM file WHERE title_id <> ?1")?;
+        let rows = query.query_map([id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+        let rows: Vec<_> = rows.collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(path, owner)| Some((Path::new(&path).parent()?.to_owned(), owner)))
+            .collect())
+    }
+}
+
+const JOB: &str = "SELECT j.id, j.title_id, t.title, t.poster, j.number, j.voice, j.quality, j.state, j.error
+                   FROM job j JOIN title t ON t.id = j.title_id";
+
+fn read_job(row: &Row) -> rusqlite::Result<Job> {
+    Ok(Job {
+        id: row.get(0)?,
+        title_id: row.get(1)?,
+        title: row.get(2)?,
+        poster: row.get(3)?,
+        number: row.get(4)?,
+        voice: row.get(5)?,
+        quality: row.get(6)?,
+        state: JobState::from_name(&row.get::<_, String>(7)?),
+        error: row.get(8)?,
+        progress: None,
+        bytes: 0,
+        speed: 0,
+    })
+}
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as i64)
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub fn title(name: &str) -> Title {
+        Title {
+            title: name.into(),
+            original: None,
+            poster: None,
+            year: Some(2009),
+            description: String::new(),
+            genres: Vec::new(),
+            episodes: Vec::new(),
+        }
+    }
+
+    fn store() -> Store {
+        let store = Store::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        store.save_title("a:1", &title("Первый")).unwrap();
+        store.save_title("a:2", &title("Второй")).unwrap();
+        store
+    }
+
+    #[test]
+    fn history_keeps_the_last_episode_of_each_title() {
+        let store = store();
+        store.save_position("a:1", 1.0, "AniDUB", 10.0, 100.0).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        store.save_position("a:1", 12.5, "AniLibria", 20.0, 100.0).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        store.save_position("a:2", 1.0, "AniDUB", 30.0, 100.0).unwrap();
+        store.save_position("нет такого", 1.0, "", 1.0, 2.0).unwrap();
+
+        let history = store.history().unwrap();
+        assert_eq!(
+            history.iter().map(|h| (h.id.as_str(), h.number)).collect::<Vec<_>>(),
+            [("a:2", 1.0), ("a:1", 12.5)]
+        );
+        assert_eq!(store.last_voice("a:1").unwrap().as_deref(), Some("AniLibria"));
+        store.forget("a:1").unwrap();
+        assert_eq!(store.history().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn missing_file_stays_in_the_library() {
+        let store = store();
+        let path = Path::new("нет/такого/Episode 01.mkv");
+        store
+            .save_file(&NewFile { id: "a:1", number: 1.0, voice: "A", quality: 720, path, size: 5 })
+            .unwrap();
+        let library = store.library().unwrap();
+        assert_eq!((library.len(), library[0].size), (1, 5));
+        assert!(!library[0].episodes[0].available);
+        assert!(store.downloaded("a:1").unwrap().is_empty());
+    }
+
+    #[test]
+    fn episode_is_queued_once_and_can_be_retried() {
+        let store = store();
+        let job = store.add_job("a:1", 1.0, None, 720).unwrap().unwrap();
+        assert_eq!(store.add_job("a:1", 1.0, None, 720).unwrap(), None);
+        store.set_job(job, JobState::Running, None).unwrap();
+        store.requeue_interrupted().unwrap();
+        assert_eq!(store.job(job).unwrap().unwrap().state, JobState::Queued);
+        store.set_job(job, JobState::Failed, Some("сбой")).unwrap();
+        assert!(store.add_job("a:1", 1.0, None, 720).unwrap().is_some());
+        assert_eq!(store.jobs().unwrap().len(), 1);
+    }
+}

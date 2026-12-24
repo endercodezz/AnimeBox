@@ -1,0 +1,75 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { message, type Hit, type SourceResult } from './api'
+
+export function clock(seconds: number): string {
+  const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
+  const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
+}
+
+export function size(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1).replace('.', ',')} ГБ`
+  return `${Math.round(bytes / 1e6)} МБ`
+}
+
+export function plural(count: number, one: string, few: string, many: string): string {
+  const [last, tens] = [count % 10, count % 100]
+  if (last === 1 && tens !== 11) return `${count} ${one}`
+  return `${count} ${last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many}`
+}
+
+export const episodes = (count: number) => plural(count, 'серия', 'серии', 'серий')
+
+/** Серию досмотрели: титры до конца смотрят не все. */
+export const watched = (position: number, duration: number) => duration > 0 && position / duration >= 0.9
+
+/** С какой серии продолжать: недосмотренная последняя или следующая за ней. */
+export function nextEpisode<T extends { number: number; position: number; duration: number }>(list: T[]): T | undefined {
+  const last = list.findLastIndex((episode) => episode.position > 0)
+  if (last < 0) return list[0]
+  return watched(list[last].position, list[last].duration) ? (list[last + 1] ?? list[last]) : list[last]
+}
+
+export type Card = Hit & { sources: { label: string; id: string }[] }
+
+/** Один тайтл с разных сайтов — одна карточка. */
+export function mergeResults(results: SourceResult[]): Card[] {
+  const cards: Card[] = []
+  const clean = (text: string) => text.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}!]/gu, '')
+  for (const { label, hits } of results) {
+    for (const hit of hits) {
+      const same = cards.find(
+        (card) =>
+          clean(card.title) === clean(hit.title) &&
+          (card.year === hit.year || !card.year || !hit.year) &&
+          !card.sources.some((source) => source.label === label),
+      )
+      if (same) same.sources.push({ label, id: hit.id })
+      else cards.push({ ...hit, sources: [{ label, id: hit.id }] })
+    }
+  }
+  return cards
+}
+
+export type Loaded<T> = { data: T | null; error: string | null; reload: () => void }
+
+/** Загружает данные и показывает только ответ на последний запрос. */
+export function useLoad<T>(load: () => Promise<T>, key: unknown): Loaded<T> {
+  const [state, setState] = useState<{ key: unknown; data: T | null; error: string | null }>({ key, data: null, error: null })
+  const [turn, setTurn] = useState(0)
+  const latest = useRef(load)
+  latest.current = load
+  useEffect(() => {
+    let actual = true
+    latest.current().then(
+      (data) => actual && setState({ key, data, error: null }),
+      (error) => actual && setState((old) => ({ key, data: old.key === key ? old.data : null, error: message(error) })),
+    )
+    return () => {
+      actual = false
+    }
+  }, [key, turn])
+  const reload = useCallback(() => setTurn((value) => value + 1), [])
+  return state.key === key ? { ...state, reload } : { data: null, error: null, reload }
+}

@@ -1,0 +1,168 @@
+import type { Event, UnlistenFn } from '@tauri-apps/api/event'
+
+export type Hit = {
+  id: string
+  key: string
+  title: string
+  original: string | null
+  poster: string | null
+  year: number | null
+  kind: string | null
+}
+export type SourceResult = { source: string; label: string; hits: Hit[]; error: string | null }
+export type Episode = { number: number; name: string | null; position: number; duration: number; downloaded: boolean }
+export type Title = {
+  id: string
+  source: string
+  title: string
+  original: string | null
+  poster: string | null
+  year: number | null
+  description: string
+  genres: string[]
+  episodes: Episode[]
+}
+export type Voice = { name: string; subtitles: boolean }
+export type Segment = { start: number; end: number }
+export type Playable = {
+  url: string
+  local: boolean
+  voice: string
+  host: string
+  quality: number
+  position: number
+  opening: Segment | null
+  ending: Segment | null
+}
+export type JobState = 'queued' | 'running' | 'paused' | 'done' | 'failed'
+export type Job = {
+  id: number
+  title_id: string
+  title: string
+  poster: string | null
+  number: number
+  voice: string | null
+  quality: number
+  state: JobState
+  error: string | null
+  progress: number | null
+  bytes: number
+  speed: number
+}
+export type SavedEpisode = {
+  number: number
+  voice: string
+  quality: number
+  size: number
+  position: number
+  duration: number
+  available: boolean
+}
+export type SavedTitle = {
+  id: string
+  title: string
+  poster_file: string | null
+  poster: string | null
+  year: number | null
+  description: string
+  size: number
+  episodes: SavedEpisode[]
+}
+export type HistoryItem = {
+  id: string
+  title: string
+  poster: string | null
+  number: number
+  voice: string
+  position: number
+  duration: number
+}
+export type Settings = {
+  library: string
+  quality: number
+  voices: string[]
+  parallel: number
+  proxy: string | null
+  autoplay: boolean
+  volume: number
+}
+export type CoreEvent = { kind: 'job'; job: Job } | { kind: 'jobRemoved'; id: number } | { kind: 'libraryChanged' }
+export type PlayerEvent =
+  | { kind: 'time' | 'duration' | 'cached'; value: number }
+  | { kind: 'pause' | 'buffering'; value: boolean }
+  | { kind: 'started' | 'ended' }
+  | { kind: 'error'; message: string }
+
+const inApp = '__TAURI_INTERNALS__' in globalThis
+
+async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!inApp) {
+    // В обычном браузере приложение показывает примерные данные: удобно править интерфейс.
+    const { fake } = await import('./fake')
+    return fake(command, args) as T
+  }
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<T>(command, args)
+}
+
+export const api = {
+  search: (query: string) => call<SourceResult[]>('search', { query }),
+  title: (id: string) => call<Title>('title', { id }),
+  voices: (id: string, number: number) => call<Voice[]>('voices', { id, number }),
+  play: (id: string, number: number, voice: string | null, failed: string | null) =>
+    call<Playable | null>('play', { id, number, voice, failed }),
+  stop: () => call<void>('stop'),
+  pause: (value: boolean) => call<void>('pause', { value }),
+  seek: (seconds: number) => call<void>('seek', { seconds }),
+  speed: (value: number) => call<void>('speed', { value }),
+  volume: (value: number) => call<void>('volume', { value }),
+  download: (id: string, numbers: number[], voice: string | null) => call<number>('download', { id, numbers, voice }),
+  jobs: () => call<Job[]>('jobs'),
+  pauseJob: (job: number) => call<void>('pause_job', { job }),
+  resumeJob: (job: number) => call<void>('resume_job', { job }),
+  removeJob: (job: number) => call<void>('remove_job', { job }),
+  library: () => call<SavedTitle[]>('library'),
+  deleteEpisode: (id: string, number: number) => call<void>('delete_episode', { id, number }),
+  history: () => call<HistoryItem[]>('history'),
+  forget: (id: string) => call<void>('forget', { id }),
+  settings: () => call<Settings>('settings'),
+  saveSettings: (settings: Settings) => call<Settings>('save_settings', { settings }),
+  pickFolder: () => call<string | null>('pick_folder'),
+}
+
+function listen<T>(name: string, handler: (payload: T) => void): () => void {
+  if (!inApp) return () => {}
+  let stop: UnlistenFn | null = null
+  let closed = false
+  void import('@tauri-apps/api/event').then(async ({ listen }) => {
+    const unlisten = await listen<T>(name, (event: Event<T>) => handler(event.payload))
+    if (closed) unlisten()
+    else stop = unlisten
+  })
+  return () => {
+    closed = true
+    stop?.()
+  }
+}
+
+export const onCore = (handler: (event: CoreEvent) => void) => listen('core', handler)
+export const onPlayer = (handler: (event: PlayerEvent) => void) => listen('player', handler)
+
+export async function toggleFullscreen(value?: boolean): Promise<boolean> {
+  if (!inApp) return false
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  const window = getCurrentWindow()
+  const next = value ?? !(await window.isFullscreen())
+  await window.setFullscreen(next)
+  return next
+}
+
+/** Постер скачанного тайтла берём с диска: так библиотека не меняется без интернета. */
+export function savedPoster(title: SavedTitle): string | null {
+  if (!title.poster_file || !inApp) return title.poster
+  // То же, что convertFileSrc из @tauri-apps/api, но без загрузки модуля.
+  const path = encodeURIComponent(title.poster_file)
+  return navigator.userAgent.includes('Windows') ? `http://asset.localhost/${path}` : `asset://localhost/${path}`
+}
+
+export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

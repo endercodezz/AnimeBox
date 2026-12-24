@@ -1,0 +1,133 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { api, message, type Episode, type Title } from '../api'
+import { useJobs } from '../jobs'
+import { clock, episodes, nextEpisode, useLoad, watched } from '../lib'
+import { watchLink } from '../links'
+import { useArt } from '../stage'
+import { Button, Empty, Failure, Icon, Name, Spinner, useToast } from '../ui'
+
+export function TitlePage() {
+  const id = useParams().id!
+  const { libraryTurn } = useJobs()
+  const { data, error, reload } = useLoad(() => api.title(id), `${id}#${libraryTurn}`)
+  // Пока обновляются отметки о скачанном, показываем прежние данные.
+  const [shown, setShown] = useState<Title | null>(null)
+  if (data && data !== shown) setShown(data)
+  const title = data ?? (shown?.id === id ? shown : null)
+  if (title) return <Details key={id} title={title} />
+  return error ? <Failure text={error} retry={reload} /> : <Spinner />
+}
+
+function Details({ title }: { title: Title }) {
+  const next = nextEpisode(title.episodes)
+  const first = next?.number
+  const voices = useLoad(async () => (first === undefined ? [] : api.voices(title.id, first)), `${title.id}#${first}`)
+  const [voice, setVoice] = useState<string | null>(null)
+  const [pointed, setPointed] = useState<Episode | null>(null)
+  const [selected, setSelected] = useState<number[] | null>(null)
+  const { jobs } = useJobs()
+  const toast = useToast()
+  useArt(title.poster, true)
+
+  const toggle = (number: number) =>
+    setSelected((old) => (old?.includes(number) ? old.filter((n) => n !== number) : [...(old ?? []), number]))
+  const missing = title.episodes.filter((episode) => !episode.downloaded).map((episode) => episode.number)
+
+  async function download(numbers: number[]) {
+    try {
+      const added = await api.download(title.id, numbers, voice)
+      toast(added ? `В очереди: ${episodes(added)}` : 'Эти серии уже скачаны или стоят в очереди')
+      setSelected(null)
+    } catch (error) {
+      toast(message(error))
+    }
+  }
+
+  const jobOf = (episode: Episode) =>
+    jobs.find((job) => job.title_id === title.id && job.number === episode.number && job.state !== 'done')
+  const hint = pointed && [
+    `Серия ${pointed.number}`,
+    pointed.name,
+    pointed.downloaded ? 'скачана' : jobOf(pointed) && 'в загрузках',
+    watched(pointed.position, pointed.duration)
+      ? 'просмотрена'
+      : pointed.position > 0 && `остановились на ${clock(pointed.position)}`,
+  ]
+
+  return (
+    <div className="title">
+      <Name text={title.title} />
+      <p className="muted">{[title.original, title.year, title.genres.slice(0, 3).join(', '), title.source].filter(Boolean).join(' / ')}</p>
+      <p className="description">{title.description}</p>
+      {next && (
+        <div className="row">
+          <Link className="button button-main" to={watchLink(title.id, next.number, voice)}>
+            <Icon name="play" size={18} />
+            {next.position > 0 && !watched(next.position, next.duration) ? `Продолжить серию ${next.number}` : `Смотреть серию ${next.number}`}
+          </Link>
+          <select value={voice ?? ''} onChange={(e) => setVoice(e.target.value || null)} aria-label="Озвучка">
+            <option value="">{voices.data || voices.error ? 'Любая озвучка' : 'Ищем озвучки…'}</option>
+            {voices.data?.map(({ name }) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {title.episodes.length ? (
+        <section className="glass panel" onMouseLeave={() => setPointed(null)}>
+          <div className="row spread">
+            <h2>{hint ? hint.filter(Boolean).join(', ') : selected ? 'Какие серии скачать?' : episodes(title.episodes.length)}</h2>
+            {selected ? (
+              <div className="row">
+                <Button onClick={() => setSelected(null)}>Отмена</Button>
+                <Button onClick={() => setSelected(missing)}>Все</Button>
+                <Button main disabled={!selected.length} onClick={() => download(selected)}>
+                  Скачать{selected.length ? ` ${selected.length}` : ''}
+                </Button>
+              </div>
+            ) : (
+              <Button icon="download" disabled={!missing.length} onClick={() => setSelected([])}>
+                Скачать
+              </Button>
+            )}
+          </div>
+          <div className="episodes">
+            {title.episodes.map((episode) => {
+              const share = episode.duration > 0 ? episode.position / episode.duration : 0
+              const common = {
+                className: 'episode',
+                'data-watched': watched(episode.position, episode.duration),
+                'data-saved': episode.downloaded,
+                'data-queued': !!jobOf(episode),
+                style: { '--share': `${share * 100}%` } as React.CSSProperties,
+                onMouseEnter: () => setPointed(episode),
+                onFocus: () => setPointed(episode),
+              }
+              return selected ? (
+                <button
+                  key={episode.number}
+                  {...common}
+                  aria-pressed={selected.includes(episode.number)}
+                  disabled={episode.downloaded || !!jobOf(episode)}
+                  onClick={() => toggle(episode.number)}
+                >
+                  {episode.number}
+                </button>
+              ) : (
+                <Link key={episode.number} {...common} aria-label={`Серия ${episode.number}`} to={watchLink(title.id, episode.number, voice)}>
+                  {episode.number}
+                </Link>
+              )
+            })}
+          </div>
+        </section>
+      ) : (
+        <Empty title="Серий пока нет">
+          <p>Источник знает о тайтле, но видео ещё не добавил. Попробуйте другой источник в поиске.</p>
+        </Empty>
+      )}
+    </div>
+  )
+}

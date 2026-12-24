@@ -1,0 +1,36 @@
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Текст ошибки видит пользователь.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    Site(#[from] anicli::Error),
+    #[error("неизвестный тайтл")]
+    UnknownTitle,
+    #[error("такой серии нет")]
+    NoEpisode,
+    #[error("озвучки «{0}» у этой серии нет")]
+    NoVoice(String),
+    #[error("ни один плеер не отдал видео: {0}")]
+    NoStream(String),
+    #[error("не хватает места на диске")]
+    NoSpace,
+    #[error("ffmpeg не найден")]
+    NoFfmpeg,
+    #[error("загрузка не удалась: {0}")]
+    Download(String),
+    #[error("ошибка базы данных: {0}")]
+    Database(#[from] rusqlite::Error),
+    #[error("ошибка файла: {0}")]
+    File(#[from] std::io::Error),
+    #[error("{0}")]
+    Settings(&'static str),
+    #[error("остановлено")]
+    Stopped,
+}
+
+impl From<reqwest::Error> for Error {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Site(error.into())
+    }
+}

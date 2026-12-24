@@ -1,0 +1,132 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod output;
+mod player;
+mod session;
+
+use std::path::PathBuf;
+
+use animebox_core::{Core, Paths};
+use anyhow::Context;
+use player::Player;
+use session::Session;
+use tauri::{App, AppHandle, Emitter, Manager, RunEvent, async_runtime};
+use tokio::sync::broadcast::error::RecvError;
+
+fn main() -> anyhow::Result<()> {
+    let mut builder = tauri::Builder::default();
+    // Проверкам нужна отдельная копия рядом с открытым приложением.
+    if std::env::var_os("ANIMEBOX_HOME").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+    builder
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| Ok(setup(app)?))
+        .invoke_handler(tauri::generate_handler![
+            commands::search,
+            commands::title,
+            commands::voices,
+            commands::play,
+            commands::stop,
+            commands::pause,
+            commands::seek,
+            commands::speed,
+            commands::volume,
+            commands::download,
+            commands::jobs,
+            commands::pause_job,
+            commands::resume_job,
+            commands::remove_job,
+            commands::library,
+            commands::delete_episode,
+            commands::history,
+            commands::forget,
+            commands::settings,
+            commands::save_settings,
+            commands::pick_folder,
+        ])
+        .build(tauri::generate_context!())?
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                let core = app.state::<Core>();
+                app.state::<Session>().next_turn(&core);
+                app.state::<Player>().quit();
+                async_runtime::block_on(core.shutdown());
+            }
+        });
+    Ok(())
+}
+
+fn setup(app: &mut App) -> anyhow::Result<()> {
+    let paths = paths(app.handle())?;
+    start_log(&paths)?;
+    let core = async_runtime::block_on(async { Core::open(paths) })?;
+    commands::allow_posters(app.handle(), &core.settings()?);
+    app.manage(core.clone());
+    app.manage(Session::default());
+    forward_core_events(app.handle().clone(), &core);
+
+    let window = app.get_webview_window("main").context("в tauri.conf.json нет окна main")?;
+    let mpv = output::create(&window)?;
+    let handle = app.handle().clone();
+    app.manage(Player::new(mpv, move |event| {
+        handle.state::<Session>().on_event(&core, &event);
+        handle.emit("player", event).is_ok()
+    })?);
+    let handle = app.handle().clone();
+    output::attach(&window, mpv, move || {
+        if let Err(error) = handle.state::<Player>().mark_ready() {
+            tracing::error!("не удалось открыть видео: {error}");
+        }
+    })
+}
+
+fn paths(app: &AppHandle) -> anyhow::Result<Paths> {
+    let (data, library) = match std::env::var_os("ANIMEBOX_HOME").map(PathBuf::from) {
+        Some(home) => (home.join("data"), home.join("library")),
+        None => {
+            let videos = app.path().video_dir().or_else(|_| app.path().home_dir())?;
+            (app.path().app_data_dir()?, videos.join("AnimeBox"))
+        }
+    };
+    Ok(Paths { data, library, ffmpeg: ffmpeg() })
+}
+
+/// ffmpeg рядом с программой, иначе системный.
+fn ffmpeg() -> PathBuf {
+    let name = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    let beside = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(name)));
+    beside.filter(|path| path.is_file()).unwrap_or_else(|| name.into())
+}
+
+/// Журнал последнего запуска: у оконной программы нет консоли.
+fn start_log(paths: &Paths) -> anyhow::Result<()> {
+    std::fs::create_dir_all(&paths.data)?;
+    let file = std::fs::File::create(paths.data.join("animebox.log"))?;
+    tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::INFO)
+        .with_writer(std::sync::Mutex::new(file))
+        .init();
+    Ok(())
+}
+
+fn forward_core_events(app: AppHandle, core: &Core) {
+    let mut events = core.events();
+    async_runtime::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(event) => _ = app.emit("core", event),
+                // Пропустили часть событий о ходе загрузки: следующие всё исправят.
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            }
+        }
+    });
+}

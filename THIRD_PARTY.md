@@ -66,8 +66,7 @@ are not included in release archives (except the installed `anicli-api` package 
 | [React](https://github.com/facebook/react), [React Router](https://github.com/remix-run/react-router) | MIT | UI framework and routing |
 | [hls.js](https://github.com/video-dev/hls.js) | Apache-2.0 | HLS playback in the browser |
 | [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) | MIT | Styling (build-time) |
-| [Unbounded](https://github.com/googlefonts/unbounded) via [Fontsource](https://fontsource.org/) | SIL Open Font License 1.1 | Display typeface |
-| [Manrope](https://github.com/sharanda/manrope) via [Fontsource](https://fontsource.org/) | SIL Open Font License 1.1 | Body typeface |
+| [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) and Sofia Sans Extra Condensed via [Fontsource](https://fontsource.org/) | SIL Open Font License 1.1 | Interface and display typefaces |
 
 ## Python libraries (bundled into portable builds)
 

@@ -1,0 +1,118 @@
+/** Примерные данные для разработки интерфейса в обычном браузере. */
+import type { Job, SavedTitle, Settings, Title } from './api'
+
+// Настоящие постеры: на заглушках не видно, как стекло работает с артом.
+const posters = [
+  '65/6596e15932cb7299119320',
+  '65/6515ec6ebe476944952501',
+  '67/6763fcaa99185235944610',
+  '5a/5a401b086331f',
+  '5b/5bb0bad2ac363971074555',
+  '5a/5a6e62aa912c4',
+].map((path) => `https://img.animego.me/anime/${path}`)
+
+const names = ['Кэйон!', 'Провожающая в последний путь Фрирен', 'Врата Штейна', 'Твоё имя', 'Вайолет Эвергарден', 'Ковбой Бибоп']
+const hits = names.map((title, i) => ({
+  id: `animego:/anime/${i}`,
+  key: `/anime/${i}`,
+  title,
+  original: i === 0 ? 'K-On!' : null,
+  poster: posters[i],
+  year: 2009 + i * 2,
+  kind: i === 3 ? 'Фильм' : 'Сериал',
+}))
+
+const title = (id: string): Title => {
+  const index = Number(id.split('/').pop()) || 0
+  return {
+    ...hits[index % hits.length],
+    id,
+    source: 'AnimeGO',
+    description:
+      'Судьба непопулярных школьных клубов всегда одинакова. Сначала не находится необходимое количество новичков для замены выпускников, затем клуб закрывают. Непутёвая и весёлая Рицу решает, что клуб лёгкой музыки этого не заслужил.',
+    genres: ['Комедия', 'Музыка', 'Школа'],
+    episodes: Array.from({ length: 28 }, (_, i) => ({
+      number: i === 12 ? 12.5 : i > 12 ? i : i + 1,
+      name: i % 3 === 0 ? 'Отъезд' : null,
+      position: i < 3 ? 1420 : i === 3 ? 640 : 0,
+      duration: i < 4 ? 1420 : 0,
+      downloaded: i > 1 && i < 7,
+    })),
+  }
+}
+
+let jobs: Job[] = (['running', 'queued', 'paused', 'failed', 'done'] as const).map((state, i) => ({
+  id: i + 1,
+  title_id: hits[i % 2].id,
+  title: hits[i % 2].title,
+  poster: hits[i % 2].poster,
+  number: i + 4,
+  voice: 'AniLibria',
+  quality: 1080,
+  state,
+  error: state === 'failed' ? 'ни один плеер не отдал видео: kodik — сайт не отвечает' : null,
+  progress: state === 'running' ? 0.42 : null,
+  bytes: 180_000_000,
+  speed: state === 'running' ? 5_300_000 : 0,
+}))
+
+const library: SavedTitle[] = [2, 3, 1].map((n) => hits[n]).map((hit, i) => ({
+  ...hit,
+  poster_file: null,
+  description: title(hit.id).description,
+  size: 2_100_000_000 * (i + 1),
+  episodes: Array.from({ length: 5 + i }, (_, n) => ({
+    number: n + 1,
+    voice: 'AniLibria',
+    quality: 1080,
+    size: 420_000_000,
+    position: n === 0 ? 1400 : 0,
+    duration: 1420,
+    available: n !== 4,
+  })),
+}))
+
+let settings: Settings = {
+  library: 'D:\\Видео\\AnimeBox',
+  quality: 1080,
+  voices: ['AniLibria', 'Dream Cast'],
+  parallel: 2,
+  proxy: null,
+  autoplay: true,
+  volume: 80,
+}
+
+export function fake(command: string, args: Record<string, unknown>): unknown {
+  switch (command) {
+    case 'search':
+      return [
+        { source: 'animego', label: 'AnimeGO', hits, error: null },
+        { source: 'yummy', label: 'Yummy Anime', hits: hits.slice(0, 2).map((h) => ({ ...h, id: h.id.replace('animego', 'yummy') })), error: null },
+        { source: 'animevost', label: 'AnimeVost', hits: [], error: 'сайт не отвечает' },
+      ]
+    case 'title':
+      return title(String(args.id))
+    case 'voices':
+      return ['AniLibria', 'Dream Cast', 'AniDUB', 'SHIZA Project', 'Субтитры'].map((name) => ({ name, subtitles: name === 'Субтитры' }))
+    case 'play':
+      return { url: '', local: false, voice: args.voice ?? 'AniLibria', host: 'kodik', quality: 720, position: 0, opening: { start: 0, end: 90 }, ending: null }
+    case 'download':
+      return (args.numbers as number[]).length
+    case 'jobs':
+      return jobs
+    case 'remove_job':
+      jobs = jobs.filter((job) => job.id !== args.job)
+      return undefined
+    case 'library':
+      return library
+    case 'history':
+      return [1, 0, 4, 5].map((n) => hits[n]).map((hit, i) => ({ ...hit, number: i + 3, voice: 'AniLibria', position: 300 + i * 260, duration: 1420 }))
+    case 'settings':
+      return settings
+    case 'save_settings':
+      settings = args.settings as Settings
+      return settings
+    default:
+      return null
+  }
+}

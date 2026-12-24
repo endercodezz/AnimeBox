@@ -1,0 +1,173 @@
+//! Команды для интерфейса. Логики здесь нет: только разбор аргументов и вызов ядра.
+
+use animebox_core::{
+    Core, HistoryItem, Job, LibraryTitle, Playable, Settings, SourceResult, TitlePage, Voice,
+};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::{
+    player::{Media, Player},
+    session::Session,
+};
+
+/// Ошибка — готовый текст для пользователя.
+type Answer<T> = Result<T, String>;
+
+fn text(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+#[tauri::command]
+pub async fn search(core: State<'_, Core>, query: String) -> Answer<Vec<SourceResult>> {
+    Ok(core.search(&query).await)
+}
+
+#[tauri::command]
+pub async fn title(core: State<'_, Core>, id: String) -> Answer<TitlePage> {
+    core.title(&id).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn voices(core: State<'_, Core>, id: String, number: f64) -> Answer<Vec<Voice>> {
+    core.voices(&id, number).await.map_err(text)
+}
+
+/// Находит видео и открывает его. `None` — пока искали, пользователь передумал.
+/// `failed` — плеер, видео из которого не открылось.
+#[tauri::command]
+pub async fn play(
+    core: State<'_, Core>,
+    player: State<'_, Player>,
+    session: State<'_, Session>,
+    id: String,
+    number: f64,
+    voice: Option<String>,
+    failed: Option<String>,
+) -> Answer<Option<Playable>> {
+    let turn = session.next_turn(&core);
+    player.close().map_err(text)?;
+    if let Some(host) = failed.filter(|host| !host.is_empty()) {
+        core.report_failure(&host);
+    }
+    let found = core.play(&id, number, voice.as_deref()).await.map_err(text)?;
+    if !session.start(turn, &id, number, &found.voice) {
+        return Ok(None);
+    }
+    let settings = core.settings().map_err(text)?;
+    player.set_volume(settings.volume).map_err(text)?;
+    let media = Media {
+        url: found.url.clone(),
+        headers: found.headers.clone(),
+        start: found.position,
+        // Другие виды прокси mpv не поддерживает.
+        proxy: settings.proxy.filter(|proxy| !found.local && proxy.starts_with("http://")),
+    };
+    player.open(media).map_err(text)?;
+    Ok(Some(found))
+}
+
+#[tauri::command]
+pub fn stop(core: State<'_, Core>, player: State<'_, Player>, session: State<'_, Session>) -> Answer<()> {
+    session.next_turn(&core);
+    player.close().map_err(text)
+}
+
+#[tauri::command]
+pub fn pause(player: State<'_, Player>, value: bool) -> Answer<()> {
+    player.set_pause(value).map_err(text)
+}
+
+#[tauri::command]
+pub fn seek(player: State<'_, Player>, seconds: f64) -> Answer<()> {
+    player.seek(seconds).map_err(text)
+}
+
+#[tauri::command]
+pub fn speed(player: State<'_, Player>, value: f64) -> Answer<()> {
+    player.set_speed(value).map_err(text)
+}
+
+#[tauri::command]
+pub fn volume(player: State<'_, Player>, value: f64) -> Answer<()> {
+    player.set_volume(value).map_err(text)
+}
+
+#[tauri::command]
+pub async fn download(
+    core: State<'_, Core>,
+    id: String,
+    numbers: Vec<f64>,
+    voice: Option<String>,
+) -> Answer<usize> {
+    core.download(&id, &numbers, voice.as_deref()).await.map_err(text)
+}
+
+#[tauri::command]
+pub fn jobs(core: State<'_, Core>) -> Answer<Vec<Job>> {
+    core.jobs().map_err(text)
+}
+
+#[tauri::command]
+pub async fn pause_job(core: State<'_, Core>, job: i64) -> Answer<()> {
+    core.pause(job).await.map_err(text)
+}
+
+/// Асинхронная, потому что загрузка запускается внутри tokio.
+#[tauri::command]
+pub async fn resume_job(core: State<'_, Core>, job: i64) -> Answer<()> {
+    core.resume(job).map_err(text)
+}
+
+#[tauri::command]
+pub async fn remove_job(core: State<'_, Core>, job: i64) -> Answer<()> {
+    core.remove_job(job).await.map_err(text)
+}
+
+#[tauri::command]
+pub fn library(core: State<'_, Core>) -> Answer<Vec<LibraryTitle>> {
+    core.library().map_err(text)
+}
+
+#[tauri::command]
+pub fn delete_episode(core: State<'_, Core>, id: String, number: f64) -> Answer<()> {
+    core.delete_episode(&id, number).map_err(text)
+}
+
+#[tauri::command]
+pub fn history(core: State<'_, Core>) -> Answer<Vec<HistoryItem>> {
+    core.history().map_err(text)
+}
+
+#[tauri::command]
+pub fn forget(core: State<'_, Core>, id: String) -> Answer<()> {
+    core.forget(&id).map_err(text)
+}
+
+#[tauri::command]
+pub fn settings(core: State<'_, Core>) -> Answer<Settings> {
+    core.settings().map_err(text)
+}
+
+#[tauri::command]
+pub async fn save_settings(app: AppHandle, core: State<'_, Core>, settings: Settings) -> Answer<Settings> {
+    let saved = core.save_settings(settings).map_err(text)?;
+    allow_posters(&app, &saved);
+    Ok(saved)
+}
+
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle) -> Answer<Option<String>> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |folder| {
+        let _ = send.send(folder);
+    });
+    Ok(receive.await.map_err(text)?.map(|folder| folder.to_string()))
+}
+
+/// Интерфейсу видны только файлы библиотеки: из неё он берёт постеры.
+pub fn allow_posters(app: &AppHandle, settings: &Settings) {
+    if let Err(error) = app.asset_protocol_scope().allow_directory(&settings.library, true) {
+        tracing::error!("постеры библиотеки недоступны: {error}");
+    }
+}
