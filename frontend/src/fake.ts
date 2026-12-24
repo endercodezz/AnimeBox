@@ -111,6 +111,8 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
       return undefined
     case 'library':
       return library
+    case 'rescan':
+      return { added: 2, removed: 1, unknown: ['Старые записи'] }
     case 'history':
       return [1, 0, 4, 5].map((n) => hits[n]).map((hit, i) => ({ ...hit, number: i + 3, voice: 'AniLibria', position: 300 + i * 260, duration: 1420 }))
     case 'lists':

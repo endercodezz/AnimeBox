@@ -295,6 +295,7 @@ impl Core {
         if let Some(previous) = previous.filter(|previous| *previous != target) {
             let _ = tokio::fs::remove_file(previous).await;
         }
+        self.write_note(&job.title_id);
         self.fetch_poster(&job.title_id, &folder).await;
         Ok(())
     }

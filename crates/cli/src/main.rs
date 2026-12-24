@@ -40,6 +40,8 @@ enum Command {
     },
     /// Скачанные серии.
     Library,
+    /// Сверить библиотеку с диском.
+    Rescan,
     /// Перенести данные из папки AnimeBox 1.x или 2.0.
     Import { folder: PathBuf },
 }
@@ -105,6 +107,13 @@ async fn main() -> Result<()> {
         Command::Import { folder } => {
             let done = core.import_old(&std::path::absolute(folder)?)?;
             println!("серий: {}, история: {}, нет на месте: {}", done.episodes, done.history, done.missing);
+        }
+        Command::Rescan => {
+            let done = core.rescan()?;
+            println!("найдено: {}, убрано: {}", done.added, done.removed);
+            for folder in done.unknown {
+                println!("неизвестный тайтл: {folder}");
+            }
         }
         Command::Library => {
             for title in core.library()? {

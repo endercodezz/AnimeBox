@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Описание тайтла рядом с сериями: см. `library`.
+pub const NOTE: &str = "animebox.json";
 const POSTERS: [&str; 4] = ["poster.jpg", "poster.png", "poster.webp", "poster.avif"];
 
 /// Имя, допустимое и в Windows, и в Linux.
@@ -49,10 +51,13 @@ pub fn free_path(folder: &Path, number: f64, extension: &str, ours: Option<&Path
         .expect("последовательность бесконечна")
 }
 
+pub fn is_season(folder: &Path) -> bool {
+    folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with("Season "))
+}
+
 /// В 2.0 серии лежат в `<тайтл>/Season 1`, а постер — уровнем выше.
 pub fn poster(folder: &Path) -> Option<PathBuf> {
-    let season = folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with("Season "));
-    let folders = [Some(folder), folder.parent().filter(|_| season)];
+    let folders = [Some(folder), folder.parent().filter(|_| is_season(folder))];
     folders
         .into_iter()
         .flatten()
@@ -83,14 +88,14 @@ pub fn delete_episode(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Убирает папку, если в ней остался только наш постер.
+/// Убирает папку, если в ней остались только наши постер и описание.
 fn remove_folder_without_episodes(folder: &Path) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
-    let only_posters = entries.flatten().all(|entry| POSTERS.iter().any(|name| entry.file_name() == *name));
-    if only_posters {
-        for name in POSTERS {
+    let ours = || POSTERS.into_iter().chain([NOTE]);
+    if entries.flatten().all(|entry| ours().any(|name| entry.file_name() == name)) {
+        for name in ours() {
             let _ = fs::remove_file(folder.join(name));
         }
         let _ = fs::remove_dir(folder);
@@ -126,7 +131,7 @@ mod tests {
         let library = tempfile::tempdir().unwrap();
         let folder = library.path().join("Тайтл");
         fs::create_dir(&folder).unwrap();
-        for name in ["Episode 01.mkv", "poster.jpg", "заметки.txt"] {
+        for name in ["Episode 01.mkv", "poster.jpg", NOTE, "заметки.txt"] {
             fs::write(folder.join(name), "x").unwrap();
         }
         delete_episode(&folder.join("Episode 01.mkv")).unwrap();

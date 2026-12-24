@@ -64,7 +64,7 @@ pub struct Hit {
     pub kind: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Title {
     pub title: String,
     pub original: Option<String>,

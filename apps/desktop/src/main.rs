@@ -46,6 +46,7 @@ fn main() -> anyhow::Result<()> {
             commands::resume_job,
             commands::remove_job,
             commands::library,
+            commands::rescan,
             commands::delete_episode,
             commands::history,
             commands::forget,

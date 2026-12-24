@@ -1,8 +1,8 @@
 //! Команды для интерфейса. Логики здесь нет: только разбор аргументов и вызов ядра.
 
 use animebox_core::{
-    Core, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable, Settings, SourceResult,
-    TitlePage, Voice,
+    Core, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable, Rescanned, Settings,
+    SourceResult, TitlePage, Voice,
 };
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -141,6 +141,14 @@ pub async fn remove_job(core: State<'_, Core>, job: i64) -> Answer<()> {
 #[tauri::command]
 pub fn library(core: State<'_, Core>) -> Answer<Vec<LibraryTitle>> {
     core.library().map_err(text)
+}
+
+#[tauri::command]
+pub async fn rescan(app: AppHandle, core: State<'_, Core>) -> Answer<Rescanned> {
+    let worker = core.inner().clone();
+    let done = tauri::async_runtime::spawn_blocking(move || worker.rescan()).await;
+    allow_saved_posters(&app, &core);
+    done.map_err(text)?.map_err(text)
 }
 
 #[tauri::command]

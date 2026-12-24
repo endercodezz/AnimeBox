@@ -355,7 +355,7 @@ fn milliseconds(column: &str) -> String {
 }
 
 /// `anilibria:id%3A9` → `aniliberty:9`. Ключи описаны в `backend/providers` версии 2.0.
-fn new_id(old: &str) -> String {
+pub(crate) fn new_id(old: &str) -> String {
     let Some((source, key)) = old.split_once(':') else {
         return old.to_owned();
     };

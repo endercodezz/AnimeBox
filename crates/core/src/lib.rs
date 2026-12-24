@@ -6,6 +6,7 @@ mod error;
 mod ffmpeg;
 mod files;
 mod import;
+mod library;
 mod lists;
 mod settings;
 mod store;
@@ -26,6 +27,7 @@ pub use anicli;
 pub use downloads::{Job, JobState};
 pub use error::{Error, Result};
 pub use import::Imported;
+pub use library::Rescanned;
 pub use lists::{List, ListedTitle};
 pub use settings::Settings;
 pub use store::{HistoryItem, LibraryEpisode, LibraryTitle};
@@ -267,6 +269,7 @@ impl Core {
         if let Some(path) = self.0.store.file(id, number)? {
             files::delete_episode(&path)?;
             self.0.store.remove_file(id, number)?;
+            self.write_note(id);
             self.emit(Event::LibraryChanged);
         }
         Ok(())

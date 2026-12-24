@@ -11,7 +11,11 @@ use anicli::Title;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
-use crate::{Error, Job, JobState, Result, Settings, files, lock};
+use crate::{
+    Error, Job, JobState, Result, Settings, files,
+    library::{Note, NoteEpisode},
+    lock,
+};
 
 const SCHEMA: &str = "
     CREATE TABLE title (
@@ -102,6 +106,12 @@ pub struct NewFile<'a> {
     pub quality: u32,
     pub path: &'a Path,
     pub size: u64,
+}
+
+pub struct StoredFile {
+    pub id: String,
+    pub number: f64,
+    pub path: PathBuf,
 }
 
 impl Store {
@@ -283,6 +293,83 @@ impl Store {
                 |row| Ok((PathBuf::from(row.get::<_, String>(0)?), row.get(1)?, row.get(2)?)),
             )
             .optional()?)
+    }
+
+    pub fn files(&self) -> Result<Vec<StoredFile>> {
+        let connection = lock(&self.0);
+        let mut query = connection.prepare("SELECT title_id, number, path FROM file")?;
+        let rows = query.query_map([], |row| {
+            Ok(StoredFile {
+                id: row.get(0)?,
+                number: row.get(1)?,
+                path: PathBuf::from(row.get::<_, String>(2)?),
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Описание тайтла для каждой папки, где лежат его серии.
+    pub fn notes(&self, id: &str) -> Result<HashMap<PathBuf, Note>> {
+        let connection = lock(&self.0);
+        let mut query = connection.prepare(
+            "SELECT t.title, t.poster, t.year, t.description, f.number, f.voice, f.quality, f.path
+             FROM file f JOIN title t ON t.id = f.title_id WHERE t.id = ?1 ORDER BY f.number",
+        )?;
+        let mut rows = query.query([id])?;
+        let mut notes = HashMap::new();
+        while let Some(row) = rows.next()? {
+            let path = PathBuf::from(row.get::<_, String>(7)?);
+            let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+                continue;
+            };
+            if !notes.contains_key(folder) {
+                let note = Note {
+                    id: id.to_owned(),
+                    title: row.get(0)?,
+                    poster: row.get(1)?,
+                    year: row.get(2)?,
+                    description: row.get(3)?,
+                    episodes: Vec::new(),
+                };
+                notes.insert(folder.to_owned(), note);
+            }
+            if let Some(note) = notes.get_mut(folder) {
+                note.episodes.push(NoteEpisode {
+                    number: row.get(4)?,
+                    voice: row.get(5)?,
+                    quality: row.get(6)?,
+                    file: name.to_string_lossy().into_owned(),
+                });
+            }
+        }
+        Ok(notes)
+    }
+
+    /// Серия, найденная на диске. Возвращает `false`, если такая уже есть в библиотеке.
+    pub fn add_found(&self, note: &Note, number: f64, path: &Path, size: u64) -> Result<bool> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        // В 2.0 вместо имени файла записан путь от папки тайтла.
+        let known = note.episodes.iter().find(|episode| {
+            episode.number == number && episode.file.rsplit(['/', '\\']).next() == Some(&*name)
+        });
+        let connection = lock(&self.0);
+        connection.execute(
+            "INSERT INTO title (id, title, poster, year, description) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
+            params![note.id, note.title, note.poster, note.year, note.description],
+        )?;
+        let added = connection.execute(
+            "INSERT INTO file VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO NOTHING",
+            params![
+                note.id,
+                number,
+                known.and_then(|episode| episode.voice.as_deref()).unwrap_or_default(),
+                known.and_then(|episode| episode.quality).unwrap_or_default(),
+                path.to_string_lossy(),
+                size as i64,
+                now()
+            ],
+        )?;
+        Ok(added > 0)
     }
 
     /// Папка, в которой уже лежат серии тайтла.

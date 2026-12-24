@@ -106,6 +106,7 @@ export type Settings = {
   volume: number
 }
 export type Imported = { episodes: number; history: number; missing: number; library: string }
+export type Rescanned = { added: number; removed: number; unknown: string[] }
 export type CoreEvent = { kind: 'job'; job: Job } | { kind: 'jobRemoved'; id: number } | { kind: 'libraryChanged' }
 export type Track = { id: number; name: string; selected: boolean }
 export type PlayerEvent =
@@ -146,6 +147,7 @@ export const api = {
   resumeJob: (job: number) => call<void>('resume_job', { job }),
   removeJob: (job: number) => call<void>('remove_job', { job }),
   library: () => call<SavedTitle[]>('library'),
+  rescan: () => call<Rescanned>('rescan'),
   deleteEpisode: (id: string, number: number) => call<void>('delete_episode', { id, number }),
   history: () => call<HistoryItem[]>('history'),
   forget: (id: string) => call<void>('forget', { id }),
