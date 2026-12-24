@@ -12,7 +12,8 @@ function status(job: Job): string {
   if (job.state === 'failed') return job.error ?? 'Не удалось скачать'
   if (job.state === 'queued') return 'Ждёт очереди'
   if (job.state === 'paused') return 'На паузе'
-  if (job.state === 'done') return 'Скачана'
+  if (job.state === 'done') return job.error ? `Скачана, но ${job.error}` : 'Скачана'
+  if (job.compressing) return job.progress === null ? 'Скачана, ждёт сжатия' : `Скачана, сжимаем: ${Math.round(job.progress * 100)} %`
   if (!job.bytes) return 'Ищем видео'
   const share = job.progress === null ? '' : `${Math.round(job.progress * 100)} %, `
   return `${share}${size(job.bytes)}${job.speed ? `, ${(job.speed / 1e6).toFixed(1).replace('.', ',')} МБ/с` : ''}`

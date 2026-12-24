@@ -37,13 +37,17 @@ pub fn episode_name(number: f64) -> String {
     if number.fract() == 0.0 { format!("Episode {number:02}") } else { format!("Episode {number}") }
 }
 
+/// Имя серии, сжатой для Steam Deck. Так же её называла 2.0.
+pub fn compressed_name(number: f64) -> String {
+    format!("{}.steamdeck", episode_name(number))
+}
+
 pub fn part(folder: &Path, number: f64, extension: &str) -> PathBuf {
     folder.join(format!("{}.part.{extension}", episode_name(number)))
 }
 
 /// Свободное имя: чужой файл с таким же названием не трогаем.
-pub fn free_path(folder: &Path, number: f64, extension: &str, ours: Option<&Path>) -> PathBuf {
-    let name = episode_name(number);
+pub fn free_path(folder: &Path, name: &str, extension: &str, ours: Option<&Path>) -> PathBuf {
     let first = folder.join(format!("{name}.{extension}"));
     std::iter::once(first)
         .chain((2..).map(|index| folder.join(format!("{name} ({index}).{extension}"))))
@@ -122,8 +126,11 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let first = folder.path().join("Episode 01.mkv");
         fs::write(&first, "чужое").unwrap();
-        assert_eq!(free_path(folder.path(), 1.0, "mkv", None), folder.path().join("Episode 01 (2).mkv"));
-        assert_eq!(free_path(folder.path(), 1.0, "mkv", Some(&first)), first);
+        assert_eq!(
+            free_path(folder.path(), "Episode 01", "mkv", None),
+            folder.path().join("Episode 01 (2).mkv")
+        );
+        assert_eq!(free_path(folder.path(), "Episode 01", "mkv", Some(&first)), first);
     }
 
     #[test]

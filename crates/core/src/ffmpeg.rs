@@ -29,6 +29,13 @@ fn command(program: &Path) -> Command {
     command
 }
 
+/// Для `run`: ход работы идёт в stdout.
+fn converter(program: &Path) -> Command {
+    let mut command = command(program);
+    command.args(["-nostats", "-loglevel", "info", "-progress", "pipe:1", "-y"]);
+    command
+}
+
 /// Скачивает поток в `target` без перекодирования. `progress` получает долю и размер файла.
 pub async fn download(
     program: &Path,
@@ -36,10 +43,9 @@ pub async fn download(
     proxy: Option<&str>,
     target: &Path,
     stop: &CancellationToken,
-    mut progress: impl FnMut(Option<f64>, u64),
+    progress: impl FnMut(Option<f64>, u64),
 ) -> Result<Option<f64>> {
-    let mut command = command(program);
-    command.args(["-nostats", "-loglevel", "info", "-progress", "pipe:1", "-y"]);
+    let mut command = converter(program);
     // Обрыв связи не должен ронять всю серию.
     command.args(["-reconnect", "1", "-reconnect_on_network_error", "1", "-reconnect_delay_max", "15"]);
     command.args(["-rw_timeout", "30000000", "-protocol_whitelist", "http,https,tcp,tls,crypto,httpproxy"]);
@@ -62,7 +68,34 @@ pub async fn download(
         command.args(["-allowed_extensions", "ALL", "-extension_picky", "0"]);
     }
     command.args(["-i", &video.url, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"]).arg(target);
+    run(command, stop, progress).await
+}
 
+/// Перекодирует видео в HEVC и уменьшает кадр до `height`. Звук остаётся как есть.
+pub async fn compress(
+    program: &Path,
+    source: &Path,
+    target: &Path,
+    height: u32,
+    crf: u32,
+    stop: &CancellationToken,
+    progress: impl FnMut(Option<f64>, u64),
+) -> Result<Option<f64>> {
+    let mut command = converter(program);
+    command.arg("-i").arg(source).args(["-map", "0:v:0", "-map", "0:a"]);
+    command.args(["-vf", &format!("scale=-2:'min({height},ih)'")]);
+    command
+        .args(["-c:v", "libx265", "-crf", &crf.to_string(), "-preset", "medium", "-c:a", "copy"])
+        .arg(target);
+    run(command, stop, progress).await
+}
+
+/// Ждёт окончания и сообщает о ходе работы. Возвращает длительность исходного видео.
+async fn run(
+    mut command: Command,
+    stop: &CancellationToken,
+    mut progress: impl FnMut(Option<f64>, u64),
+) -> Result<Option<f64>> {
     let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(not_found)?;
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
         return Err(Error::Download("нет вывода ffmpeg".into()));

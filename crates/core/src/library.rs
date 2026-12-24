@@ -146,8 +146,8 @@ fn episode_number(name: &str) -> Option<f64> {
     if !EXTENSIONS.iter().any(|known| known.eq_ignore_ascii_case(extension)) {
         return None;
     }
-    let stem = stem.strip_suffix(".steamdeck").unwrap_or(stem);
     let stem = stem.split_once(" (").map_or(stem, |(number, _)| number);
+    let stem = stem.strip_suffix(".steamdeck").unwrap_or(stem);
     stem.parse().ok().filter(|number: &f64| number.is_finite() && *number >= 0.0)
 }
 
@@ -185,7 +185,9 @@ mod tests {
             ("Episode 12.5.mkv", Some(12.5)),
             ("Episode 03 (2).mp4", Some(3.0)),
             ("Episode 04.steamdeck.MKV", Some(4.0)),
+            ("Episode 04.steamdeck (2).mkv", Some(4.0)),
             ("Episode 07.part.mkv", None),
+            ("Episode 07.part.steamdeck.mkv", None),
             ("Episode 07.etag", None),
             ("Фильм.mkv", None),
         ] {

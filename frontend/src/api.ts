@@ -67,6 +67,7 @@ export type Job = {
   progress: number | null
   bytes: number
   speed: number
+  compressing: boolean
 }
 export type SavedEpisode = {
   number: number
@@ -102,6 +103,9 @@ export type Settings = {
   quality: number
   disabled: string[]
   parallel: number
+  compress: boolean
+  compress_height: number
+  compress_crf: number
   proxy: string | null
   autoplay: boolean
   volume: number

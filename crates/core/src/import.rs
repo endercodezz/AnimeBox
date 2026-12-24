@@ -133,6 +133,18 @@ impl Core {
         {
             settings.parallel = parallel as usize;
         }
+        if values.get("steam_deck_optimize").is_some_and(|value| value == "true") {
+            settings.compress = true;
+        }
+        if let Some(height) =
+            number("steam_deck_height").filter(|_| settings.compress_height == default.compress_height)
+        {
+            settings.compress_height = height;
+        }
+        if let Some(crf) = number("steam_deck_crf").filter(|_| settings.compress_crf == default.compress_crf)
+        {
+            settings.compress_crf = crf;
+        }
         if settings.proxy.is_none() {
             settings.proxy = values.get("http_proxy").cloned();
         }
@@ -475,7 +487,7 @@ mod tests {
         );
         fs::write(
             old.root().join(".env"),
-            "# папка\nLIBRARY_PATH=\"./Видео\"\nMAX_CONCURRENT_DOWNLOADS=4 # серии\nPORT=8787\n",
+            "# папка\nLIBRARY_PATH=\"./Видео\"\nMAX_CONCURRENT_DOWNLOADS=4 # серии\nSTEAM_DECK_OPTIMIZE=true\nSTEAM_DECK_CRF=28\nPORT=8787\n",
         )
         .unwrap();
         let report = old.core.import_old(&old.root().join("data")).unwrap();
@@ -489,6 +501,7 @@ mod tests {
         assert!(history.iter().any(|item| item.id == "yummy:vrata" && item.voice == "AniDUB"));
         let settings = old.core.settings().unwrap();
         assert_eq!((settings.parallel, settings.autoplay), (4, false));
+        assert_eq!((settings.compress, settings.compress_crf, settings.compress_height), (true, 28, 720));
         assert_eq!(settings.proxy.as_deref(), Some("http://127.0.0.1:3128"));
 
         // Просмотр в 3.0 свежее: повторный перенос его не откатывает.

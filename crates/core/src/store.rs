@@ -512,6 +512,7 @@ fn read_job(row: &Row) -> rusqlite::Result<Job> {
         progress: None,
         bytes: 0,
         speed: 0,
+        compressing: false,
     })
 }
 

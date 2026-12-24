@@ -14,6 +14,9 @@ const Line = ({ title, note, children }: { title: string; note?: string; childre
   </label>
 )
 
+/** Перенесённое из 2.0 значение может не входить в список. */
+const options = (usual: number[], current: number) => (usual.includes(current) ? usual : [...usual, current])
+
 function verdict(checked: Checked | 'busy' | undefined): string | undefined {
   if (!checked) return undefined
   if (checked === 'busy') return 'Проверяем…'
@@ -161,6 +164,31 @@ function Form({ start }: { start: Settings }) {
             ))}
           </select>
         </Line>
+        <Line title="Сжимать для Steam Deck" note="Файлы станут меньше, но сжатие серии может идти дольше, чем загрузка">
+          <input type="checkbox" checked={saved.compress} onChange={(e) => save({ compress: e.target.checked })} />
+        </Line>
+        {saved.compress && (
+          <>
+            <Line title="Высота кадра" note="У экрана Steam Deck — 800 точек">
+              <select value={saved.compress_height} onChange={(e) => save({ compress_height: Number(e.target.value) })}>
+                {options([1080, 720, 480], saved.compress_height).map((height) => (
+                  <option key={height} value={height}>
+                    {height}p
+                  </option>
+                ))}
+              </select>
+            </Line>
+            <Line title="Картинка">
+              <select value={saved.compress_crf} onChange={(e) => save({ compress_crf: Number(e.target.value) })}>
+                {options([20, 23, 28], saved.compress_crf).map((crf) => (
+                  <option key={crf} value={crf}>
+                    {{ 20: 'Лучше', 23: 'Обычная', 28: 'Файл меньше' }[crf] ?? `CRF ${crf}`}
+                  </option>
+                ))}
+              </select>
+            </Line>
+          </>
+        )}
       </section>
       <Sources disabled={saved.disabled} change={(disabled) => save({ disabled })} />
       <section>

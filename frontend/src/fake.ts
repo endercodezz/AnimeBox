@@ -47,7 +47,7 @@ const title = (id: string): Title => {
   }
 }
 
-let jobs: Job[] = (['running', 'queued', 'paused', 'failed', 'done'] as const).map((state, i) => ({
+let jobs: Job[] = (['running', 'queued', 'paused', 'failed', 'done', 'running'] as const).map((state, i) => ({
   id: i + 1,
   title_id: hits[i % 2].id,
   title: hits[i % 2].title,
@@ -60,6 +60,7 @@ let jobs: Job[] = (['running', 'queued', 'paused', 'failed', 'done'] as const).m
   progress: state === 'running' ? 0.42 : null,
   bytes: 180_000_000,
   speed: state === 'running' ? 5_300_000 : 0,
+  compressing: i === 5,
 }))
 
 const library: SavedTitle[] = [2, 3, 1].map((n) => hits[n]).map((hit, i) => ({
@@ -84,6 +85,9 @@ let settings: Settings = {
   quality: 1080,
   disabled: ['anilib'],
   parallel: 2,
+  compress: true,
+  compress_height: 720,
+  compress_crf: 23,
   proxy: null,
   autoplay: true,
   volume: 80,

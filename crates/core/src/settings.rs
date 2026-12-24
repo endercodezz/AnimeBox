@@ -14,6 +14,11 @@ pub struct Settings {
     /// Источники, в которых не ищем.
     pub disabled: Vec<String>,
     pub parallel: usize,
+    /// Сжимать скачанное для Steam Deck: HEVC и кадр не выше `compress_height`.
+    pub compress: bool,
+    pub compress_height: u32,
+    /// CRF: меньше число — лучше картинка и больше файл.
+    pub compress_crf: u32,
     pub proxy: Option<String>,
     pub autoplay: bool,
     pub volume: f64,
@@ -27,6 +32,9 @@ impl Default for Settings {
             // Отвечает 403 всем, кроме собственного сайта. Пусть включает тот, у кого работает.
             disabled: vec![Source::AniLib.id().into()],
             parallel: 2,
+            compress: false,
+            compress_height: 720,
+            compress_crf: 23,
             proxy: None,
             autoplay: true,
             volume: 100.0,
@@ -40,6 +48,8 @@ impl Settings {
             return Err(Error::Settings("укажите полный путь к папке библиотеки"));
         }
         self.parallel = self.parallel.clamp(1, 6);
+        self.compress_height = self.compress_height.clamp(240, 2160);
+        self.compress_crf = self.compress_crf.clamp(16, 35);
         self.volume = self.volume.clamp(0.0, 100.0);
         self.proxy = self.proxy.map(|proxy| proxy.trim().to_owned()).filter(|proxy| !proxy.is_empty());
         Ok(self)

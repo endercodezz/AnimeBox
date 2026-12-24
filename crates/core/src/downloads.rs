@@ -16,6 +16,8 @@ use tokio_util::sync::CancellationToken;
 use crate::{Core, Error, Event, Result, ffmpeg, files, lock, store::NewFile};
 
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(3), Duration::from_secs(10)];
+/// Расширение недоделанного сжатого файла.
+const COMPRESSED: &str = "steamdeck.mkv";
 /// Меньше оставлять нельзя: на полном диске ломается вся система.
 const RESERVED_SPACE: u64 = 500 * 1024 * 1024;
 
@@ -64,12 +66,16 @@ pub struct Job {
     pub bytes: u64,
     /// Байт в секунду.
     pub speed: u64,
+    /// Серия скачана и сжимается. Смотреть её уже можно.
+    pub compressing: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct Queue {
     running: Mutex<HashMap<i64, Running>>,
     closed: CancellationToken,
+    /// Сжатие занимает весь процессор, поэтому идёт по одной серии.
+    compressor: tokio::sync::Mutex<()>,
 }
 
 struct Running {
@@ -78,6 +84,14 @@ struct Running {
     progress: Option<f64>,
     bytes: u64,
     speed: u64,
+    compressing: bool,
+}
+
+impl Running {
+    fn show(&self, job: &mut Job) {
+        (job.progress, job.bytes, job.speed) = (self.progress, self.bytes, self.speed);
+        job.compressing = self.compressing;
+    }
 }
 
 impl Core {
@@ -105,7 +119,7 @@ impl Core {
         let running = lock(&self.0.queue.running);
         for job in &mut jobs {
             if let Some(live) = running.get(&job.id) {
-                (job.progress, job.bytes, job.speed) = (live.progress, live.bytes, live.speed);
+                live.show(job);
             }
         }
         Ok(jobs)
@@ -143,7 +157,7 @@ impl Core {
         if job.state != JobState::Done
             && let Ok(folder) = self.folder(&job)
         {
-            for extension in ["mkv", "mp4", "etag"] {
+            for extension in ["mkv", "mp4", "etag", COMPRESSED] {
                 let _ = tokio::fs::remove_file(files::part(&folder, job.number, extension)).await;
             }
             // Удалится, только если пустая.
@@ -209,7 +223,10 @@ impl Core {
                 core.emit_job(id);
                 core.pump();
             });
-            running.insert(id, Running { stop, task: Some(task), progress: None, bytes: 0, speed: 0 });
+            running.insert(
+                id,
+                Running { stop, task: Some(task), progress: None, bytes: 0, speed: 0, compressing: false },
+            );
         }
         Ok(())
     }
@@ -220,7 +237,17 @@ impl Core {
         let error = loop {
             match self.fetch(&job, &stop).await {
                 Ok(()) => {
-                    self.set_state(job.id, JobState::Done, None);
+                    self.emit(Event::LibraryChanged);
+                    let note = match self.compress(&job, &stop).await {
+                        Ok(()) => None,
+                        Err(Error::Stopped) => return,
+                        // Серия скачана: без сжатия её тоже можно смотреть.
+                        Err(error) => {
+                            tracing::warn!("{}, серия {}, сжатие: {error}", job.title, job.number);
+                            Some(format!("не удалось сжать: {error}"))
+                        }
+                    };
+                    self.set_state(job.id, JobState::Done, note.as_deref());
                     self.emit(Event::LibraryChanged);
                     return;
                 }
@@ -243,6 +270,10 @@ impl Core {
     }
 
     async fn fetch(&self, job: &Job, stop: &CancellationToken) -> Result<()> {
+        // Остановили во время сжатия: качать заново незачем.
+        if self.0.store.file(&job.title_id, job.number)?.is_some_and(|path| path.is_file()) {
+            return Ok(());
+        }
         let folder = self.folder(job)?;
         // Ссылки живут недолго, поэтому берём свежую на каждую попытку.
         let stream = tokio::select! {
@@ -280,7 +311,8 @@ impl Core {
         }
         // Дальше останавливаться нельзя: файл готов, осталось его записать.
         let previous = self.0.store.file(&job.title_id, job.number)?;
-        let target = files::free_path(&folder, job.number, extension, previous.as_deref());
+        let target =
+            files::free_path(&folder, &files::episode_name(job.number), extension, previous.as_deref());
         tokio::fs::rename(&part, &target).await?;
         let _ = tokio::fs::remove_file(files::part(&folder, job.number, "etag")).await;
         let size = tokio::fs::metadata(&target).await?.len();
@@ -298,6 +330,67 @@ impl Core {
         self.write_note(&job.title_id);
         self.fetch_poster(&job.title_id, &folder).await;
         Ok(())
+    }
+
+    /// Заменяет скачанную серию уменьшенной, если она действительно меньше.
+    async fn compress(&self, job: &Job, stop: &CancellationToken) -> Result<()> {
+        let settings = self.settings()?;
+        let Some((original, voice, quality)) = self.0.store.file_details(&job.title_id, job.number)? else {
+            return Ok(());
+        };
+        let name = files::compressed_name(job.number);
+        let done = original.file_stem().is_some_and(|stem| stem.to_string_lossy().starts_with(&name));
+        let Some(folder) = original.parent().filter(|_| settings.compress && !done) else {
+            return Ok(());
+        };
+        let mut meter = Meter::new(self, job.id);
+        if let Some(live) = lock(&self.0.queue.running).get_mut(&job.id) {
+            (live.compressing, live.progress, live.bytes, live.speed) = (true, None, 0, 0);
+        }
+        self.emit_job(job.id);
+        let _turn = tokio::select! {
+            () = stop.cancelled() => return Err(Error::Stopped),
+            turn = self.0.queue.compressor.lock() => turn,
+        };
+
+        let size = tokio::fs::metadata(&original).await?.len();
+        check_space(folder, size)?;
+        let part = files::part(folder, job.number, COMPRESSED);
+        let work = async {
+            let ffmpeg = &self.0.paths.ffmpeg;
+            let (height, crf) = (settings.compress_height, settings.compress_crf);
+            let update = |share, bytes| meter.update(share, bytes);
+            let expected = ffmpeg::compress(ffmpeg, &original, &part, height, crf, stop, update).await?;
+            verify(ffmpeg::probe(ffmpeg, &part).await?, expected)?;
+            let compressed = tokio::fs::metadata(&part).await?.len();
+            if compressed >= size {
+                tracing::info!("{}, серия {}: сжатие не уменьшило файл", job.title, job.number);
+                return Ok(());
+            }
+            // Серию могли удалить или скачать заново.
+            if self.0.store.file(&job.title_id, job.number)?.as_ref() != Some(&original) {
+                return Ok(());
+            }
+            let target = files::free_path(folder, &name, "mkv", None);
+            tokio::fs::rename(&part, &target).await?;
+            if let Err(error) = remove_when_closed(&original, stop).await {
+                let _ = tokio::fs::remove_file(&target).await;
+                return Err(error);
+            }
+            self.0.store.save_file(&NewFile {
+                id: &job.title_id,
+                number: job.number,
+                voice: &voice,
+                quality: quality.min(height),
+                path: &target,
+                size: compressed,
+            })?;
+            self.write_note(&job.title_id);
+            Ok(())
+        };
+        let result = work.await;
+        let _ = tokio::fs::remove_file(&part).await;
+        result
     }
 
     /// Обычный файл качаем сами, с продолжением с места остановки.
@@ -422,9 +515,26 @@ impl Core {
             return;
         };
         if let Some(live) = lock(&self.0.queue.running).get(&id) {
-            (job.progress, job.bytes, job.speed) = (live.progress, live.bytes, live.speed);
+            live.show(&mut job);
         }
         self.emit(Event::Job { job });
+    }
+}
+
+/// В Windows нельзя удалить серию, которую сейчас смотрят: ждём, пока её закроют.
+async fn remove_when_closed(path: &Path, stop: &CancellationToken) -> Result<()> {
+    loop {
+        match tokio::fs::remove_file(path).await {
+            Err(error) if cfg!(windows) && error.kind() != std::io::ErrorKind::NotFound => {
+                tracing::info!("серия занята, ждём: {error}");
+            }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => return Ok(()),
+        }
+        tokio::select! {
+            () = stop.cancelled() => return Err(Error::Stopped),
+            () = tokio::time::sleep(Duration::from_secs(5)) => {}
+        }
     }
 }
 
@@ -564,6 +674,70 @@ mod tests {
         assert_eq!(std::fs::metadata(&part).unwrap().len(), 10);
         core.fetch_file(&video, &part, &stop, &mut meter).await.unwrap();
         std::fs::read(&part).unwrap()
+    }
+
+    /// Готовая серия в очереди и ядро с включённым сжатием.
+    async fn ready_to_compress(folder: &Path, clip: &[&str]) -> (Core, Job, PathBuf) {
+        let paths = crate::Paths {
+            data: folder.join("data"),
+            library: folder.join("library"),
+            ffmpeg: "ffmpeg".into(),
+        };
+        let core = Core::open(paths).unwrap();
+        let path = folder.join("library/Тайтл/Episode 01.mkv");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let made = std::process::Command::new("ffmpeg").args(clip).arg(&path).output().unwrap();
+        assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        let id = "animego:/anime/1";
+        core.0.store.save_title(id, &anicli::Title { title: "Тайтл".into(), ..Default::default() }).unwrap();
+        let size = std::fs::metadata(&path).unwrap().len();
+        let file = NewFile { id, number: 1.0, voice: "AniDUB", quality: 1080, path: &path, size };
+        core.0.store.save_file(&file).unwrap();
+        core.save_settings(crate::Settings { compress: true, ..core.settings().unwrap() }).unwrap();
+        let job = core.0.store.add_job(id, 1.0, None, 1080).unwrap().unwrap();
+        (core.clone(), core.0.store.job(job).unwrap().unwrap(), path)
+    }
+
+    const CLIP: [&str; 10] = [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=1920x1080:duration=2:rate=24",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=duration=2",
+        "-c:v",
+        "mjpeg",
+    ];
+
+    #[tokio::test]
+    #[ignore = "нужен ffmpeg с libx265"]
+    async fn downloaded_episode_is_compressed() {
+        let folder = tempfile::tempdir().unwrap();
+        let (core, job, original) = ready_to_compress(folder.path(), &CLIP).await;
+        core.compress(&job, &CancellationToken::new()).await.unwrap();
+        let (path, voice, quality) = core.0.store.file_details(&job.title_id, 1.0).unwrap().unwrap();
+        assert!(path.ends_with("Episode 01.steamdeck.mkv") && path.is_file() && !original.exists());
+        assert_eq!((voice.as_str(), quality), ("AniDUB", 720));
+        // Второй раз сжимать нечего.
+        core.compress(&job, &CancellationToken::new()).await.unwrap();
+        assert_eq!(core.0.store.file(&job.title_id, 1.0).unwrap(), Some(path));
+    }
+
+    #[tokio::test]
+    #[ignore = "нужен ffmpeg с libx265"]
+    async fn failed_compression_keeps_the_episode() {
+        let folder = tempfile::tempdir().unwrap();
+        // Без звука сжатие отказывается работать.
+        let (core, job, original) =
+            ready_to_compress(folder.path(), &[&CLIP[..4], &CLIP[8..]].concat()).await;
+        assert!(core.compress(&job, &CancellationToken::new()).await.is_err());
+        let stopped = CancellationToken::new();
+        stopped.cancel();
+        assert!(matches!(core.compress(&job, &stopped).await, Err(Error::Stopped)));
+        assert_eq!(core.0.store.file(&job.title_id, 1.0).unwrap().as_ref(), Some(&original));
+        assert_eq!(std::fs::read_dir(original.parent().unwrap()).unwrap().count(), 1);
     }
 
     #[tokio::test]
