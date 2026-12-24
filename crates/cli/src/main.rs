@@ -40,6 +40,8 @@ enum Command {
     },
     /// Скачанные серии.
     Library,
+    /// Перенести данные из папки AnimeBox 1.x или 2.0.
+    Import { folder: PathBuf },
 }
 
 #[tokio::main]
@@ -99,6 +101,10 @@ async fn main() -> Result<()> {
                     println!("серия {}: {:?} {share} {} МБ", job.number, job.state, job.bytes / 1_000_000);
                 }
             }
+        }
+        Command::Import { folder } => {
+            let done = core.import_old(&std::path::absolute(folder)?)?;
+            println!("серий: {}, история: {}, нет на месте: {}", done.episodes, done.history, done.missing);
         }
         Command::Library => {
             for title in core.library()? {

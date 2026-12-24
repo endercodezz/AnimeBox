@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { api, message, type Settings } from '../api'
-import { useLoad } from '../lib'
+import { api, message, type Imported, type Settings } from '../api'
+import { episodes, useLoad } from '../lib'
 import { useArt } from '../stage'
 import { Button, Failure, Spinner, useToast } from '../ui'
 
@@ -25,7 +25,23 @@ function Form({ start }: { start: Settings }) {
   const [proxy, setProxy] = useState(start.proxy ?? '')
   const [solid, setSolid] = useState(localStorage.getItem('solid') === 'true')
   const toast = useToast()
+  const [moving, setMoving] = useState(false)
+  const [moved, setMoved] = useState<Imported | null>(null)
   useArt(undefined)
+
+  async function importOld() {
+    try {
+      const folder = await api.pickFolder()
+      if (!folder) return
+      setMoving(true)
+      setMoved(await api.importOld(folder))
+      setSaved(await api.settings())
+    } catch (error) {
+      toast(message(error))
+    } finally {
+      setMoving(false)
+    }
+  }
 
   async function save(change: Partial<Settings>) {
     if (Object.entries(change).every(([key, value]) => String(saved[key as keyof Settings] ?? '') === String(value ?? ''))) return
@@ -89,6 +105,24 @@ function Form({ start }: { start: Settings }) {
             }}
           />
         </Line>
+      </section>
+      <section>
+        <h2>Старая версия</h2>
+        <div className="setting">
+          <span role="status">
+            <b>Перенести данные из AnimeBox 1.x или 2.0</b>
+            <small className="muted">
+              {moved
+                ? moved.episodes || moved.history
+                  ? `Перенесено: ${episodes(moved.episodes)}, записей истории: ${moved.history}.${moved.missing ? ` Не нашли файлов: ${moved.missing}.` : ''} Видео осталось в ${moved.library}, не удаляйте эту папку.`
+                  : `Новых данных нет.${moved.missing ? ` Не нашли файлов: ${moved.missing}.` : ''}`
+                : 'Укажите папку старой версии. Перейдут история, скачанные серии и настройки, сами файлы останутся на месте.'}
+            </small>
+          </span>
+          <Button disabled={moving} onClick={importOld}>
+            {moving ? 'Переносим…' : 'Выбрать папку'}
+          </Button>
+        </div>
       </section>
     </div>
   )

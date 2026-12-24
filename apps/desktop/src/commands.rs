@@ -1,7 +1,7 @@
 //! Команды для интерфейса. Логики здесь нет: только разбор аргументов и вызов ядра.
 
 use animebox_core::{
-    Core, HistoryItem, Job, LibraryTitle, Playable, Settings, SourceResult, TitlePage, Voice,
+    Core, HistoryItem, Imported, Job, LibraryTitle, Playable, Settings, SourceResult, TitlePage, Voice,
 };
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -163,6 +163,25 @@ pub async fn pick_folder(app: AppHandle) -> Answer<Option<String>> {
         let _ = send.send(folder);
     });
     Ok(receive.await.map_err(text)?.map(|folder| folder.to_string()))
+}
+
+#[tauri::command]
+pub async fn import_old(app: AppHandle, core: State<'_, Core>, folder: String) -> Answer<Imported> {
+    let worker = core.inner().clone();
+    let work = move || worker.import_old(std::path::Path::new(&folder));
+    let done = tauri::async_runtime::spawn_blocking(work).await.map_err(text)?.map_err(text)?;
+    allow_posters(&app, &core.settings().map_err(text)?);
+    allow_saved_posters(&app, &core);
+    Ok(done)
+}
+
+/// Перенесённые серии могут лежать вне выбранной папки: открываем только сами постеры.
+pub fn allow_saved_posters(app: &AppHandle, core: &Core) {
+    for title in core.library().unwrap_or_default() {
+        if let Some(poster) = title.poster_file {
+            let _ = app.asset_protocol_scope().allow_file(poster);
+        }
+    }
 }
 
 /// Интерфейсу видны только файлы библиотеки: из неё он берёт постеры.

@@ -111,6 +111,10 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
     case 'save_settings':
       settings = args.settings as Settings
       return settings
+    case 'pick_folder':
+      return 'D:\\AnimeBox-2.0'
+    case 'import_old':
+      return { episodes: 24, history: 61, missing: 2, library: 'D:\\AnimeBox-2.0\\library' }
     default:
       return null
   }

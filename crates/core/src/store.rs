@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -11,7 +11,7 @@ use anicli::Title;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
-use crate::{Job, JobState, Result, Settings, files, lock};
+use crate::{Error, Job, JobState, Result, Settings, files, lock};
 
 const SCHEMA: &str = "
     CREATE TABLE title (
@@ -90,6 +90,15 @@ impl Store {
     }
 
     fn prepare(mut connection: Connection) -> Result<Self> {
+        // Базы 1.x и 2.0 называются так же. Их не меняем, а переносим: см. `import`.
+        let old: bool = connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'anime_titles')",
+            [],
+            |row| row.get(0),
+        )?;
+        if old {
+            return Err(Error::OldDatabase);
+        }
         connection.execute_batch(
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
         )?;
@@ -100,6 +109,10 @@ impl Store {
             transaction.commit()?;
         }
         Ok(Self(Mutex::new(connection)))
+    }
+
+    pub(crate) fn connection(&self) -> MutexGuard<'_, Connection> {
+        lock(&self.0)
     }
 
     pub fn settings(&self, library: &Path) -> Result<Settings> {

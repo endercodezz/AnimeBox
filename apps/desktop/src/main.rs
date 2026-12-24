@@ -50,6 +50,7 @@ fn main() -> anyhow::Result<()> {
             commands::settings,
             commands::save_settings,
             commands::pick_folder,
+            commands::import_old,
         ])
         .build(tauri::generate_context!())?
         .run(|app, event| {
@@ -68,6 +69,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     start_log(&paths)?;
     let core = async_runtime::block_on(async { Core::open(paths) })?;
     commands::allow_posters(app.handle(), &core.settings()?);
+    commands::allow_saved_posters(app.handle(), &core);
     app.manage(core.clone());
     app.manage(Session::default());
     forward_core_events(app.handle().clone(), &core);

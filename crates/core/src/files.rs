@@ -49,8 +49,15 @@ pub fn free_path(folder: &Path, number: f64, extension: &str, ours: Option<&Path
         .expect("последовательность бесконечна")
 }
 
+/// В 2.0 серии лежат в `<тайтл>/Season 1`, а постер — уровнем выше.
 pub fn poster(folder: &Path) -> Option<PathBuf> {
-    POSTERS.into_iter().map(|name| folder.join(name)).find(|path| path.is_file())
+    let season = folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with("Season "));
+    let folders = [Some(folder), folder.parent().filter(|_| season)];
+    folders
+        .into_iter()
+        .flatten()
+        .flat_map(|folder| POSTERS.map(|name| folder.join(name)))
+        .find(|path| path.is_file())
 }
 
 /// Формат узнаём по содержимому: сайты отдают WebP под видом JPEG.

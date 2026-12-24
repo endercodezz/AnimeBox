@@ -17,12 +17,12 @@ pub async fn search(http: &Http, query: &str) -> Result<Vec<Hit>> {
 }
 
 pub async fn title(http: &Http, key: &str) -> Result<Title> {
-    let id: u64 = key.parse().map_err(|_| Error::NotFound)?;
-    let (item, videos) = tokio::join!(
-        text(http.get(&format!("{API}/anime/{id}"))),
-        text(http.get(&format!("{API}/anime/{id}/videos"))),
-    );
-    let item: Item = parse_answer(&item?)?;
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) {
+        return Err(Error::NotFound);
+    }
+    let item: Item = parse_answer(&text(http.get(&format!("{API}/anime/{key}"))).await?)?;
+    // Серии отдают только по номеру.
+    let videos = text(http.get(&format!("{API}/anime/{}/videos", item.anime_id))).await?;
     Ok(Title {
         poster: item.poster(),
         title: item.title,
@@ -30,7 +30,7 @@ pub async fn title(http: &Http, key: &str) -> Result<Title> {
         year: item.year,
         description: plain_text(&item.description.unwrap_or_default()),
         genres: item.genres.into_iter().map(|genre| genre.title).collect(),
-        episodes: parse_episodes(parse_answer(&videos?)?),
+        episodes: parse_episodes(parse_answer(&videos)?),
     })
 }
 
@@ -52,6 +52,8 @@ fn parse_answer<T: DeserializeOwned>(body: &str) -> Result<T> {
 #[derive(Deserialize)]
 struct Item {
     anime_id: u64,
+    /// Имя в адресе страницы. Оно же ключ: по нему тайтлы хранила версия 2.0.
+    anime_url: String,
     title: String,
     description: Option<String>,
     year: Option<u16>,
@@ -86,8 +88,8 @@ impl Item {
 
     fn into_hit(self) -> Hit {
         Hit {
-            key: self.anime_id.to_string(),
             poster: self.poster(),
+            key: self.anime_url,
             title: self.title,
             original: None,
             year: self.year,
@@ -160,7 +162,7 @@ mod tests {
     fn search_and_videos() {
         let items: Vec<Item> = parse_answer(include_str!("../../tests/fixtures/yummy_search.json")).unwrap();
         let hit = items.into_iter().next().unwrap().into_hit();
-        assert_eq!((hit.key.as_str(), hit.title.as_str()), ("111", "Наруто"));
+        assert_eq!((hit.key.as_str(), hit.title.as_str()), ("naruto-tv-1", "Наруто"));
         assert!(hit.poster.unwrap().starts_with("https://static.yani.tv/"));
 
         let episodes =

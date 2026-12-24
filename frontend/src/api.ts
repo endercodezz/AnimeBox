@@ -85,6 +85,7 @@ export type Settings = {
   autoplay: boolean
   volume: number
 }
+export type Imported = { episodes: number; history: number; missing: number; library: string }
 export type CoreEvent = { kind: 'job'; job: Job } | { kind: 'jobRemoved'; id: number } | { kind: 'libraryChanged' }
 export type PlayerEvent =
   | { kind: 'time' | 'duration' | 'cached'; value: number }
@@ -127,6 +128,7 @@ export const api = {
   settings: () => call<Settings>('settings'),
   saveSettings: (settings: Settings) => call<Settings>('save_settings', { settings }),
   pickFolder: () => call<string | null>('pick_folder'),
+  importOld: (folder: string) => call<Imported>('import_old', { folder }),
 }
 
 function listen<T>(name: string, handler: (payload: T) => void): () => void {

@@ -25,6 +25,12 @@ pub enum Error {
     File(#[from] std::io::Error),
     #[error("{0}")]
     Settings(&'static str),
+    #[error("{0}")]
+    Import(&'static str),
+    #[error(
+        "в папке данных лежит база AnimeBox 2.0 или старше: уберите её в другое место и перенесите данные через настройки"
+    )]
+    OldDatabase,
     #[error("остановлено")]
     Stopped,
 }
