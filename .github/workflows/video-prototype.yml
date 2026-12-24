@@ -3,9 +3,9 @@ name: Video prototype
 on:
   push:
     branches: [main, rust-rewrite]
-    paths: ['prototypes/video/**', '.github/workflows/video-prototype.yml']
+    paths: ['prototypes/video/**', '.github/workflows/video-prototype.yml', '.github/actions/**']
   pull_request:
-    paths: ['prototypes/video/**', '.github/workflows/video-prototype.yml']
+    paths: ['prototypes/video/**', '.github/workflows/video-prototype.yml', '.github/actions/**']
   workflow_dispatch:
 
 permissions:
@@ -22,9 +22,6 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
-  # Сборки старше месяца из этого репозитория удаляют. Если ссылка умерла, возьми свежую mpv-dev-lgpl-x86_64 и её SHA-256.
-  LIBMPV_URL: https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-24-af4a2cd749/mpv-dev-lgpl-x86_64-20261224-git-af4a2cd749.7z
-  LIBMPV_SHA256: 5ab4db003d5f4b36f51c73ca6260df5b7f84de719239f05c30d5dd7b860dd51a
 
 jobs:
   test:
@@ -60,25 +57,8 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev \
             xvfb xdotool imagemagick sway grim libgl1-mesa-dri
 
-      - name: Cached libmpv
-        id: libmpv
-        if: runner.os == 'Windows'
-        uses: actions/cache@v4
-        with:
-          path: libmpv
-          key: libmpv-${{ env.LIBMPV_SHA256 }}
-
-      - name: Download libmpv
-        if: runner.os == 'Windows' && steps.libmpv.outputs.cache-hit != 'true'
-        working-directory: .
-        run: |
-          curl --fail --location --retry 5 --retry-all-errors --max-time 600 --output libmpv.7z "$LIBMPV_URL"
-          echo "$LIBMPV_SHA256  libmpv.7z" | sha256sum --check
-          7z x libmpv.7z -olibmpv
-
-      - name: Point the build to libmpv
-        if: runner.os == 'Windows'
-        run: echo "LIBMPV_DIR=${GITHUB_WORKSPACE//\\//}/libmpv" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/libmpv
 
       - name: Format
         run: cargo fmt --check

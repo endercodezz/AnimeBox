@@ -1,0 +1,28 @@
+name: libmpv
+description: Скачивает LGPL-сборку libmpv для Windows и указывает на неё в LIBMPV_DIR
+
+runs:
+  using: composite
+  steps:
+    # Сборки старше месяца из этого репозитория удаляют. Если ссылка умерла, возьми свежую mpv-dev-lgpl-x86_64 и её SHA-256.
+    - id: source
+      shell: bash
+      run: |
+        echo "url=https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-24-af4a2cd749/mpv-dev-lgpl-x86_64-20261224-git-af4a2cd749.7z" >> "$GITHUB_OUTPUT"
+        echo "sha256=5ab4db003d5f4b36f51c73ca6260df5b7f84de719239f05c30d5dd7b860dd51a" >> "$GITHUB_OUTPUT"
+
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: libmpv
+        key: libmpv-${{ steps.source.outputs.sha256 }}
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        curl --fail --location --retry 5 --retry-all-errors --max-time 600 --output libmpv.7z '${{ steps.source.outputs.url }}'
+        echo '${{ steps.source.outputs.sha256 }}  libmpv.7z' | sha256sum --check
+        7z x libmpv.7z -olibmpv
+
+    - shell: bash
+      run: echo "LIBMPV_DIR=${GITHUB_WORKSPACE//\\//}/libmpv" >> "$GITHUB_ENV"

@@ -20,5 +20,8 @@
       "assetProtocol": { "enable": true, "scope": [] }
     }
   },
-  "bundle": { "active": true, "targets": ["nsis", "deb", "appimage"], "icon": ["icons/icon.png", "icons/icon.ico"] }
+  "bundle": { "active": true, "targets": ["nsis", "appimage"], "icon": ["icons/icon.png", "icons/icon.ico"],
+    "category": "Video", "shortDescription": "Аниме: поиск, просмотр и загрузка серий",
+    "windows": { "nsis": { "languages": ["Russian", "English"] } }
+  }
 }

@@ -87,11 +87,15 @@ impl Core {
         Ok(Checked::Works { quality: stream.video.quality, host: stream.player.host })
     }
 
+    pub async fn ffmpeg_version(&self) -> Result<String> {
+        ffmpeg::version(&self.0.paths.ffmpeg).await
+    }
+
     /// Текст, который можно приложить к сообщению об ошибке. Имени пользователя и прокси в нём нет.
     pub async fn diagnostics(&self) -> Result<String> {
         let settings = self.settings()?;
         let paths = &self.0.paths;
-        let ffmpeg = ffmpeg::version(&paths.ffmpeg).await.unwrap_or_else(|error| error.to_string());
+        let ffmpeg = self.ffmpeg_version().await.unwrap_or_else(|error| error.to_string());
         let free = fs4::available_space(&settings.library)
             .map_or("неизвестно".into(), |bytes| format!("{:.1} ГБ", bytes as f64 / 1e9));
         let library = self.0.store.library()?;

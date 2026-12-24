@@ -11,7 +11,7 @@ use animebox_core::{Core, LOG_FILE, Paths};
 use anyhow::Context;
 use player::Player;
 use session::Session;
-use tauri::{App, AppHandle, Emitter, Manager, RunEvent, async_runtime};
+use tauri::{App, AppHandle, Emitter, Manager, RunEvent, async_runtime, webview::PageLoadEvent};
 use tokio::sync::broadcast::error::RecvError;
 
 fn main() -> anyhow::Result<()> {
@@ -27,6 +27,11 @@ fn main() -> anyhow::Result<()> {
     }
     builder
         .plugin(tauri_plugin_dialog::init())
+        .on_page_load(|_, page| {
+            if page.event() == PageLoadEvent::Finished {
+                tracing::info!("интерфейс загружен");
+            }
+        })
         .setup(|app| Ok(setup(app)?))
         .invoke_handler(tauri::generate_handler![
             commands::search,
@@ -79,6 +84,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     let core = async_runtime::block_on(async { Core::open(paths) })?;
     commands::allow_posters(app.handle(), &core.settings()?);
     commands::allow_saved_posters(app.handle(), &core);
+    log_versions(&core);
     app.manage(core.clone());
     app.manage(Session::default());
     forward_core_events(app.handle().clone(), &core);
@@ -91,11 +97,21 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
         handle.emit("player", event).is_ok()
     })?);
     let handle = app.handle().clone();
-    output::attach(&window, mpv, move || {
-        if let Err(error) = handle.state::<Player>().mark_ready() {
-            tracing::error!("не удалось открыть видео: {error}");
-        }
+    output::attach(&window, mpv, move || match handle.state::<Player>().mark_ready() {
+        Ok(()) => tracing::info!("видео готово"),
+        Err(error) => tracing::error!("не удалось открыть видео: {error}"),
     })
+}
+
+/// С этого начинается журнал. По этим же строкам `cargo xtask smoke` узнаёт, что программа запустилась.
+fn log_versions(core: &Core) {
+    let core = core.clone();
+    async_runtime::spawn(async move {
+        match core.ffmpeg_version().await {
+            Ok(version) => tracing::info!("AnimeBox {}, {version}", env!("CARGO_PKG_VERSION")),
+            Err(error) => tracing::error!("ffmpeg: {error}"),
+        }
+    });
 }
 
 fn paths(app: &AppHandle) -> anyhow::Result<Paths> {

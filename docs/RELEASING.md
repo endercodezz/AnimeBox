@@ -1,59 +1,60 @@
 # Выпуск релизов AnimeBox
 
-Релизы собирает и публикует `.github/workflows/release.yml`.
+Пакеты собирает и публикует [release.yml](../.github/workflows/release.yml), а всю работу внутри него делает `cargo xtask`.
 
-## Версия
+| Система | Пакет |
+|---|---|
+| Windows 10/11 x64 | `AnimeBox-<версия>-Windows-x64-setup.exe` — установщик, `…-Windows-x64.zip` — без установки |
+| Linux x64, Steam Deck | `AnimeBox-<версия>-Linux-x64.AppImage` |
 
-Версия хранится в двух местах, CI проверяет, что они совпадают:
-
-- `backend/__init__.py` → `__version__ = "2.0.0"`
-- `frontend/package.json` → `"version": "2.0.0"`
-
-Для предварительных версий нужен суффикс semver в **обоих** файлах и в теге, например `2.0.1-beta.1` / `v2.0.1-beta.1`.
+Внутри каждого пакета — ffmpeg (GPL-сборка BtbN), libmpv и файлы лицензий. Сборки для macOS нет: вывод видео под
+интерфейсом там не написан.
 
 ## Порядок действий
 
-1. Обновите версию в обоих файлах.
-2. Добавьте в `CHANGELOG.md` раздел `## [X.Y.Z] — ГГГГ-ММ-ДД`: без него публикация не пройдёт.
-3. Запустите проверки локально и пройдите ручные тесты из [TESTING.md](TESTING.md).
+1. Поставьте одну и ту же версию в `Cargo.toml` и `frontend/package.json`. Проверить: `cargo xtask version`.
+   Предварительной версии нужен суффикс: `3.0.1-beta.1`.
+2. Добавьте в `CHANGELOG.md` раздел `## [X.Y.Z] — ГГГГ-ММ-ДД`. Проверить: `cargo xtask release-notes`.
+3. Пройдите ручные проверки из [TESTING.md](TESTING.md).
 4. Сделайте коммит, затем поставьте и отправьте тег:
 
    ```bash
-   git tag v2.0.0
-   git push origin main v2.0.0
+   git tag v3.0.0
+   git push origin v3.0.0
    ```
 
 ## Что делает workflow
 
-1. **checks** (`ci.yml`): тесты бэкенда; типы, линтер, тесты и сборка фронтенда; совпадение версий; отсутствие файлов
-   ИИ-агентов в git.
-2. **meta**: проверяет, что тег равен версии в коде; теги с `-` становятся предварительными релизами.
-3. **build** (Windows x64, Linux x64 на Ubuntu 22.04 для совместимости со SteamOS, macOS x64, macOS arm64): сборка
-   PyInstaller одной папкой с готовым интерфейсом, встроенный FFmpeg с уведомлением о лицензии, архив
-   `AnimeBox-<версия>-<платформа>.zip|tar.gz` с `.sha256`, проверка содержимого (`release/verify_archive.py`),
-   smoke-тест собранного приложения и справочная проверка живого AnimeGO (релиз не блокирует: сайт может не работать).
-4. **publish** (только для тегов): отказывается публиковать, если нет всех четырёх архивов или не сходятся контрольные
-   суммы; записывает `SHA256SUMS.txt` и создаёт GitHub Release с описанием из `CHANGELOG.md` и автоматическими заметками.
+1. **checks** — всё из `ci.yml`. Только для тегов: на обычных коммитах `ci.yml` запускается сам.
+2. **build** — на Windows и Ubuntu 24.04 собирает пакеты, проверяет их содержимое и запускает каждый в пустой папке:
+   должны открыться интерфейс и видеовыход и найтись вложенный ffmpeg.
+3. **publish** — только для тегов: сверяет тег с версией, ещё раз проверяет пакеты, пишет `SHA256SUMS.txt` и создаёт релиз
+   с описанием из `CHANGELOG.md`.
 
-`workflow_dispatch` выполняет всё, кроме публикации; архивы доступны как артефакты workflow.
+Без тега пакеты остаются артефактами запуска: так их удобно пробовать до релиза. Запустить сборку вручную можно через
+`workflow_dispatch`.
 
 ## Локальная сборка
 
+Пакет собирается только в той системе, для которой он нужен. Понадобятся Rust, Node.js и распакованная сборка
+[ffmpeg от BtbN](https://github.com/BtbN/FFmpeg-Builds/releases) (`…-gpl`). В Windows — ещё `mpv-dev-lgpl-x86_64` из
+[mpv-winbuild](https://github.com/zhongfly/mpv-winbuild/releases), в Linux — пакеты из шага «Linux packages» в `release.yml`.
+
 ```bash
-python -m pip install -r backend/requirements.txt -r release/requirements-build.txt
-python release/build_portable.py --ffmpeg /путь/к/ffmpeg
-python release/verify_archive.py release/artifacts/AnimeBox-*.zip   # в Linux — .tar.gz
+cd frontend && npm ci && cd ..
+export LIBMPV_DIR=/путь/к/libmpv      # только Windows
+cargo xtask dist --ffmpeg /путь/к/ffmpeg
+cargo xtask smoke target/release/animebox
 ```
 
-Сборка нативная: пакет для каждой системы собирается в этой системе.
+Готовые пакеты лежат в `target/dist`.
+
+## Если сборка libmpv не скачивается
+
+Старые сборки из mpv-winbuild удаляют примерно через месяц. Возьмите свежую ссылку и её SHA-256 и поправьте
+[.github/actions/libmpv/action.yml](../.github/actions/libmpv/action.yml).
 
 ## Подпись
 
-Без отдельной настройки файлы не подписаны. В macOS может понадобиться Control-клик → «Открыть», в Windows при первом
-запуске может появиться предупреждение SmartScreen. Чтобы подписывать сборки, добавьте сертификаты в секреты репозитория и
-шаг подписи перед архивацией. Никогда не храните секреты в файле workflow.
-
-## Требования и права
-
-- GitHub Actions в репозитории должно быть разрешено создавать релизы (`contents: write` запрашивает только задача publish).
-- Дополнительные секреты не нужны: используется стандартный `GITHUB_TOKEN`.
+Пакеты не подписаны, поэтому Windows при первом запуске может показать предупреждение SmartScreen. Сертификаты хранятся
+только в секретах репозитория, не в файле workflow.

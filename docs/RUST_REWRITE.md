@@ -67,7 +67,7 @@ AnimeBox/
 ├── apps/desktop/              # Tauri: окно, команды, события, видео через libmpv
 ├── frontend/                  # React: экраны пишем заново на этапе 7
 ├── prototypes/                # проверки рискованных решений, не входят в workspace
-├── xtask/                     # cargo xtask dist | verify-archive | release-notes
+├── xtask/                     # cargo xtask dist | verify | smoke | release-notes
 ├── data/  library/            # данные пользователя, не в git
 └── docs/
 ```
@@ -217,5 +217,6 @@ pub async fn extract_videos(http: &HttpFactory, source: &PlayerSource) -> Result
 | Где живёт `anicli` | В этом репозитории. Делаем под AnimeBox, а не как универсальную библиотеку |
 | Номера серий | Десятичные: 12.5 — отдельная серия, а не ошибка и не дубль 12. Как хранить в SQLite, решаем вместе с миграцией на этапе 2 |
 | Версия | 3.0.0; номер в `Cargo.toml` и `frontend/package.json` совпадает |
-| Формат для Linux | **Открыто**, решаем на этапе 8. Кандидаты: Flatpak и AppImage; в обоих случаях WebKitGTK и libmpv должны идти вместе с приложением |
-| macOS | **Открыто.** В 2.0 есть сборки, но вывод libmpv под webview там не проверен |
+| Формат для Linux | AppImage: работает на SteamOS без установки, WebKitGTK и libmpv лежат внутри. Собираем на Ubuntu 24.04 — раньше нет libmpv 2 |
+| Windows | Установщик NSIS и zip без установки |
+| macOS | В 3.0 не поддерживается: вывод libmpv под webview там не написан |
