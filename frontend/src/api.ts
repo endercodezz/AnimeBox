@@ -146,7 +146,17 @@ function listen<T>(name: string, handler: (payload: T) => void): () => void {
 }
 
 export const onCore = (handler: (event: CoreEvent) => void) => listen('core', handler)
-export const onPlayer = (handler: (event: PlayerEvent) => void) => listen('player', handler)
+export function onPlayer(handler: (event: PlayerEvent) => void): () => void {
+  if (inApp) return listen('player', handler)
+  // В обычном браузере видео нет: показываем плеер так, будто серия уже играет.
+  const timer = setTimeout(() => {
+    handler({ kind: 'duration', value: 1420 })
+    handler({ kind: 'cached', value: 300 })
+    handler({ kind: 'time', value: 75 })
+    handler({ kind: 'started' })
+  }, 600)
+  return () => clearTimeout(timer)
+}
 
 export async function toggleFullscreen(value?: boolean): Promise<boolean> {
   if (!inApp) return false

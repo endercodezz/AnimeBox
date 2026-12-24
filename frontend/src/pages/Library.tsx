@@ -5,7 +5,7 @@ import { useJobs } from '../jobs'
 import { episodes, nextEpisode, size, useLoad } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
 import { useArt } from '../stage'
-import { Bar, Empty, Failure, Icon, IconButton, Name, Poster, Spinner, useToast } from '../ui'
+import { Bar, Button, Empty, Failure, Icon, IconButton, Name, Poster, Spinner, useToast } from '../ui'
 
 export function LibraryPage() {
   const { libraryTurn } = useJobs()
@@ -47,6 +47,7 @@ export function SavedTitlePage() {
   const { libraryTurn } = useJobs()
   const { data, error, reload } = useLoad(api.library, libraryTurn)
   const toast = useToast()
+  const [deleting, setDeleting] = useState<number | null>(null)
   const title = data?.find((item) => item.id === id)
   useArt(title && savedPoster(title), true)
   if (error) return <Failure text={error} retry={reload} />
@@ -91,14 +92,24 @@ export function SavedTitlePage() {
                 <span className="muted">Файла нет на месте. Возможно, отключён диск.</span>
               </div>
             )}
-            <IconButton
-              icon="trash"
-              label={`Удалить серию ${episode.number}`}
-              onClick={() => {
-                if (confirm(`Удалить серию ${episode.number} с диска?`))
-                  api.deleteEpisode(id, episode.number).then(reload, (error) => toast(message(error)))
-              }}
-            />
+            {deleting === episode.number ? (
+              <>
+                <Button autoFocus onClick={() => setDeleting(null)}>
+                  Оставить
+                </Button>
+                <Button
+                  main
+                  onClick={() => {
+                    setDeleting(null)
+                    api.deleteEpisode(id, episode.number).then(reload, (error) => toast(message(error)))
+                  }}
+                >
+                  Удалить с диска
+                </Button>
+              </>
+            ) : (
+              <IconButton icon="trash" label={`Удалить серию ${episode.number}`} onClick={() => setDeleting(episode.number)} />
+            )}
           </div>
         ))}
       </section>

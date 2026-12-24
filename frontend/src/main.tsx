@@ -13,7 +13,7 @@ import { SettingsPage } from './pages/Settings'
 import { TitlePage } from './pages/Title'
 import { WatchPage } from './pages/Watch'
 import { Stage } from './stage'
-import { Icon, ToastProvider } from './ui'
+import { Icon, IconButton, ToastProvider } from './ui'
 
 function SearchBox({ start }: { start: string }) {
   const [query, setQuery] = useState(start)
@@ -47,24 +47,44 @@ function Shell() {
   const { pathname, search } = useLocation()
   const active = useJobs().jobs.filter((job) => job.state === 'running' || job.state === 'queued').length
   const query = pathname === '/search' ? (new URLSearchParams(search).get('q') ?? '') : ''
+  const navigate = useNavigate()
+  const [scrolled, setScrolled] = useState(false)
   useEffect(() => void window.scrollTo(0, 0), [pathname])
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  // У окна нет кнопок браузера, поэтому со вложенных страниц возвращаем сами.
+  const nested = /^\/(title|library|search)(\/|$)/.test(pathname) && pathname !== '/library'
   return (
     <Stage>
-      <header className="top">
-        <nav className="glass tabs" aria-label="Разделы">
-          <NavLink to="/" end>
-            Смотрю
-          </NavLink>
-          <NavLink to="/library">На диске</NavLink>
-          <NavLink to="/downloads">
-            Загрузки{active > 0 && <small>{active}</small>}
-          </NavLink>
-        </nav>
-        <div className="glass tools">
-          <SearchBox key={query} start={query} />
-          <NavLink className="icon-button" to="/settings" aria-label="Настройки" title="Настройки">
-            <Icon name="settings" />
-          </NavLink>
+      <header className="top" data-scrolled={scrolled}>
+        <div className="top-side">
+          {nested && (
+            <div className="glass">
+              <IconButton icon="back" label="Назад" onClick={() => navigate(-1)} />
+            </div>
+          )}
+          <nav className="glass tabs" aria-label="Разделы">
+            <NavLink to="/" end>
+              Смотрю
+            </NavLink>
+            <NavLink to="/library">На диске</NavLink>
+            <NavLink to="/downloads">
+              Загрузки{active > 0 && <small>{active}</small>}
+            </NavLink>
+          </nav>
+        </div>
+        <div className="top-side">
+          <div className="glass tools">
+            <SearchBox key={query} start={query} />
+          </div>
+          <div className="glass">
+            <NavLink className="icon-button" to="/settings" aria-label="Настройки" title="Настройки">
+              <Icon name="settings" />
+            </NavLink>
+          </div>
         </div>
       </header>
       <main>

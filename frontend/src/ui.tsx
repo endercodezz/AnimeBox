@@ -5,7 +5,8 @@ const paths = {
   home: 'm4 11 8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',
   library: 'M5 4v16M10 4v16M14.5 4.8l4.5 15',
   download: 'M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14',
-  settings: 'M4 7h9m5 0h2M4 17h2m5 0h9M15.5 4.5v5M8.5 14.5v5',
+  settings:
+    'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm0 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 6V3.5M12 18v2.5M6 12H3.5M18 12h2.5M7.8 7.8 6 6M16.2 7.8 18 6M7.8 16.2 6 18M16.2 16.2 18 18',
   play: 'M8 5.5v13l11-6.5z',
   pause: 'M8 5v14M16 5v14',
   back: 'M15 5l-7 7 7 7',
@@ -73,7 +74,15 @@ export const Bar = ({ value }: { value: number }) => (
   </div>
 )
 
-export const Spinner = () => <div className="spinner" role="status" aria-label="Загрузка" />
+export const Spinner = ({ text }: { text?: string }) =>
+  text ? (
+    <div className="waiting" role="status">
+      <div className="spinner" />
+      <p>{text}</p>
+    </div>
+  ) : (
+    <div className="spinner" role="status" aria-label="Загрузка" />
+  )
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (

@@ -17,10 +17,11 @@ function Results({ query }: { query: string }) {
   const cards = data ? mergeResults(data) : []
   useArt(hovered ?? cards[0]?.poster ?? undefined)
   if (error) return <Failure text={error} retry={reload} />
-  if (!data) return <Spinner />
+  if (!data) return <Spinner text="Ищем на всех сайтах" />
   const failed = data.filter((source) => source.error)
   return (
     <>
+      <h1>«{query}»</h1>
       {failed.length > 0 && (
         <p className="muted">
           Не ответили: {failed.map((source) => `${source.label} (${source.error})`).join(', ')}.{' '}
@@ -39,11 +40,13 @@ function Results({ query }: { query: string }) {
               </Link>
               <p className="muted">{[card.year, card.kind].filter(Boolean).join(', ')}</p>
               <p className="sources">
-                {card.sources.map((source) => (
-                  <Link key={source.id} to={titleLink(source.id)}>
-                    {source.label}
-                  </Link>
-                ))}
+                {card.sources.length === 1
+                  ? card.sources[0].label
+                  : card.sources.map((source) => (
+                      <Link key={source.id} to={titleLink(source.id)}>
+                        {source.label}
+                      </Link>
+                    ))}
               </p>
             </article>
           ))}

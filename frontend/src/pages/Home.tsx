@@ -106,7 +106,7 @@ export function HomePage() {
           Все серии
         </Link>
         {pick.recent && (
-          <Button onClick={() => api.forget(pick.id).then(history.reload, (error) => toast(message(error)))}>Убрать</Button>
+          <Button onClick={() => api.forget(pick.id).then(history.reload, (error) => toast(message(error)))}>Убрать из недавних</Button>
         )}
       </div>
       <div className="glass shelves">

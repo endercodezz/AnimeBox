@@ -40,6 +40,8 @@ export function WatchPage() {
   const [waiting, setWaiting] = useState(false)
   const [volume, setVolume] = useState(100)
   const [visible, setVisible] = useState(true)
+  const [pointed, setPointed] = useState<number | null>(null)
+  const loud = useRef(100)
   const hide = useRef<ReturnType<typeof setTimeout>>(undefined)
   const attempt = useRef(0)
   const current = useRef<Playable | null>(null)
@@ -85,10 +87,13 @@ export function WatchPage() {
   useEffect(() => {
     document.documentElement.dataset.watching = 'true'
     wake()
+    // mpv помнит скорость прошлого просмотра, а список на экране начинается с обычной.
+    void api.speed(1)
     api.settings().then(
       (settings) => {
         setSettings(settings)
         setVolume(settings.volume)
+        if (settings.volume > 0) loud.current = settings.volume
       },
       () => {},
     )
@@ -155,12 +160,14 @@ export function WatchPage() {
   const changeVolume = useCallback(
     (value: number) => {
       const target = Math.min(100, Math.max(0, value))
+      if (target > 0) loud.current = target
       setVolume(target)
       void api.volume(target)
       wake()
     },
     [wake],
   )
+  const toggleSound = useCallback(() => changeVolume(volume ? 0 : loud.current), [changeVolume, volume])
   // Громкость запоминаем, когда её перестали крутить.
   useEffect(() => {
     if (!settings || settings.volume === volume) return
@@ -184,6 +191,7 @@ export function WatchPage() {
         KeyL: () => seek(time + 85),
         ArrowUp: () => changeVolume(volume + 5),
         ArrowDown: () => changeVolume(volume - 5),
+        KeyM: toggleSound,
         KeyF: () => toggleFullscreen(),
         KeyN: () => next !== undefined && go(next),
         Escape: async () => {
@@ -200,7 +208,7 @@ export function WatchPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [paused, time, volume, next, seek, changeVolume, go, leave, wake])
+  }, [paused, time, volume, next, seek, changeVolume, toggleSound, go, leave, wake])
 
   const shown = visible || paused || state !== 'playing'
   const inside = (segment: Playable['opening']) => segment && time >= segment.start && time < segment.end - 2
@@ -250,30 +258,41 @@ export function WatchPage() {
       )}
 
       <footer className="watch-bottom" hidden={!shown || state === 'error'}>
-        <input
-          className="timeline"
-          type="range"
-          min={0}
-          max={duration || 1}
-          step={1}
-          value={time}
-          disabled={!duration}
-          aria-label="Время"
-          aria-valuetext={clock(time)}
-          style={{
-            '--played': `${(time / (duration || 1)) * 100}%`,
-            '--cached': `${(Math.max(cached, time) / (duration || 1)) * 100}%`,
-          } as React.CSSProperties}
-          onChange={(e) => seek(Number(e.target.value))}
-          onKeyDown={(e) => e.preventDefault()}
-        />
+        <div className="timeline-box">
+          <input
+            className="timeline"
+            type="range"
+            min={0}
+            max={duration || 1}
+            step={1}
+            value={time}
+            disabled={!duration}
+            aria-label="Время"
+            aria-valuetext={clock(time)}
+            style={{
+              '--played': `${(time / (duration || 1)) * 100}%`,
+              '--cached': `${(Math.max(cached, time) / (duration || 1)) * 100}%`,
+            } as React.CSSProperties}
+            onChange={(e) => seek(Number(e.target.value))}
+            onKeyDown={(e) => e.preventDefault()}
+            onMouseMove={(e) => {
+              // Ползунок шириной 17 px не доходит центром до краёв полосы.
+              const { left, width } = e.currentTarget.getBoundingClientRect()
+              setPointed(Math.min(1, Math.max(0, (e.clientX - left - 8.5) / (width - 17))))
+            }}
+            onMouseLeave={() => setPointed(null)}
+          />
+          {pointed !== null && duration > 0 && (
+            <output style={{ left: `clamp(34px, calc(8.5px + ${pointed} * (100% - 17px)), calc(100% - 34px))` }}>{clock(pointed * duration)}</output>
+          )}
+        </div>
         <div className="row">
-          <IconButton icon={paused ? 'play' : 'pause'} label={paused ? 'Смотреть' : 'Пауза'} onClick={() => api.pause(!paused)} />
-          <IconButton icon="next" label="Следующая серия" disabled={next === undefined} onClick={() => go(next!)} />
+          <IconButton className="play" icon={paused ? 'play' : 'pause'} label={paused ? 'Смотреть' : 'Пауза'} title={paused ? 'Смотреть (пробел)' : 'Пауза (пробел)'} onClick={() => api.pause(!paused)} />
+          <IconButton icon="next" label="Следующая серия" title="Следующая серия (N)" disabled={next === undefined} onClick={() => go(next!)} />
           <span className="time">
             {clock(time)} / {clock(duration)}
           </span>
-          <IconButton icon={volume ? 'volume' : 'mute'} label={volume ? 'Выключить звук' : 'Включить звук'} onClick={() => changeVolume(volume ? 0 : 100)} />
+          <IconButton icon={volume ? 'volume' : 'mute'} label={volume ? 'Выключить звук' : 'Включить звук'} title={volume ? 'Выключить звук (M)' : 'Включить звук (M)'} onClick={toggleSound} />
           <input
             className="volume"
             type="range"
@@ -309,7 +328,7 @@ export function WatchPage() {
               ))}
             </select>
           </label>
-          <IconButton icon="fullscreen" label="Во весь экран" onClick={() => toggleFullscreen()} />
+          <IconButton icon="fullscreen" label="Во весь экран" title="Во весь экран (F)" onClick={() => toggleFullscreen()} />
         </div>
       </footer>
     </div>

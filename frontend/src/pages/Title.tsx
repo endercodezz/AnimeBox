@@ -46,6 +46,8 @@ function Details({ title }: { title: Title }) {
 
   const jobOf = (episode: Episode) =>
     jobs.find((job) => job.title_id === title.id && job.number === episode.number && job.state !== 'done')
+  const anySaved = title.episodes.some((episode) => episode.downloaded)
+  const anyQueued = title.episodes.some((episode) => !episode.downloaded && jobOf(episode))
   const hint = pointed && [
     `Серия ${pointed.number}`,
     pointed.name,
@@ -100,7 +102,7 @@ function Details({ title }: { title: Title }) {
                 className: 'episode',
                 'data-watched': watched(episode.position, episode.duration),
                 'data-saved': episode.downloaded,
-                'data-queued': !!jobOf(episode),
+                'data-queued': !episode.downloaded && !!jobOf(episode),
                 style: { '--share': `${share * 100}%` } as React.CSSProperties,
                 onMouseEnter: () => setPointed(episode),
                 onFocus: () => setPointed(episode),
@@ -122,6 +124,20 @@ function Details({ title }: { title: Title }) {
               )
             })}
           </div>
+          {(anySaved || anyQueued) && (
+            <p className="legend">
+              {anySaved && (
+                <span>
+                  <i /> На диске
+                </span>
+              )}
+              {anyQueued && (
+                <span>
+                  <i data-queued /> В загрузках
+                </span>
+              )}
+            </p>
+          )}
         </section>
       ) : (
         <Empty title="Серий пока нет">
