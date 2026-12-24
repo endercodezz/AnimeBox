@@ -366,7 +366,7 @@ fn milliseconds(column: &str) -> String {
     format!("COALESCE(CAST(strftime('%s', {column}) AS INTEGER), 0) * 1000")
 }
 
-/// `anilibria:id%3A9` → `aniliberty:9`. Ключи описаны в `backend/providers` версии 2.0.
+/// `anilibria:id%3A9` → `aniliberty:9`. Как ключи строила 2.0: https://github.com/endercodezz/AnimeBox/tree/v2.0.0/backend/providers
 pub(crate) fn new_id(old: &str) -> String {
     let Some((source, key)) = old.split_once(':') else {
         return old.to_owned();
