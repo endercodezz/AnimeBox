@@ -235,6 +235,15 @@ export function WatchPage() {
         <div className="veil watch-error">
           <h2>Видео не открылось</h2>
           <p className="first-up">{error}</p>
+          {voices.length > 0 && (
+            <div className="voices">
+              {voices.map(({ name }) => (
+                <button key={name} type="button" className="voice" aria-pressed={name === voice} onClick={() => navigate(watchLink(id, number, name), { replace: true })}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="row">
             <Button
               icon="retry"

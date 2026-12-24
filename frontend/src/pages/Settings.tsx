@@ -22,7 +22,6 @@ export function SettingsPage() {
 
 function Form({ start }: { start: Settings }) {
   const [saved, setSaved] = useState(start)
-  const [voices, setVoices] = useState(start.voices.join(', '))
   const [proxy, setProxy] = useState(start.proxy ?? '')
   const [solid, setSolid] = useState(localStorage.getItem('solid') === 'true')
   const toast = useToast()
@@ -52,9 +51,6 @@ function Form({ start }: { start: Settings }) {
               </option>
             ))}
           </select>
-        </Line>
-        <Line title="Любимые озвучки" note="Через запятую, сначала самая любимая">
-          <input value={voices} placeholder="AniLibria, Dream Cast" onChange={(e) => setVoices(e.target.value)} onBlur={() => save({ voices: voices.split(',').map((v) => v.trim()).filter(Boolean) })} />
         </Line>
         <Line title="Включать следующую серию">
           <input type="checkbox" checked={saved.autoplay} onChange={(e) => save({ autoplay: e.target.checked })} />

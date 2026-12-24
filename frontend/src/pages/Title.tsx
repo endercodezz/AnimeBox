@@ -24,6 +24,8 @@ function Details({ title }: { title: Title }) {
   const first = next?.number
   const voices = useLoad(async () => (first === undefined ? [] : api.voices(title.id, first)), `${title.id}#${first}`)
   const [voice, setVoice] = useState<string | null>(null)
+  // Пока сами не выбрали, подсвечена та, с которой начнём: прошлая или первая у сайта.
+  const chosen = voice ?? voices.data?.[0]?.name ?? null
   const [pointed, setPointed] = useState<Episode | null>(null)
   const [selected, setSelected] = useState<number[] | null>(null)
   const { jobs } = useJobs()
@@ -36,7 +38,7 @@ function Details({ title }: { title: Title }) {
 
   async function download(numbers: number[]) {
     try {
-      const added = await api.download(title.id, numbers, voice)
+      const added = await api.download(title.id, numbers, chosen)
       toast(added ? `В очереди: ${episodes(added)}` : 'Эти серии уже скачаны или стоят в очереди')
       setSelected(null)
     } catch (error) {
@@ -68,13 +70,31 @@ function Details({ title }: { title: Title }) {
             <Icon name="play" size={18} />
             {next.position > 0 && !watched(next.position, next.duration) ? `Продолжить серию ${next.number}` : `Смотреть серию ${next.number}`}
           </Link>
-          <select value={voice ?? ''} onChange={(e) => setVoice(e.target.value || null)} aria-label="Озвучка">
-            <option value="">{voices.data || voices.error ? 'Любая озвучка' : 'Ищем озвучки…'}</option>
-            {voices.data?.map(({ name }) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
         </div>
+      )}
+
+      {next && (
+        <section className="glass panel">
+          <h2>Озвучка</h2>
+          {voices.data?.length ? (
+            <div className="voices">
+              {voices.data.map(({ name }) => (
+                <button key={name} type="button" className="voice" aria-pressed={name === chosen} onClick={() => setVoice(name)}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="muted first-up">
+              {voices.error ?? (voices.data ? 'Для этой серии озвучек пока нет.' : 'Ищем озвучки…')}{' '}
+              {voices.error && (
+                <button className="link" onClick={voices.reload}>
+                  Повторить
+                </button>
+              )}
+            </p>
+          )}
+        </section>
       )}
 
       {title.episodes.length ? (

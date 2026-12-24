@@ -75,7 +75,6 @@ const library: SavedTitle[] = [2, 3, 1].map((n) => hits[n]).map((hit, i) => ({
 let settings: Settings = {
   library: 'D:\\Видео\\AnimeBox',
   quality: 1080,
-  voices: ['AniLibria', 'Dream Cast'],
   parallel: 2,
   proxy: null,
   autoplay: true,

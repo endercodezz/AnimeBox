@@ -41,10 +41,10 @@ pub struct Stream {
 }
 
 impl Core {
-    /// Озвучки серии: сначала любимые, потом остальные в порядке сайта.
+    /// Озвучки серии: сначала та, что смотрели в прошлый раз, потом остальные в порядке сайта.
     pub async fn voices(&self, id: &str, number: f64) -> Result<Vec<Voice>> {
         let players = self.load_players(id, number).await?;
-        let order = voice_order(&players, &self.settings()?.voices, None);
+        let order = voice_order(&players, self.0.store.last_voice(id)?.as_deref());
         Ok(order.into_iter().map(|name| Voice { subtitles: is_subtitles(&name), name }).collect())
     }
 
@@ -137,7 +137,7 @@ impl Core {
             }
             Some(voice) => return Err(Error::NoVoice(voice.to_owned())),
             None => {
-                let mut voices = voice_order(&players, &self.settings()?.voices, last.as_deref());
+                let mut voices = voice_order(&players, last.as_deref());
                 voices.truncate(AUTO_VOICES);
                 voices
             }
@@ -185,21 +185,16 @@ fn is_subtitles(name: &str) -> bool {
     name.contains("субтитр") || name.contains("subtitle")
 }
 
-fn voice_order(players: &[Player], favorites: &[String], last: Option<&str>) -> Vec<String> {
+fn voice_order(players: &[Player], last: Option<&str>) -> Vec<String> {
     let mut voices: Vec<String> = Vec::new();
     for player in players {
         if !voices.iter().any(|voice| voice_key(voice) == voice_key(&player.voice)) {
             voices.push(player.voice.clone());
         }
     }
-    let favorites: Vec<_> =
-        last.into_iter().chain(favorites.iter().map(String::as_str)).map(voice_key).collect();
-    voices.sort_by_key(|voice| {
-        let key = voice_key(voice);
-        let place = favorites.iter().position(|favorite| *favorite == key).unwrap_or(favorites.len());
-        // Субтитры сами включаются, только если озвучек нет.
-        (place, is_subtitles(voice))
-    });
+    let last = last.map(voice_key);
+    // Субтитры сами включаются, только если озвучек нет.
+    voices.sort_by_key(|voice| (last.as_ref() != Some(&voice_key(voice)), is_subtitles(voice)));
     voices
 }
 
@@ -233,12 +228,9 @@ mod tests {
     }
 
     #[test]
-    fn order_last_then_favorites_then_site_and_subtitles_last() {
+    fn order_last_then_site_and_subtitles_last() {
         let players = ["Субтитры", "AniDUB", "AniLibria", "anidub", "SHIZA"].map(player);
-        assert_eq!(
-            voice_order(&players, &["anilibria".into()], Some("SHIZA")),
-            ["SHIZA", "AniLibria", "AniDUB", "Субтитры"]
-        );
+        assert_eq!(voice_order(&players, Some("Shiza")), ["SHIZA", "AniDUB", "AniLibria", "Субтитры"]);
     }
 
     #[test]

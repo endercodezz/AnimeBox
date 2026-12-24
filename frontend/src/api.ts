@@ -80,7 +80,6 @@ export type HistoryItem = {
 export type Settings = {
   library: string
   quality: number
-  voices: string[]
   parallel: number
   proxy: string | null
   autoplay: boolean

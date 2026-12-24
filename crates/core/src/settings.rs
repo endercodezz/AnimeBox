@@ -10,8 +10,6 @@ pub struct Settings {
     pub library: PathBuf,
     /// Желаемая высота кадра: берём ближайшую не выше.
     pub quality: u32,
-    /// Любимые озвучки по порядку.
-    pub voices: Vec<String>,
     pub parallel: usize,
     pub proxy: Option<String>,
     pub autoplay: bool,
@@ -23,7 +21,6 @@ impl Default for Settings {
         Self {
             library: PathBuf::new(),
             quality: 1080,
-            voices: Vec::new(),
             parallel: 2,
             proxy: None,
             autoplay: true,
@@ -40,7 +37,6 @@ impl Settings {
         self.parallel = self.parallel.clamp(1, 6);
         self.volume = self.volume.clamp(0.0, 100.0);
         self.proxy = self.proxy.map(|proxy| proxy.trim().to_owned()).filter(|proxy| !proxy.is_empty());
-        self.voices = self.voices.iter().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()).collect();
         Ok(self)
     }
 }
