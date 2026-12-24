@@ -37,6 +37,8 @@ fn main() -> anyhow::Result<()> {
             commands::pause,
             commands::seek,
             commands::speed,
+            commands::audio_track,
+            commands::subtitle_track,
             commands::volume,
             commands::download,
             commands::jobs,

@@ -48,6 +48,7 @@ export type Playable = {
   voice: string
   host: string
   quality: number
+  qualities: number[]
   position: number
   opening: Segment | null
   ending: Segment | null
@@ -106,9 +107,11 @@ export type Settings = {
 }
 export type Imported = { episodes: number; history: number; missing: number; library: string }
 export type CoreEvent = { kind: 'job'; job: Job } | { kind: 'jobRemoved'; id: number } | { kind: 'libraryChanged' }
+export type Track = { id: number; name: string; selected: boolean }
 export type PlayerEvent =
   | { kind: 'time' | 'duration' | 'cached'; value: number }
   | { kind: 'pause' | 'buffering'; value: boolean }
+  | { kind: 'tracks'; audio: Track[]; subtitles: Track[] }
   | { kind: 'started' | 'ended' }
   | { kind: 'error'; message: string }
 
@@ -128,12 +131,14 @@ export const api = {
   search: (query: string) => call<SourceResult[]>('search', { query }),
   title: (id: string) => call<Title>('title', { id }),
   voices: (id: string, number: number) => call<Voice[]>('voices', { id, number }),
-  play: (id: string, number: number, voice: string | null, failed: string | null) =>
-    call<Playable | null>('play', { id, number, voice, failed }),
+  play: (id: string, number: number, voice: string | null, quality: number | null, failed: string | null) =>
+    call<Playable | null>('play', { id, number, voice, quality, failed }),
   stop: () => call<void>('stop'),
   pause: (value: boolean) => call<void>('pause', { value }),
   seek: (seconds: number) => call<void>('seek', { seconds }),
   speed: (value: number) => call<void>('speed', { value }),
+  audioTrack: (track: number) => call<void>('audio_track', { track }),
+  subtitleTrack: (track: number | null) => call<void>('subtitle_track', { track }),
   volume: (value: number) => call<void>('volume', { value }),
   download: (id: string, numbers: number[], voice: string | null) => call<number>('download', { id, numbers, voice }),
   jobs: () => call<Job[]>('jobs'),
@@ -176,6 +181,11 @@ export function onPlayer(handler: (event: PlayerEvent) => void): () => void {
     handler({ kind: 'duration', value: 1420 })
     handler({ kind: 'cached', value: 300 })
     handler({ kind: 'time', value: 75 })
+    handler({
+      kind: 'tracks',
+      audio: [{ id: 1, name: 'русский', selected: true }, { id: 2, name: 'японский', selected: false }],
+      subtitles: [{ id: 1, name: 'русский', selected: false }],
+    })
     handler({ kind: 'started' })
   }, 600)
   return () => clearTimeout(timer)

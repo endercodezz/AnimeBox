@@ -11,6 +11,7 @@ use libmpv2::{
     events::{Event, PropertyData},
 };
 use serde::Serialize;
+use serde_json::Value;
 
 pub struct Player {
     mpv: &'static Mpv,
@@ -54,11 +55,23 @@ pub enum PlayerEvent {
     Buffering {
         value: bool,
     },
+    /// Дорожки открытого файла. Приходят и после переключения.
+    Tracks {
+        audio: Vec<Track>,
+        subtitles: Vec<Track>,
+    },
     Started,
     Ended,
     Error {
         message: String,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Track {
+    pub id: i64,
+    pub name: String,
+    pub selected: bool,
 }
 
 /// Настройки, общие для всех способов вывода.
@@ -78,6 +91,7 @@ pub fn common_options(init: &MpvInitializer) -> libmpv2::Result<()> {
         ("demuxer-max-bytes", "200MiB"),
         ("network-timeout", "30"),
         ("alang", "ru,rus"),
+        ("slang", "ru,rus"),
         // Нет звукового устройства — показываем видео без звука.
         ("audio-fallback-to-null", "yes"),
     ] {
@@ -99,6 +113,7 @@ impl Player {
         for name in ["pause", "paused-for-cache", "eof-reached"] {
             events.observe_property(name, Format::Flag, 0)?;
         }
+        events.observe_property("track-list", Format::String, 0)?;
         let (running, stopped) = mpsc::channel();
         thread::spawn(move || {
             let _running: mpsc::Sender<()> = running;
@@ -152,6 +167,9 @@ impl Player {
         self.mpv.set_property("http-header-fields", others.join(",").as_str())?;
         self.mpv.set_property("http-proxy", media.proxy.as_deref().unwrap_or_default())?;
         self.mpv.set_property("start", start.as_str())?;
+        // Номера дорожек прошлого файла новому не подходят.
+        self.mpv.set_property("aid", "auto")?;
+        self.mpv.set_property("sid", "auto")?;
         self.mpv.set_property("pause", false)?;
         self.mpv.command("loadfile", &[&media.url, "replace"])
     }
@@ -171,6 +189,17 @@ impl Player {
         self.mpv.command("seek", &[&seconds.max(0.0).to_string(), "absolute+exact"])
     }
 
+    pub fn set_audio(&self, track: i64) -> libmpv2::Result<()> {
+        self.mpv.set_property("aid", track)
+    }
+
+    pub fn set_subtitles(&self, track: Option<i64>) -> libmpv2::Result<()> {
+        match track {
+            Some(track) => self.mpv.set_property("sid", track),
+            None => self.mpv.set_property("sid", "no"),
+        }
+    }
+
     pub fn set_volume(&self, volume: f64) -> libmpv2::Result<()> {
         self.mpv.set_property("volume", volume.clamp(0.0, 100.0))
     }
@@ -184,6 +213,36 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// mpv отдаёт список дорожек в JSON.
+fn tracks(list: &str) -> PlayerEvent {
+    let list: Vec<Value> = serde_json::from_str(list).unwrap_or_default();
+    let of = |kind: &str| {
+        let list = list.iter().filter(|track| track["type"] == kind);
+        let track = |(index, track): (usize, &Value)| {
+            let text = |name: &str| track[name].as_str().map(str::trim).filter(|text| !text.is_empty());
+            let name = match (text("title"), text("lang").map(language)) {
+                (Some(title), Some(language)) => format!("{title} ({language})"),
+                (Some(title), None) => title.to_owned(),
+                (None, Some(language)) => language.to_owned(),
+                (None, None) => format!("Дорожка {}", index + 1),
+            };
+            Some(Track { id: track["id"].as_i64()?, name, selected: track["selected"] == true })
+        };
+        list.enumerate().filter_map(track).collect()
+    };
+    PlayerEvent::Tracks { audio: of("audio"), subtitles: of("sub") }
+}
+
+fn language(code: &str) -> &str {
+    match code.split('-').next().unwrap_or(code) {
+        "ru" | "rus" => "русский",
+        "ja" | "jpn" => "японский",
+        "en" | "eng" => "английский",
+        "uk" | "ukr" => "украинский",
+        _ => code,
+    }
+}
+
 fn forward_events(mpv: &Mpv, emit: impl Fn(PlayerEvent) -> bool) {
     loop {
         let event = match mpv.wait_event(-1.0) {
@@ -195,6 +254,7 @@ fn forward_events(mpv: &Mpv, emit: impl Fn(PlayerEvent) -> bool) {
                 ("demuxer-cache-time", PropertyData::Double(value)) => PlayerEvent::Cached { value },
                 ("pause", PropertyData::Flag(value)) => PlayerEvent::Pause { value },
                 ("paused-for-cache", PropertyData::Flag(value)) => PlayerEvent::Buffering { value },
+                ("track-list", PropertyData::Str(list)) => tracks(list),
                 ("eof-reached", PropertyData::Flag(true)) => PlayerEvent::Ended,
                 _ => continue,
             },
@@ -209,5 +269,23 @@ fn forward_events(mpv: &Mpv, emit: impl Fn(PlayerEvent) -> bool) {
         if !emit(event) {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_names() {
+        let list = r#"[{"id":1,"type":"video","selected":true},
+            {"id":1,"type":"audio","lang":"jpn","selected":false},
+            {"id":2,"type":"audio","title":"AniDUB","lang":"rus","selected":true},
+            {"id":3,"type":"audio"},{"id":1,"type":"sub","title":"Надписи","selected":false}]"#;
+        let PlayerEvent::Tracks { audio, subtitles } = tracks(list) else { panic!() };
+        let names: Vec<_> =
+            audio.iter().map(|track| (track.id, track.name.as_str(), track.selected)).collect();
+        assert_eq!(names, [(1, "японский", false), (2, "AniDUB (русский)", true), (3, "Дорожка 3", false)]);
+        assert_eq!(subtitles[0].name, "Надписи");
     }
 }

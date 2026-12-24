@@ -101,7 +101,7 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
     case 'voices':
       return ['AniLibria', 'Dream Cast', 'AniDUB', 'SHIZA Project', 'Субтитры'].map((name) => ({ name, subtitles: name === 'Субтитры' }))
     case 'play':
-      return { url: '', local: false, voice: args.voice ?? 'AniLibria', host: 'kodik', quality: 720, position: 0, opening: { start: 0, end: 90 }, ending: null }
+      return { url: '', local: false, voice: args.voice ?? 'AniLibria', host: 'kodik', quality: args.quality ?? 720, qualities: [1080, 720, 480], position: 0, opening: { start: 0, end: 90 }, ending: null }
     case 'download':
       return (args.numbers as number[]).length
     case 'jobs':

@@ -69,6 +69,7 @@ dependencies = [
  "libloading 0.8.9",
  "libmpv2",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

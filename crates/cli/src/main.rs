@@ -79,7 +79,7 @@ async fn main() -> Result<()> {
             }
         }
         Command::Play { id, number, voice } => {
-            let video = core.play(&id, number, voice.as_deref()).await?;
+            let video = core.play(&id, number, voice.as_deref(), None).await?;
             println!("{} · {} · {}p\n{}", video.voice, video.host, video.quality, video.url);
         }
         Command::Download { id, numbers, voice, quality } => {

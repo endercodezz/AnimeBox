@@ -35,8 +35,9 @@ pub async fn voices(core: State<'_, Core>, id: String, number: f64) -> Answer<Ve
 }
 
 /// Находит видео и открывает его. `None` — пока искали, пользователь передумал.
-/// `failed` — плеер, видео из которого не открылось.
+/// `quality` — если качество выбрали в плеере. `failed` — плеер, видео из которого не открылось.
 #[tauri::command]
+#[expect(clippy::too_many_arguments, reason = "это поля запроса от интерфейса")]
 pub async fn play(
     core: State<'_, Core>,
     player: State<'_, Player>,
@@ -44,6 +45,7 @@ pub async fn play(
     id: String,
     number: f64,
     voice: Option<String>,
+    quality: Option<u32>,
     failed: Option<String>,
 ) -> Answer<Option<Playable>> {
     let turn = session.next_turn(&core);
@@ -51,7 +53,7 @@ pub async fn play(
     if let Some(host) = failed.filter(|host| !host.is_empty()) {
         core.report_failure(&host);
     }
-    let found = core.play(&id, number, voice.as_deref()).await.map_err(text)?;
+    let found = core.play(&id, number, voice.as_deref(), quality).await.map_err(text)?;
     if !session.start(turn, &id, number, &found.voice) {
         return Ok(None);
     }
@@ -87,6 +89,17 @@ pub fn seek(player: State<'_, Player>, seconds: f64) -> Answer<()> {
 #[tauri::command]
 pub fn speed(player: State<'_, Player>, value: f64) -> Answer<()> {
     player.set_speed(value).map_err(text)
+}
+
+#[tauri::command]
+pub fn audio_track(player: State<'_, Player>, track: i64) -> Answer<()> {
+    player.set_audio(track).map_err(text)
+}
+
+/// `None` — без субтитров.
+#[tauri::command]
+pub fn subtitle_track(player: State<'_, Player>, track: Option<i64>) -> Answer<()> {
+    player.set_subtitles(track).map_err(text)
 }
 
 #[tauri::command]

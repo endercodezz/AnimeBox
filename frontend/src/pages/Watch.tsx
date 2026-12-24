@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { api, message, onPlayer, toggleFullscreen, type Playable, type Settings, type Voice } from '../api'
+import { api, message, onPlayer, toggleFullscreen, type Playable, type Settings, type Track, type Voice } from '../api'
 import { clock, useLoad } from '../lib'
 import { watchLink } from '../links'
 import { Button, Icon, IconButton, Spinner } from '../ui'
@@ -29,6 +29,8 @@ export function WatchPage() {
 
   const info = useLoad(() => about(id), id)
   const [voices, setVoices] = useState<Voice[]>([])
+  const [quality, setQuality] = useState<number | null>(null)
+  const [tracks, setTracks] = useState<{ audio: Track[]; subtitles: Track[] }>({ audio: [], subtitles: [] })
   const [settings, setSettings] = useState<Settings | null>(null)
   const [video, setVideo] = useState<Playable | null>(null)
   const [state, setState] = useState<'loading' | 'playing' | 'error'>('loading')
@@ -63,8 +65,9 @@ export function WatchPage() {
       setTime(0)
       setDuration(0)
       setCached(0)
+      setTracks({ audio: [], subtitles: [] })
       try {
-        const found = await api.play(id, number, voice, failed)
+        const found = await api.play(id, number, voice, quality, failed)
         if (!found) return
         current.current = found
         setVideo(found)
@@ -74,7 +77,7 @@ export function WatchPage() {
         setState('error')
       }
     },
-    [id, number, voice],
+    [id, number, voice, quality],
   )
 
   const go = useCallback((target: number) => navigate(watchLink(id, target, voice), { replace: true }), [navigate, id, voice])
@@ -132,6 +135,8 @@ export function WatchPage() {
             return setPaused(event.value)
           case 'buffering':
             return setWaiting(event.value)
+          case 'tracks':
+            return setTracks(event)
           case 'started':
             return setState('playing')
           case 'ended':
@@ -327,6 +332,52 @@ export function WatchPage() {
                 ))}
               </select>
             </label>
+          )}
+          {tracks.audio.length > 1 && (
+            <select
+              aria-label="Звуковая дорожка"
+              title="Звуковая дорожка"
+              value={tracks.audio.find((track) => track.selected)?.id ?? ''}
+              onChange={(e) => {
+                const id = Number(e.target.value)
+                setTracks((old) => ({ ...old, audio: old.audio.map((track) => ({ ...track, selected: track.id === id })) }))
+                void api.audioTrack(id)
+              }}
+            >
+              {tracks.audio.map((track) => (
+                <option key={track.id} value={track.id}>
+                  Звук: {track.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {tracks.subtitles.length > 0 && (
+            <select
+              aria-label="Субтитры"
+              title="Субтитры"
+              value={tracks.subtitles.find((track) => track.selected)?.id ?? ''}
+              onChange={(e) => {
+                const id = e.target.value ? Number(e.target.value) : null
+                setTracks((old) => ({ ...old, subtitles: old.subtitles.map((track) => ({ ...track, selected: track.id === id })) }))
+                void api.subtitleTrack(id)
+              }}
+            >
+              <option value="">Без субтитров</option>
+              {tracks.subtitles.map((track) => (
+                <option key={track.id} value={track.id}>
+                  Субтитры: {track.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {video && video.qualities.length > 1 && (
+            <select aria-label="Качество" title="Качество" value={video.quality} onChange={(e) => setQuality(Number(e.target.value))}>
+              {video.qualities.map((value) => (
+                <option key={value} value={value}>
+                  {value}p
+                </option>
+              ))}
+            </select>
           )}
           <label className="field">
             <select aria-label="Скорость" defaultValue="1" onChange={(e) => api.speed(Number(e.target.value))}>

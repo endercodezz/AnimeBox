@@ -29,6 +29,8 @@ pub struct Playable {
     pub voice: String,
     pub host: String,
     pub quality: u32,
+    /// Какие ещё качества есть у этого плеера, от лучшего к худшему.
+    pub qualities: Vec<u32>,
     /// Где остановились в прошлый раз.
     pub position: f64,
     pub opening: Option<Segment>,
@@ -38,6 +40,7 @@ pub struct Playable {
 pub struct Stream {
     pub video: Video,
     pub player: Player,
+    pub qualities: Vec<u32>,
 }
 
 impl Core {
@@ -49,7 +52,14 @@ impl Core {
     }
 
     /// Скачанная серия открывается с диска, остальные — с сайта.
-    pub async fn play(&self, id: &str, number: f64, voice: Option<&str>) -> Result<Playable> {
+    /// Без `quality` берём качество из настроек.
+    pub async fn play(
+        &self,
+        id: &str,
+        number: f64,
+        voice: Option<&str>,
+        quality: Option<u32>,
+    ) -> Result<Playable> {
         let position = self.0.store.positions(id)?.into_iter().find(|saved| saved.number == number);
         // Досмотренную серию начинаем сначала.
         let position =
@@ -66,12 +76,13 @@ impl Core {
                 voice: saved,
                 host: String::new(),
                 quality,
+                qualities: vec![quality],
                 position,
                 opening: None,
                 ending: None,
             });
         }
-        let quality = self.settings()?.quality;
+        let quality = quality.unwrap_or(self.settings()?.quality);
         let stream = self.resolve(id, number, voice, quality).await?;
         Ok(Playable {
             url: stream.video.url,
@@ -80,6 +91,7 @@ impl Core {
             voice: stream.player.voice,
             host: stream.player.host,
             quality: stream.video.quality,
+            qualities: stream.qualities,
             position,
             opening: stream.player.opening,
             ending: stream.player.ending,
@@ -153,8 +165,9 @@ impl Core {
                 let answer = timeout(EXTRACT_TIMEOUT, client.videos(player)).await;
                 match answer.unwrap_or(Err(anicli::Error::Timeout)) {
                     Ok(videos) => {
+                        let qualities = qualities(&videos);
                         if let Some(video) = pick(videos, quality) {
-                            return Ok(Stream { video, player: player.clone() });
+                            return Ok(Stream { video, player: player.clone(), qualities });
                         }
                     }
                     Err(error) => {
@@ -197,6 +210,13 @@ fn voice_order(players: &[Player], last: Option<&str>) -> Vec<String> {
     // Субтитры сами включаются, только если озвучек нет.
     voices.sort_by_key(|voice| (last.as_ref() != Some(&voice_key(voice)), is_subtitles(voice)));
     voices
+}
+
+fn qualities(videos: &[Video]) -> Vec<u32> {
+    let mut list: Vec<_> = videos.iter().map(|video| video.quality).collect();
+    list.sort_unstable_by(|a, b| b.cmp(a));
+    list.dedup();
+    list
 }
 
 /// Ближайшее качество не выше желаемого, а если такого нет — самое низкое.
@@ -242,5 +262,6 @@ mod tests {
             assert_eq!(pick(list.clone(), wanted).unwrap().quality, expected);
         }
         assert!(pick(Vec::new(), 720).is_none());
+        assert_eq!(qualities(&[video(360), video(720), video(720)]), [720, 360]);
     }
 }
