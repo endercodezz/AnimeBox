@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>AnimeBox: прототип видео</title>
+<style>
+html, body { margin: 0; height: 100%; background: transparent; font: 16px system-ui, sans-serif; color: #fff; }
+main { height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 24px; box-sizing: border-box; }
+form, .bar { display: flex; gap: 12px; align-items: center; padding: 12px; background: rgb(10 14 30 / .6); border-radius: 12px; }
+input { flex: 1; min-width: 0; }
+input, button { font: inherit; padding: 8px 14px; }
+</style>
+</head>
+<body>
+<main>
+<form id="open">
+<input id="target" placeholder="Файл или ссылка" aria-label="Файл или ссылка">
+<input id="referrer" placeholder="Referer, если нужен" aria-label="Referer">
+<button>Открыть</button>
+</form>
+<div class="bar">
+<button id="back">−10 с</button>
+<button id="toggle">Пауза</button>
+<button id="forward">+10 с</button>
+<span id="time">0:00 / 0:00</span>
+<span id="info"></span>
+</div>
+</main>
+<script src="main.js"></script>
+</body>
+</html>

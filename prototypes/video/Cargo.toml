@@ -1,0 +1,24 @@
+[package]
+name = "video-prototype"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Не входит в workspace приложения.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+libmpv2 = "7"
+serde = { version = "1", features = ["derive"] }
+tauri = "2.13"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gdkwayland-sys = "0.19"
+gdkx11-sys = "0.19"
+gtk = "0.19"
+libc = "0.2"
+libloading = "0.8"
+
+[build-dependencies]
+tauri-build = "2"
