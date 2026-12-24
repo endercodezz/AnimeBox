@@ -8,6 +8,7 @@ import { JobsProvider, useJobs } from './jobs'
 import { DownloadsPage } from './pages/Downloads'
 import { HomePage } from './pages/Home'
 import { LibraryPage, SavedTitlePage } from './pages/Library'
+import { ListsPage } from './pages/Lists'
 import { SearchPage } from './pages/Search'
 import { SettingsPage } from './pages/Settings'
 import { TitlePage } from './pages/Title'
@@ -70,6 +71,7 @@ function Shell() {
             <NavLink to="/" end>
               Смотрю
             </NavLink>
+            <NavLink to="/lists">Списки</NavLink>
             <NavLink to="/library">На диске</NavLink>
             <NavLink to="/downloads">
               Загрузки{active > 0 && <small>{active}</small>}
@@ -107,6 +109,7 @@ createRoot(document.getElementById('root')!).render(
               <Route index element={<HomePage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/title/:id" element={<TitlePage />} />
+              <Route path="/lists" element={<ListsPage />} />
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/library/:id" element={<SavedTitlePage />} />
               <Route path="/downloads" element={<DownloadsPage />} />

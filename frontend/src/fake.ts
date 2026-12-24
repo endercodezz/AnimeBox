@@ -1,5 +1,5 @@
 /** Примерные данные для разработки интерфейса в обычном браузере. */
-import type { Job, SavedTitle, Settings, Title } from './api'
+import type { Job, List, ListedTitle, SavedTitle, Settings, Title } from './api'
 
 // Настоящие постеры: на заглушках не видно, как стекло работает с артом.
 const posters = [
@@ -22,6 +22,10 @@ const hits = names.map((title, i) => ({
   kind: i === 3 ? 'Фильм' : 'Сериал',
 }))
 
+const kinds: List[] = ['watching', 'planned', 'completed', 'watching', 'paused', 'dropped']
+let lists: ListedTitle[] = hits.map((hit, i) => ({ ...hit, list: kinds[i], watched: [8, 0, 24, 1, 5, 2][i], total: [12, 28, 24, 1, 13, 26][i] }))
+const marks = new Set([0, 1, 2])
+
 const title = (id: string): Title => {
   const index = Number(id.split('/').pop()) || 0
   return {
@@ -31,11 +35,13 @@ const title = (id: string): Title => {
     description:
       'Судьба непопулярных школьных клубов всегда одинакова. Сначала не находится необходимое количество новичков для замены выпускников, затем клуб закрывают. Непутёвая и весёлая Рицу решает, что клуб лёгкой музыки этого не заслужил.',
     genres: ['Комедия', 'Музыка', 'Школа'],
+    list: lists.find((item) => item.id === id)?.list ?? null,
     episodes: Array.from({ length: 28 }, (_, i) => ({
       number: i === 12 ? 12.5 : i > 12 ? i : i + 1,
       name: i % 3 === 0 ? 'Отъезд' : null,
       position: i < 3 ? 1420 : i === 3 ? 640 : 0,
       duration: i < 4 ? 1420 : 0,
+      watched: marks.has(i),
       downloaded: i > 1 && i < 7,
     })),
   }
@@ -68,6 +74,7 @@ const library: SavedTitle[] = [2, 3, 1].map((n) => hits[n]).map((hit, i) => ({
     size: 420_000_000,
     position: n === 0 ? 1400 : 0,
     duration: 1420,
+    watched: n === 0,
     available: n !== 4,
   })),
 }))
@@ -106,6 +113,18 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
       return library
     case 'history':
       return [1, 0, 4, 5].map((n) => hits[n]).map((hit, i) => ({ ...hit, number: i + 3, voice: 'AniLibria', position: 300 + i * 260, duration: 1420 }))
+    case 'lists':
+      return lists
+    case 'set_list': {
+      const known = hits.find((hit) => hit.id === args.id)
+      lists = lists.filter((item) => item.id !== args.id)
+      if (args.list && known) lists = [{ ...known, list: args.list as List, watched: marks.size, total: 28 }, ...lists]
+      return undefined
+    }
+    case 'mark_watched':
+      for (const episode of title('').episodes.entries())
+        if ((args.numbers as number[]).includes(episode[1].number)) args.watched ? marks.add(episode[0]) : marks.delete(episode[0])
+      return undefined
     case 'settings':
       return settings
     case 'save_settings':

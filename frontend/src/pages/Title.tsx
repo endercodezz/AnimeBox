@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api, message, type Episode, type Title } from '../api'
+import { api, message, type Episode, type List, type Title } from '../api'
 import { useJobs } from '../jobs'
-import { clock, episodes, nextEpisode, useLoad, watched } from '../lib'
+import { clock, episodes, finished, listNames, nextEpisode, useLoad } from '../lib'
 import { watchLink } from '../links'
 import { useArt } from '../stage'
 import { Button, Empty, Failure, Icon, Name, Spinner, useToast } from '../ui'
@@ -15,11 +15,11 @@ export function TitlePage() {
   const [shown, setShown] = useState<Title | null>(null)
   if (data && data !== shown) setShown(data)
   const title = data ?? (shown?.id === id ? shown : null)
-  if (title) return <Details key={id} title={title} />
+  if (title) return <Details key={id} title={title} reload={reload} />
   return error ? <Failure text={error} retry={reload} /> : <Spinner />
 }
 
-function Details({ title }: { title: Title }) {
+function Details({ title, reload }: { title: Title; reload: () => void }) {
   const next = nextEpisode(title.episodes)
   const first = next?.number
   const voices = useLoad(async () => (first === undefined ? [] : api.voices(title.id, first)), `${title.id}#${first}`)
@@ -28,12 +28,42 @@ function Details({ title }: { title: Title }) {
   const chosen = voice ?? voices.data?.[0]?.name ?? null
   const [pointed, setPointed] = useState<Episode | null>(null)
   const [selected, setSelected] = useState<number[] | null>(null)
+  // Серии выбирают, чтобы скачать или чтобы отметить.
+  const [marking, setMarking] = useState(false)
+  const [list, setList] = useState(title.list)
   const { jobs } = useJobs()
   const toast = useToast()
   useArt(title.poster, true)
 
   const toggle = (number: number) =>
     setSelected((old) => (old?.includes(number) ? old.filter((n) => n !== number) : [...(old ?? []), number]))
+  const choose = (mark: boolean) => {
+    setMarking(mark)
+    setSelected([])
+  }
+  const seen = title.episodes.filter((episode) => episode.watched).length
+
+  async function changeList(next: List | null) {
+    const before = list
+    setList(next)
+    try {
+      await api.setList(title.id, next)
+    } catch (error) {
+      setList(before)
+      toast(message(error))
+    }
+  }
+
+  async function mark(numbers: number[], watched: boolean) {
+    try {
+      await api.markWatched(title.id, numbers, watched)
+      setSelected(null)
+      reload()
+    } catch (error) {
+      toast(message(error))
+    }
+  }
+
   const missing = title.episodes.filter((episode) => !episode.downloaded).map((episode) => episode.number)
 
   async function download(numbers: number[]) {
@@ -54,7 +84,7 @@ function Details({ title }: { title: Title }) {
     `Серия ${pointed.number}`,
     pointed.name,
     pointed.downloaded ? 'скачана' : jobOf(pointed) && 'в загрузках',
-    watched(pointed.position, pointed.duration)
+    finished(pointed)
       ? 'просмотрена'
       : pointed.position > 0 && `остановились на ${clock(pointed.position)}`,
   ]
@@ -64,22 +94,30 @@ function Details({ title }: { title: Title }) {
       <Name text={title.title} />
       <p className="muted">{[title.original, title.year, title.genres.slice(0, 3).join(', '), title.source].filter(Boolean).join(' / ')}</p>
       <p className="description">{title.description}</p>
-      {next && (
-        <div className="row">
+      <div className="row">
+        {next && (
           <Link className="button button-main" to={watchLink(title.id, next.number, voice)}>
             <Icon name="play" size={18} />
-            {next.position > 0 && !watched(next.position, next.duration) ? `Продолжить серию ${next.number}` : `Смотреть серию ${next.number}`}
+            {next.position > 0 && !finished(next) ? `Продолжить серию ${next.number}` : `Смотреть серию ${next.number}`}
           </Link>
-        </div>
-      )}
+        )}
+        <select value={list ?? ''} onChange={(e) => changeList((e.target.value || null) as List | null)} aria-label="Список">
+          <option value="">{list ? 'Убрать из списка' : 'Добавить в список'}</option>
+          {Object.entries(listNames).map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {next && (
         <section className="glass panel">
           <h2>Озвучка</h2>
           {voices.data?.length ? (
-            <div className="voices">
+            <div className="chips">
               {voices.data.map(({ name }) => (
-                <button key={name} type="button" className="voice" aria-pressed={name === chosen} onClick={() => setVoice(name)}>
+                <button key={name} type="button" className="chip" aria-pressed={name === chosen} onClick={() => setVoice(name)}>
                   {name}
                 </button>
               ))}
@@ -100,27 +138,43 @@ function Details({ title }: { title: Title }) {
       {title.episodes.length ? (
         <section className="glass panel" onMouseLeave={() => setPointed(null)}>
           <div className="row spread">
-            <h2>{hint ? hint.filter(Boolean).join(', ') : selected ? 'Какие серии скачать?' : episodes(title.episodes.length)}</h2>
+            <h2>{hint ? hint.filter(Boolean).join(', ') : selected ? (marking ? 'Какие серии отметить?' : 'Какие серии скачать?') : seen ? `Просмотрено ${seen}/${title.episodes.length}` : episodes(title.episodes.length)}</h2>
             {selected ? (
               <div className="row">
                 <Button onClick={() => setSelected(null)}>Отмена</Button>
-                <Button onClick={() => setSelected(missing)}>Все</Button>
-                <Button main disabled={!selected.length} onClick={() => download(selected)}>
-                  Скачать{selected.length ? ` ${selected.length}` : ''}
-                </Button>
+                <Button onClick={() => setSelected(marking ? title.episodes.map((episode) => episode.number) : missing)}>Все</Button>
+                {marking ? (
+                  <>
+                    <Button disabled={!selected.length} onClick={() => mark(selected, false)}>
+                      Не смотрел
+                    </Button>
+                    <Button main disabled={!selected.length} onClick={() => mark(selected, true)}>
+                      Просмотрено
+                    </Button>
+                  </>
+                ) : (
+                  <Button main disabled={!selected.length} onClick={() => download(selected)}>
+                    Скачать{selected.length ? ` ${selected.length}` : ''}
+                  </Button>
+                )}
               </div>
             ) : (
-              <Button icon="download" disabled={!missing.length} onClick={() => setSelected([])}>
-                Скачать
-              </Button>
+              <div className="row">
+                <Button icon="check" onClick={() => choose(true)}>
+                  Отметить
+                </Button>
+                <Button icon="download" disabled={!missing.length} onClick={() => choose(false)}>
+                  Скачать
+                </Button>
+              </div>
             )}
           </div>
           <div className="episodes">
             {title.episodes.map((episode) => {
-              const share = episode.duration > 0 ? episode.position / episode.duration : 0
+              const share = episode.duration > 0 && !finished(episode) ? episode.position / episode.duration : 0
               const common = {
                 className: 'episode',
-                'data-watched': watched(episode.position, episode.duration),
+                'data-watched': finished(episode),
                 'data-saved': episode.downloaded,
                 'data-queued': !episode.downloaded && !!jobOf(episode),
                 style: { '--share': `${share * 100}%` } as React.CSSProperties,
@@ -132,7 +186,7 @@ function Details({ title }: { title: Title }) {
                   key={episode.number}
                   {...common}
                   aria-pressed={selected.includes(episode.number)}
-                  disabled={episode.downloaded || !!jobOf(episode)}
+                  disabled={!marking && (episode.downloaded || !!jobOf(episode))}
                   onClick={() => toggle(episode.number)}
                 >
                   {episode.number}

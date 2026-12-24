@@ -50,9 +50,10 @@ impl Core {
 
     /// Скачанная серия открывается с диска, остальные — с сайта.
     pub async fn play(&self, id: &str, number: f64, voice: Option<&str>) -> Result<Playable> {
-        let position = self.0.store.positions(id)?.into_iter().find(|(n, ..)| *n == number);
+        let position = self.0.store.positions(id)?.into_iter().find(|saved| saved.number == number);
         // Досмотренную серию начинаем сначала.
-        let position = position.filter(|(_, p, d)| p / d < 0.95).map_or(0.0, |(_, p, _)| p);
+        let position =
+            position.map(|p| (p.position, p.duration)).filter(|(p, d)| p / d < 0.95).map_or(0.0, |(p, _)| p);
 
         if let Some((path, saved, quality)) = self.0.store.file_details(id, number)?
             && path.is_file()

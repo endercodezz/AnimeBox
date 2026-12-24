@@ -72,8 +72,10 @@ impl Core {
         for position in &positions {
             save_title(&transaction, &Title::named(&position.id, &position.title))?;
             report.history += transaction.execute(
-                "INSERT INTO history VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO UPDATE
-                 SET voice = excluded.voice, position = excluded.position, duration = excluded.duration, updated = excluded.updated
+                "INSERT INTO history (title_id, number, voice, position, duration, updated, watched)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5 > 0 AND ?4 >= ?5 * 0.9) ON CONFLICT DO UPDATE
+                 SET voice = excluded.voice, position = excluded.position, duration = excluded.duration, updated = excluded.updated,
+                     watched = MAX(watched, excluded.watched)
                  WHERE excluded.updated > history.updated",
                 params![position.id, position.number, position.voice, position.position, position.duration, position.updated],
             )?;
@@ -255,7 +257,7 @@ struct Episode {
 
 fn save_title(transaction: &Transaction, title: &Title) -> Result<()> {
     transaction.execute(
-        "INSERT INTO title VALUES (?1, ?2, NULL, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
+        "INSERT INTO title (id, title, poster, year, description) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
         params![title.id, title.title, title.poster, title.year, title.description],
     )?;
     Ok(())

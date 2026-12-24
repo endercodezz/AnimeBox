@@ -9,14 +9,21 @@ test('время, размер и числительные', () => {
 })
 
 test('продолжаем с недосмотренной или следующей серии', () => {
-  const list = [1, 2, 3].map((number) => ({ number, position: 0, duration: 0 }))
+  const list = [1, 2, 3].map((number) => ({ number, position: 0, duration: 0, watched: false }))
   expect(nextEpisode(list)?.number).toBe(1)
-  list[1] = { number: 2, position: 300, duration: 1400 }
+  list[1] = { number: 2, position: 300, duration: 1400, watched: false }
   expect(nextEpisode(list)?.number).toBe(2)
   list[1].position = 1390
   expect(nextEpisode(list)?.number).toBe(3)
-  list[2] = { number: 3, position: 1400, duration: 1400 }
+  list[2] = { number: 3, position: 1400, duration: 1400, watched: true }
   expect(nextEpisode(list)?.number).toBe(3)
+  // Отметка руками работает как просмотр, а пересмотр продолжается с места остановки.
+  list[2] = { number: 3, position: 0, duration: 0, watched: false }
+  list[1] = { number: 2, position: 0, duration: 0, watched: true }
+  expect(nextEpisode(list)?.number).toBe(3)
+  list[1].position = 100
+  list[1].duration = 1400
+  expect(nextEpisode(list)?.number).toBe(2)
   expect(nextEpisode([])).toBeUndefined()
 })
 

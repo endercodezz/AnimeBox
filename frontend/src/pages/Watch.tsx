@@ -236,9 +236,9 @@ export function WatchPage() {
           <h2>Видео не открылось</h2>
           <p className="first-up">{error}</p>
           {voices.length > 0 && (
-            <div className="voices">
+            <div className="chips">
               {voices.map(({ name }) => (
-                <button key={name} type="button" className="voice" aria-pressed={name === voice} onClick={() => navigate(watchLink(id, number, name), { replace: true })}>
+                <button key={name} type="button" className="chip" aria-pressed={name === voice} onClick={() => navigate(watchLink(id, number, name), { replace: true })}>
                   {name}
                 </button>
               ))}

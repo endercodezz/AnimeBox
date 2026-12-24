@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { message, type Hit, type SourceResult } from './api'
+import { message, type Hit, type List, type SourceResult } from './api'
 
 export function clock(seconds: number): string {
   const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
@@ -24,11 +24,24 @@ export const episodes = (count: number) => plural(count, 'серия', 'сери
 /** Серию досмотрели: титры до конца смотрят не все. */
 export const watched = (position: number, duration: number) => duration > 0 && position / duration >= 0.9
 
+type Progress = { position: number; duration: number; watched: boolean }
+
+/** Просмотрена и не пересматривается сейчас. */
+export const finished = (episode: Progress) => (episode.position > 0 ? watched(episode.position, episode.duration) : episode.watched)
+
 /** С какой серии продолжать: недосмотренная последняя или следующая за ней. */
-export function nextEpisode<T extends { number: number; position: number; duration: number }>(list: T[]): T | undefined {
-  const last = list.findLastIndex((episode) => episode.position > 0)
+export function nextEpisode<T extends Progress>(list: T[]): T | undefined {
+  const last = list.findLastIndex((episode) => episode.position > 0 || episode.watched)
   if (last < 0) return list[0]
-  return watched(list[last].position, list[last].duration) ? (list[last + 1] ?? list[last]) : list[last]
+  return finished(list[last]) ? (list[last + 1] ?? list[last]) : list[last]
+}
+
+export const listNames: Record<List, string> = {
+  watching: 'Смотрю',
+  planned: 'Буду смотреть',
+  completed: 'Просмотрено',
+  paused: 'Отложено',
+  dropped: 'Брошено',
 }
 
 export type Card = Hit & { sources: { label: string; id: string }[] }

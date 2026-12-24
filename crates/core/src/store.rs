@@ -36,6 +36,17 @@ const SCHEMA: &str = "
     PRAGMA user_version = 1;
 ";
 
+/// Списки и отметки о просмотре. Отметка живёт отдельно от места остановки: серию можно пересматривать.
+const LISTS: &str = "
+    ALTER TABLE title ADD COLUMN episodes INTEGER;
+    ALTER TABLE history ADD COLUMN watched INTEGER NOT NULL DEFAULT 0;
+    UPDATE history SET watched = 1 WHERE duration > 0 AND position >= duration * 0.9;
+    CREATE TABLE listed (
+        title_id TEXT PRIMARY KEY REFERENCES title(id), list TEXT NOT NULL, updated INTEGER NOT NULL
+    ) STRICT;
+    PRAGMA user_version = 2;
+";
+
 pub struct Store(Mutex<Connection>);
 
 /// Последняя начатая серия тайтла.
@@ -71,8 +82,17 @@ pub struct LibraryEpisode {
     pub size: u64,
     pub position: f64,
     pub duration: f64,
+    pub watched: bool,
     /// Файл на месте. Если диск отключён, запись остаётся.
     pub available: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Position {
+    pub number: f64,
+    pub position: f64,
+    pub duration: f64,
+    pub watched: bool,
 }
 
 pub struct NewFile<'a> {
@@ -103,11 +123,11 @@ impl Store {
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
         )?;
         let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if version == 0 {
-            let transaction = connection.transaction()?;
-            transaction.execute_batch(SCHEMA)?;
-            transaction.commit()?;
+        let transaction = connection.transaction()?;
+        for (_, step) in [(0, SCHEMA), (1, LISTS)].into_iter().filter(|(from, _)| *from >= version) {
+            transaction.execute_batch(step)?;
         }
+        transaction.commit()?;
         Ok(Self(Mutex::new(connection)))
     }
 
@@ -135,9 +155,18 @@ impl Store {
 
     pub fn save_title(&self, id: &str, title: &Title) -> Result<()> {
         lock(&self.0).execute(
-            "INSERT INTO title VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT (id) DO UPDATE SET title = ?2, original = ?3, poster = ?4, year = ?5, description = ?6",
-            params![id, title.title, title.original, title.poster, title.year, title.description],
+            "INSERT INTO title (id, title, original, poster, year, description, episodes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (id) DO UPDATE SET title = ?2, original = ?3, poster = ?4, year = ?5, description = ?6, episodes = ?7",
+            params![
+                id,
+                title.title,
+                title.original,
+                title.poster,
+                title.year,
+                title.description,
+                title.episodes.len() as i64
+            ],
         )?;
         Ok(())
     }
@@ -159,26 +188,34 @@ impl Store {
         duration: f64,
     ) -> Result<()> {
         lock(&self.0).execute(
-            "INSERT INTO history SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM title WHERE id = ?1)
-             ON CONFLICT DO UPDATE SET voice = ?3, position = ?4, duration = ?5, updated = ?6",
+            "INSERT INTO history (title_id, number, voice, position, duration, updated, watched)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?4 >= ?5 * 0.9 WHERE EXISTS (SELECT 1 FROM title WHERE id = ?1)
+             ON CONFLICT DO UPDATE SET voice = ?3, position = ?4, duration = ?5, updated = ?6,
+                 watched = MAX(watched, excluded.watched)",
             params![id, number, voice, position, duration, now()],
         )?;
         Ok(())
     }
 
-    /// Номер серии, место остановки, длительность.
-    pub fn positions(&self, id: &str) -> Result<Vec<(f64, f64, f64)>> {
+    pub fn positions(&self, id: &str) -> Result<Vec<Position>> {
         let connection = lock(&self.0);
-        let mut query =
-            connection.prepare("SELECT number, position, duration FROM history WHERE title_id = ?1")?;
-        let rows = query.query_map([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        let mut query = connection
+            .prepare("SELECT number, position, duration, watched FROM history WHERE title_id = ?1")?;
+        let rows = query.query_map([id], |row| {
+            Ok(Position {
+                number: row.get(0)?,
+                position: row.get(1)?,
+                duration: row.get(2)?,
+                watched: row.get(3)?,
+            })
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn last_voice(&self, id: &str) -> Result<Option<String>> {
         Ok(lock(&self.0)
             .query_row(
-                "SELECT voice FROM history WHERE title_id = ?1 ORDER BY updated DESC LIMIT 1",
+                "SELECT voice FROM history WHERE title_id = ?1 AND voice <> '' ORDER BY updated DESC LIMIT 1",
                 [id],
                 |row| row.get(0),
             )
@@ -190,7 +227,8 @@ impl Store {
         // В SQLite остальные колонки берутся из строки с наибольшим `updated`.
         let mut query = connection.prepare(
             "SELECT t.id, t.title, t.poster, h.number, h.voice, h.position, h.duration, MAX(h.updated) AS last
-             FROM history h JOIN title t ON t.id = h.title_id GROUP BY t.id ORDER BY last DESC LIMIT 50",
+             FROM history h JOIN title t ON t.id = h.title_id WHERE h.position > 0
+             GROUP BY t.id ORDER BY last DESC LIMIT 50",
         )?;
         let rows = query.query_map([], |row| {
             Ok(HistoryItem {
@@ -206,8 +244,13 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Убирает из недавних. Отметки о просмотренных сериях остаются.
     pub fn forget(&self, id: &str) -> Result<()> {
-        lock(&self.0).execute("DELETE FROM history WHERE title_id = ?1", [id])?;
+        let mut connection = lock(&self.0);
+        let transaction = connection.transaction()?;
+        transaction.execute("DELETE FROM history WHERE title_id = ?1 AND watched = 0", [id])?;
+        transaction.execute("UPDATE history SET position = 0 WHERE title_id = ?1", [id])?;
+        transaction.commit()?;
         Ok(())
     }
 
@@ -268,7 +311,7 @@ impl Store {
         let connection = lock(&self.0);
         let mut query = connection.prepare(
             "SELECT t.id, t.title, t.poster, t.year, t.description, f.number, f.voice, f.quality, f.size, f.path,
-                    COALESCE(h.position, 0.0), COALESCE(h.duration, 0.0)
+                    COALESCE(h.position, 0.0), COALESCE(h.duration, 0.0), COALESCE(h.watched, 0)
              FROM file f JOIN title t ON t.id = f.title_id
              LEFT JOIN history h ON h.title_id = f.title_id AND h.number = f.number
              ORDER BY (SELECT MAX(added) FROM file WHERE title_id = t.id) DESC, t.id, f.number",
@@ -285,6 +328,7 @@ impl Store {
                 size: row.get::<_, i64>(8)? as u64,
                 position: row.get(10)?,
                 duration: row.get(11)?,
+                watched: row.get(12)?,
                 available: path.is_file(),
             };
             if titles.last().is_none_or(|title| title.id != id) {
@@ -384,7 +428,7 @@ fn read_job(row: &Row) -> rusqlite::Result<Job> {
     })
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as i64)
 }
 
@@ -404,7 +448,7 @@ pub mod tests {
         }
     }
 
-    fn store() -> Store {
+    pub fn store() -> Store {
         let store = Store::prepare(Connection::open_in_memory().unwrap()).unwrap();
         store.save_title("a:1", &title("Первый")).unwrap();
         store.save_title("a:2", &title("Второй")).unwrap();
@@ -429,6 +473,22 @@ pub mod tests {
         assert_eq!(store.last_voice("a:1").unwrap().as_deref(), Some("AniLibria"));
         store.forget("a:1").unwrap();
         assert_eq!(store.history().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn first_schema_is_upgraded() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(SCHEMA).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO title VALUES ('a:1', 'Первый', NULL, NULL, NULL, '');
+                 INSERT INTO history VALUES ('a:1', 1, 'A', 95, 100, 1), ('a:1', 2, 'A', 50, 100, 2);",
+            )
+            .unwrap();
+        let store = Store::prepare(connection).unwrap();
+        let watched: Vec<_> = store.positions("a:1").unwrap().iter().map(|p| p.watched).collect();
+        assert_eq!(watched, [true, false]);
+        assert_eq!(store.connection().query_row("PRAGMA user_version", [], |row| row.get(0)), Ok(2));
     }
 
     #[test]

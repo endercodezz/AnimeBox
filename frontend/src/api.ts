@@ -10,7 +10,24 @@ export type Hit = {
   kind: string | null
 }
 export type SourceResult = { source: string; label: string; hits: Hit[]; error: string | null }
-export type Episode = { number: number; name: string | null; position: number; duration: number; downloaded: boolean }
+export type Episode = {
+  number: number
+  name: string | null
+  position: number
+  duration: number
+  watched: boolean
+  downloaded: boolean
+}
+export type List = 'watching' | 'planned' | 'completed' | 'paused' | 'dropped'
+export type ListedTitle = {
+  id: string
+  title: string
+  poster: string | null
+  year: number | null
+  list: List
+  watched: number
+  total: number | null
+}
 export type Title = {
   id: string
   source: string
@@ -20,6 +37,7 @@ export type Title = {
   year: number | null
   description: string
   genres: string[]
+  list: List | null
   episodes: Episode[]
 }
 export type Voice = { name: string; subtitles: boolean }
@@ -56,6 +74,7 @@ export type SavedEpisode = {
   size: number
   position: number
   duration: number
+  watched: boolean
   available: boolean
 }
 export type SavedTitle = {
@@ -125,6 +144,9 @@ export const api = {
   deleteEpisode: (id: string, number: number) => call<void>('delete_episode', { id, number }),
   history: () => call<HistoryItem[]>('history'),
   forget: (id: string) => call<void>('forget', { id }),
+  lists: () => call<ListedTitle[]>('lists'),
+  setList: (id: string, list: List | null) => call<void>('set_list', { id, list }),
+  markWatched: (id: string, numbers: number[], watched: boolean) => call<void>('mark_watched', { id, numbers, watched }),
   settings: () => call<Settings>('settings'),
   saveSettings: (settings: Settings) => call<Settings>('save_settings', { settings }),
   pickFolder: () => call<string | null>('pick_folder'),

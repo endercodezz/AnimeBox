@@ -6,6 +6,7 @@ mod error;
 mod ffmpeg;
 mod files;
 mod import;
+mod lists;
 mod settings;
 mod store;
 mod streams;
@@ -25,6 +26,7 @@ pub use anicli;
 pub use downloads::{Job, JobState};
 pub use error::{Error, Result};
 pub use import::Imported;
+pub use lists::{List, ListedTitle};
 pub use settings::Settings;
 pub use store::{HistoryItem, LibraryEpisode, LibraryTitle};
 pub use streams::{Playable, Voice};
@@ -89,6 +91,7 @@ pub struct TitlePage {
     pub year: Option<u16>,
     pub description: String,
     pub genres: Vec<String>,
+    pub list: Option<List>,
     pub episodes: Vec<EpisodeItem>,
 }
 
@@ -98,6 +101,7 @@ pub struct EpisodeItem {
     pub name: Option<String>,
     pub position: f64,
     pub duration: f64,
+    pub watched: bool,
     pub downloaded: bool,
 }
 
@@ -193,18 +197,20 @@ impl Core {
         let title = self.load_title(id).await?;
         let history = self.0.store.positions(id)?;
         let downloaded = self.0.store.downloaded(id)?;
-        let find = |number: f64| history.iter().find(|(n, ..)| *n == number);
+        let find = |number: f64| history.iter().find(|saved| saved.number == number);
         Ok(TitlePage {
             id: id.to_owned(),
             source: source.label(),
+            list: self.0.store.list_of(id)?,
             episodes: title
                 .episodes
                 .iter()
                 .map(|episode| EpisodeItem {
                     number: episode.number,
                     name: episode.name.clone(),
-                    position: find(episode.number).map_or(0.0, |(_, position, _)| *position),
-                    duration: find(episode.number).map_or(0.0, |(.., duration)| *duration),
+                    position: find(episode.number).map_or(0.0, |saved| saved.position),
+                    duration: find(episode.number).map_or(0.0, |saved| saved.duration),
+                    watched: find(episode.number).is_some_and(|saved| saved.watched),
                     downloaded: downloaded.contains(&episode.number),
                 })
                 .collect(),

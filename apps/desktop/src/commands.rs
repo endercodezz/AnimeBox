@@ -1,7 +1,8 @@
 //! Команды для интерфейса. Логики здесь нет: только разбор аргументов и вызов ядра.
 
 use animebox_core::{
-    Core, HistoryItem, Imported, Job, LibraryTitle, Playable, Settings, SourceResult, TitlePage, Voice,
+    Core, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable, Settings, SourceResult,
+    TitlePage, Voice,
 };
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -142,6 +143,21 @@ pub fn history(core: State<'_, Core>) -> Answer<Vec<HistoryItem>> {
 #[tauri::command]
 pub fn forget(core: State<'_, Core>, id: String) -> Answer<()> {
     core.forget(&id).map_err(text)
+}
+
+#[tauri::command]
+pub fn lists(core: State<'_, Core>) -> Answer<Vec<ListedTitle>> {
+    core.lists().map_err(text)
+}
+
+#[tauri::command]
+pub fn set_list(core: State<'_, Core>, id: String, list: Option<List>) -> Answer<()> {
+    core.set_list(&id, list).map_err(text)
+}
+
+#[tauri::command]
+pub fn mark_watched(core: State<'_, Core>, id: String, numbers: Vec<f64>, watched: bool) -> Answer<()> {
+    core.mark_watched(&id, &numbers, watched).map_err(text)
 }
 
 #[tauri::command]

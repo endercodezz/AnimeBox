@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, message, savedPoster } from '../api'
 import { useJobs } from '../jobs'
-import { episodes, nextEpisode, size, useLoad } from '../lib'
+import { episodes, finished, nextEpisode, size, useLoad } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
 import { useArt } from '../stage'
 import { Bar, Button, Empty, Failure, Icon, IconButton, Name, Poster, Spinner, useToast } from '../ui'
@@ -83,9 +83,9 @@ export function SavedTitlePage() {
             {episode.available ? (
               <Link className="grow" aria-label={`Смотреть серию ${episode.number}`} to={watchLink(id, episode.number)}>
                 <span>
-                  {episode.voice}, {episode.quality}p, {size(episode.size)}
+                  {[episode.voice, episode.quality > 0 && `${episode.quality}p`, size(episode.size), finished(episode) && 'просмотрена'].filter(Boolean).join(', ')}
                 </span>
-                {episode.position > 0 && <Bar value={episode.position / episode.duration} />}
+                {episode.position > 0 && episode.duration > 0 && <Bar value={episode.position / episode.duration} />}
               </Link>
             ) : (
               <div className="grow">
