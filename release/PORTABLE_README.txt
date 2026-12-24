@@ -1,29 +1,29 @@
 AnimeBox Portable
 =================
 
-Windows:            double-click AnimeBox.exe
-Linux / Steam Deck: run ./AnimeBox from this folder
-macOS:              fully extract the archive, then open AnimeBox
-                    (first launch may require Control-click > Open)
+Windows:            откройте AnimeBox.exe двойным щелчком
+Linux / Steam Deck: запустите ./AnimeBox из этой папки
+macOS:              полностью распакуйте архив, затем откройте AnimeBox
+                    (при первом запуске может понадобиться Control-клик > «Открыть»)
 
-AnimeBox starts a private server on http://127.0.0.1:8787 and opens your browser.
-Closing the browser tab does not stop it: use "Stop" in the sidebar.
+AnimeBox запускает приватный сервер на http://127.0.0.1:8787 и открывает браузер.
+Закрытие вкладки его не останавливает: нажмите «Остановить» в боковой панели.
 
-Keep these when updating or moving AnimeBox (copy them into the new folder):
-  .env       settings
-  data/      database: history, progress, download queue, settings
-  library/   downloaded anime
-AnimeBox 2.0 upgrades a 1.x database automatically and keeps a copy in data/backups/.
+При обновлении или переносе AnimeBox сохраните (скопируйте в новую папку):
+  .env       настройки
+  data/      база: история, прогресс, очередь загрузок, настройки
+  library/   скачанное аниме
+AnimeBox 2.0 сам обновляет базу 1.x и хранит копию в data/backups/.
 
-Internet is needed for search, online playback and new downloads.
-Downloaded episodes play offline.
+Интернет нужен для поиска, онлайн-просмотра и новых загрузок.
+Скачанные серии играют без интернета.
 
-Logs: data/animebox.log (proxy passwords are not written to the log).
+Журнал: data/animebox.log (пароли прокси в него не пишутся).
 
-If a macOS download reports "ffmpeg failed", open Terminal in this folder and run:
+Если в macOS загрузка падает с «ffmpeg failed», откройте Терминал в этой папке:
   bash scripts/grant-macos-permissions.sh
-If macOS still blocks files from an archive you trust:
+Если macOS всё ещё блокирует файлы из архива, которому вы доверяете:
   bash scripts/grant-macos-permissions.sh --clear-quarantine
 
-Do not expose the AnimeBox port to public networks.
-Licenses: LICENSE.txt, THIRD_PARTY.md, tools/FFMPEG-NOTICE.txt
+Не открывайте порт AnimeBox в публичные сети.
+Лицензии: LICENSE.txt, THIRD_PARTY.md, tools/FFMPEG-NOTICE.txt

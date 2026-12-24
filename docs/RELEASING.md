@@ -1,58 +1,59 @@
-# Releasing AnimeBox
+# Выпуск релизов AnimeBox
 
-Releases are built and published by `.github/workflows/release.yml`.
+Релизы собирает и публикует `.github/workflows/release.yml`.
 
-## Version
+## Версия
 
-The version lives in two places that CI checks are equal:
+Версия хранится в двух местах, CI проверяет, что они совпадают:
 
 - `backend/__init__.py` → `__version__ = "2.0.0"`
 - `frontend/package.json` → `"version": "2.0.0"`
 
-Prereleases use a semver suffix in **both** places and in the tag, e.g. `2.0.1-beta.1` / `v2.0.1-beta.1`.
+Для предварительных версий нужен суффикс semver в **обоих** файлах и в теге, например `2.0.1-beta.1` / `v2.0.1-beta.1`.
 
-## Steps
+## Порядок действий
 
-1. Update the version in both files.
-2. Add a `## [X.Y.Z] — YYYY-MM-DD` section to `CHANGELOG.md` (the workflow refuses to publish without it).
-3. Run the checks locally and the manual tests in [TESTING.md](TESTING.md).
-4. Commit, then tag and push:
+1. Обновите версию в обоих файлах.
+2. Добавьте в `CHANGELOG.md` раздел `## [X.Y.Z] — ГГГГ-ММ-ДД`: без него публикация не пройдёт.
+3. Запустите проверки локально и пройдите ручные тесты из [TESTING.md](TESTING.md).
+4. Сделайте коммит, затем поставьте и отправьте тег:
 
    ```bash
    git tag v2.0.0
    git push origin main v2.0.0
    ```
 
-## What the workflow does
+## Что делает workflow
 
-1. **checks** (`ci.yml`): backend tests, frontend type-check/lint/tests/build, version consistency, no agent files tracked.
-2. **meta**: verifies the tag equals the code version; tags with `-` become prereleases.
-3. **build** (Windows x64, Linux x64 on Ubuntu 22.04 for SteamOS compatibility, macOS x64, macOS arm64):
-   PyInstaller one-folder build with the compiled UI, bundled FFmpeg (+ license notice), archive
-   `AnimeBox-<version>-<platform>.zip|tar.gz` with a `.sha256`, content verification (`release/verify_archive.py`),
-   packaged-app smoke test, and an informational live AnimeGO check (does not block the release — sites can be down).
-4. **publish** (tags only): refuses to publish unless all four archives exist and their checksums verify, writes
-   `SHA256SUMS.txt`, and creates the GitHub Release with notes from `CHANGELOG.md` plus generated notes.
+1. **checks** (`ci.yml`): тесты бэкенда; типы, линтер, тесты и сборка фронтенда; совпадение версий; отсутствие файлов
+   ИИ-агентов в git.
+2. **meta**: проверяет, что тег равен версии в коде; теги с `-` становятся предварительными релизами.
+3. **build** (Windows x64, Linux x64 на Ubuntu 22.04 для совместимости со SteamOS, macOS x64, macOS arm64): сборка
+   PyInstaller одной папкой с готовым интерфейсом, встроенный FFmpeg с уведомлением о лицензии, архив
+   `AnimeBox-<версия>-<платформа>.zip|tar.gz` с `.sha256`, проверка содержимого (`release/verify_archive.py`),
+   smoke-тест собранного приложения и справочная проверка живого AnimeGO (релиз не блокирует: сайт может не работать).
+4. **publish** (только для тегов): отказывается публиковать, если нет всех четырёх архивов или не сходятся контрольные
+   суммы; записывает `SHA256SUMS.txt` и создаёт GitHub Release с описанием из `CHANGELOG.md` и автоматическими заметками.
 
-`workflow_dispatch` runs everything except publishing; the archives are available as workflow artifacts.
+`workflow_dispatch` выполняет всё, кроме публикации; архивы доступны как артефакты workflow.
 
-## Building locally
+## Локальная сборка
 
 ```bash
 python -m pip install -r backend/requirements.txt -r release/requirements-build.txt
-python release/build_portable.py --ffmpeg /path/to/ffmpeg
-python release/verify_archive.py release/artifacts/AnimeBox-*.zip   # or .tar.gz on Linux
+python release/build_portable.py --ffmpeg /путь/к/ffmpeg
+python release/verify_archive.py release/artifacts/AnimeBox-*.zip   # в Linux — .tar.gz
 ```
 
-Builds are native: build each platform on that platform.
+Сборка нативная: пакет для каждой системы собирается в этой системе.
 
-## Signing
+## Подпись
 
-Artifacts are unsigned unless signing is configured. macOS users may need Control-click → Open; Windows SmartScreen may
-warn on first launch. To sign, add certificates as repository secrets and a signing step before archiving; never put
-secrets in the workflow file.
+Без отдельной настройки файлы не подписаны. В macOS может понадобиться Control-клик → «Открыть», в Windows при первом
+запуске может появиться предупреждение SmartScreen. Чтобы подписывать сборки, добавьте сертификаты в секреты репозитория и
+шаг подписи перед архивацией. Никогда не храните секреты в файле workflow.
 
-## Requirements and permissions
+## Требования и права
 
-- The repository's Actions must be allowed to create releases (`contents: write` is requested only by the publish job).
-- No extra secrets are required: the default `GITHUB_TOKEN` is used.
+- GitHub Actions в репозитории должно быть разрешено создавать релизы (`contents: write` запрашивает только задача publish).
+- Дополнительные секреты не нужны: используется стандартный `GITHUB_TOKEN`.

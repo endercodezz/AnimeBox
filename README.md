@@ -1,89 +1,89 @@
 # AnimeBox
 
-**English** | [Русский](README.ru.md)
+**Русский** | [English](README.en.md)
 
-A local anime library for Russian-language anime sites. Search, pick a voiceover, watch in the browser, or download
-episodes and watch them later without internet. AnimeBox runs on your computer, stores episodes as regular files, and
-needs no account or cloud service.
+Локальная библиотека аниме для русскоязычных сайтов. Ищите тайтлы, выбирайте озвучку, смотрите в браузере или
+скачивайте серии, чтобы смотреть без интернета. AnimeBox работает на вашем компьютере, хранит серии обычными файлами и
+не требует аккаунтов и облака.
 
-> Source websites change without notice. AnimeGO is the recommended and best-tested source; others are marked
-> experimental. AnimeBox shows each source's real status in **Settings → Sources**.
+> Сайты-источники меняются без предупреждения. Рекомендуемый и лучше всего проверенный источник — AnimeGO; остальные
+> помечены как экспериментальные. Реальное состояние каждого источника видно в **Настройки → Источники**.
 
-## Features
+## Возможности
 
 | | |
 |---|---|
-| Search | Several sources in parallel; a slow or broken source never blocks the others, and each source's result is shown |
-| Title page | Description, episodes, voiceovers with their players, progress and offline status per episode |
-| Watching | Built-in player with progress saving/restore, keyboard shortcuts, quality, speed, voiceover switching, audio tracks and subtitles when the stream provides them, automatic next episode |
-| Reliability | If one player of a voiceover fails (e.g. CVH), the next one is tried (Kodik, Aniboom, …); expired streams are re-resolved without losing your position |
-| Downloads | Episode or whole season, parallel queue, real progress and speed, retries, cancel; pause/resume for direct MP4 files |
-| Library | Only episodes that really exist on disk; storage usage, sorting, filtering, deletion, rescan |
-| Offline | Downloaded episodes, posters and progress work without internet, even when the source is down |
-| Steam Deck | Linux build runs on SteamOS; optional H.265 transcoding to save space |
+| Поиск | Несколько источников параллельно; медленный или сломанный источник не блокирует остальные, ответ каждого виден |
+| Страница тайтла | Описание, серии, озвучки с их плеерами, прогресс просмотра и офлайн-статус каждой серии |
+| Просмотр | Встроенный плеер: сохранение и восстановление позиции, горячие клавиши, качество, скорость, смена озвучки, аудиодорожки и субтитры (если они есть в потоке), автопереход к следующей серии |
+| Надёжность | Если один плеер озвучки не работает (например, CVH), пробуется следующий (Kodik, Aniboom, …); устаревший поток переполучается без потери позиции |
+| Загрузки | Серия или весь сезон, параллельная очередь, реальные прогресс и скорость, повторы, отмена; пауза и продолжение для прямых MP4 |
+| Библиотека | Только серии, которые реально есть на диске; занятое место, сортировка, фильтр, удаление, пересканирование |
+| Офлайн | Скачанные серии, постеры и прогресс работают без интернета, даже если источник недоступен |
+| Steam Deck | Linux-сборка запускается на SteamOS; по желанию — сжатие в H.265 для экономии места |
 
-### Sources
+### Источники
 
-| Source | Status | Notes |
+| Источник | Статус | Примечание |
 |---|---|---|
-| AnimeGO | **Stable**, default | Many voiceovers; several players per voiceover with automatic fallback |
-| AniLiberty (AniLibria) | Experimental | Own voiceover only |
-| AnimeVost | Experimental | Own voiceover only; direct MP4 (downloads can be paused) |
-| Yummy Anime | Experimental | Some players are DASH-only: downloadable, not playable in the browser |
-| AniLib, DreamCast, SameBand | Experimental, off by default | Small or region-dependent catalogs |
+| AnimeGO | **Стабильный**, по умолчанию | Много озвучек; у каждой несколько плееров с автоматическим переключением |
+| AniLiberty (AniLibria) | Экспериментальный | Только собственная озвучка |
+| AnimeVost | Экспериментальный | Только собственная озвучка; прямые MP4 (загрузку можно ставить на паузу) |
+| Yummy Anime | Экспериментальный | Часть плееров — только DASH: можно скачать, но не смотреть в браузере |
+| AniLib, DreamCast, SameBand | Экспериментальные, выключены по умолчанию | Небольшие или зависящие от региона каталоги |
 
-HDRezka is not offered: its extractor relies on working around an anti-bot check. AnimeBox does not bypass CAPTCHAs
-or other access restrictions.
+HDRezka больше не предлагается: её экстрактор обходит антибот-проверку. AnimeBox не обходит CAPTCHA и другие
+ограничения доступа.
 
-## Install (portable, recommended)
+## Установка (portable, рекомендуется)
 
-Download the archive for your system from [GitHub Releases](https://github.com/endercodezz/AnimeBox/releases).
-Python, Node.js and FFmpeg are bundled — nothing else to install.
+Скачайте архив для своей системы в [GitHub Releases](https://github.com/endercodezz/AnimeBox/releases).
+Python, Node.js и FFmpeg уже внутри — больше ничего ставить не нужно.
 
-| Archive | Run |
+| Архив | Запуск |
 |---|---|
-| `AnimeBox-<version>-Windows-x64.zip` | Extract, open `AnimeBox.exe` |
-| `AnimeBox-<version>-Linux-x64.tar.gz` | Linux x86_64 and Steam Deck: extract, then `./AnimeBox` |
-| `AnimeBox-<version>-macOS-x64.zip` | Intel Mac: extract, open `AnimeBox` |
-| `AnimeBox-<version>-macOS-arm64.zip` | Apple Silicon: extract, open `AnimeBox` |
+| `AnimeBox-<версия>-Windows-x64.zip` | Распакуйте, откройте `AnimeBox.exe` |
+| `AnimeBox-<версия>-Linux-x64.tar.gz` | Linux x86_64 и Steam Deck: распакуйте, затем `./AnimeBox` |
+| `AnimeBox-<версия>-macOS-x64.zip` | Mac на Intel: распакуйте, откройте `AnimeBox` |
+| `AnimeBox-<версия>-macOS-arm64.zip` | Apple Silicon: распакуйте, откройте `AnimeBox` |
 
-AnimeBox starts a private server on `http://127.0.0.1:8787` and opens your browser. Closing the tab does not stop it —
-use **Stop** in the sidebar so active downloads are not interrupted by accident.
+AnimeBox запускает приватный сервер на `http://127.0.0.1:8787` и открывает браузер. Закрытие вкладки его не
+останавливает — используйте кнопку **Остановить** в боковой панели, чтобы случайно не прервать загрузки.
 
-Verify a download with the published checksums: `sha256sum -c SHA256SUMS.txt --ignore-missing`.
+Проверка архива по контрольным суммам: `sha256sum -c SHA256SUMS.txt --ignore-missing`.
 
-**macOS:** unsigned builds may need **Control-click → Open** on first launch. If downloads report `ffmpeg failed`, run
-`bash scripts/grant-macos-permissions.sh` in the AnimeBox folder (add `--clear-quarantine` only for archives from a
-source you trust).
+**macOS:** неподписанной сборке при первом запуске может понадобиться **Control-клик → Открыть**. Если загрузки
+падают с `ffmpeg failed`, выполните в папке AnimeBox `bash scripts/grant-macos-permissions.sh` (флаг
+`--clear-quarantine` — только для архивов из источника, которому вы доверяете).
 
-## Upgrading from 1.x
+## Обновление с 1.x
 
-Your data lives in three places; nothing else needs to be kept:
+Ваши данные лежат в трёх местах, остальное хранить не нужно:
 
-- `.env` — settings (1.x files work unchanged),
-- `data/` — database (history, progress, download history, settings),
-- `library/` — downloaded episodes and posters.
+- `.env` — настройки (файлы из 1.x работают без изменений);
+- `data/` — база данных (история, прогресс, история загрузок, настройки);
+- `library/` — скачанные серии и постеры.
 
-**Portable:** extract the new version, then copy those three items from the old folder into the new one (replace the
-empty ones). **From source:** `git pull`, then run the install script again.
+**Portable:** распакуйте новую версию и перенесите эти три элемента из старой папки в новую (с заменой пустых).
+**Из исходников:** `git pull`, затем снова запустите скрипт установки.
 
-On the first start AnimeBox 2.0:
+При первом запуске AnimeBox 2.0:
 
-1. copies the database to `data/backups/animebox-v0-<date>.db`;
-2. merges duplicate entries created by the 1.x id bug, keeping the best progress;
-3. converts stored paths to library-relative ones;
-4. stops counting merely-browsed titles as library content (no files are deleted);
-5. removes empty folders and abandoned `*.part.*` files left in `library/` by 1.x.
+1. копирует базу в `data/backups/animebox-v0-<дата>.db`;
+2. объединяет дубли, появившиеся из-за ошибки с идентификаторами в 1.x, сохраняя лучший прогресс;
+3. переводит сохранённые пути в относительные к библиотеке;
+4. перестаёт считать просто открытые тайтлы содержимым библиотеки (файлы не удаляются);
+5. удаляет пустые папки и брошенные файлы `*.part.*`, оставленные в `library/` версией 1.x.
 
-If anything goes wrong, the migration is rolled back and the backup stays in `data/backups/`. Files referenced by the
-database but missing on disk are hidden from the library; **Library → Rescan** removes those records and picks up
-episodes that AnimeBox downloaded earlier but no longer tracks.
+Если что-то пойдёт не так, миграция откатывается, а копия остаётся в `data/backups/`. Серии, которые есть в базе, но
+отсутствуют на диске, скрываются из библиотеки; **Библиотека → Пересканировать** удаляет такие записи и находит серии,
+скачанные AnimeBox ранее, но выпавшие из учёта.
 
-## Run from source
+## Запуск из исходников
 
-Requires Python 3.12+, Node.js 24+, Git, and FFmpeg in `PATH`. Docker is not used. The install script fetches a pinned,
-tested commit of [anicli-api](https://github.com/vypivshiy/anicli-api) into `.references/anicli-api` and applies the
-compatibility patch from `patches/`.
+Нужны Python 3.12+, Node.js 24+, Git и FFmpeg в `PATH`. Docker не используется. Скрипт установки скачивает
+закреплённый проверенный коммит [anicli-api](https://github.com/vypivshiy/anicli-api) в `.references/anicli-api` и
+применяет патч совместимости из `patches/`.
 
 ```powershell
 # Windows
@@ -101,118 +101,120 @@ cd AnimeBox
 ./scripts/run.sh
 ```
 
-`scripts\install.cmd`, `scripts\run.cmd` and `scripts\check.cmd` allow double-click launch on Windows.
-Development mode with hot reload: `run.ps1 -Dev` / `run.sh --dev` (UI on `http://127.0.0.1:5173`, API docs on
-`http://127.0.0.1:8787/docs`).
+В Windows можно запускать двойным щелчком: `scripts\install.cmd`, `scripts\run.cmd`, `scripts\check.cmd`.
+Режим разработки с горячей перезагрузкой: `run.ps1 -Dev` / `run.sh --dev` (интерфейс на `http://127.0.0.1:5173`,
+документация API — `http://127.0.0.1:8787/docs`).
 
-## Configuration
+## Настройка
 
-`.env` is created from `.env.example` on first run and never overwritten. Most options are also in **Settings**
-(UI values take precedence). Notable options:
+`.env` создаётся из `.env.example` при первом запуске и никогда не перезаписывается. Большинство параметров есть и в
+**Настройках** (значения из интерфейса важнее). Основное:
 
-| Option | Meaning |
+| Параметр | Назначение |
 |---|---|
-| `LIBRARY_PATH`, `DATA_PATH` | Where episodes and the database live (relative to the AnimeBox folder) |
-| `HTTP_PROXY` | HTTP or SOCKS proxy used for search, playback **and** downloads |
-| `PROVIDER_SEARCH_TIMEOUT`, `PROVIDER_DETAIL_TIMEOUT`, `PROVIDER_STREAM_TIMEOUT` | Per-stage time limits per source |
-| `PREFERRED_VOICEOVERS` | Voiceover priority for automatic selection |
-| `DEFAULT_QUALITY` | 360, 480, 720 or 1080 — closest available quality not above it |
-| `MAX_CONCURRENT_DOWNLOADS` | Parallel downloads (1–6) |
-| `ALLOWED_HOSTS` | Extra host names accepted besides `127.0.0.1`/`localhost` |
+| `LIBRARY_PATH`, `DATA_PATH` | Где лежат серии и база (относительно папки AnimeBox) |
+| `HTTP_PROXY` | HTTP- или SOCKS-прокси для поиска, просмотра **и** загрузок |
+| `PROVIDER_SEARCH_TIMEOUT`, `PROVIDER_DETAIL_TIMEOUT`, `PROVIDER_STREAM_TIMEOUT` | Лимиты времени на этапы для каждого источника |
+| `PREFERRED_VOICEOVERS` | Приоритет озвучек для автовыбора |
+| `DEFAULT_QUALITY` | 360, 480, 720 или 1080 — ближайшее доступное качество не выше указанного |
+| `MAX_CONCURRENT_DOWNLOADS` | Одновременных загрузок (1–6) |
+| `ALLOWED_HOSTS` | Дополнительные имена хоста помимо `127.0.0.1`/`localhost` |
 
-## Keyboard shortcuts (player)
+## Горячие клавиши плеера
 
-| Key | Action |
+| Клавиша | Действие |
 |---|---|
-| Space / K | Play / pause |
-| ← / → | −5 s / +5 s |
-| J / L | −10 s / +10 s |
-| ↑ / ↓ | Volume |
-| M | Mute |
-| F | Fullscreen |
-| Shift+N / Shift+P | Next / previous episode |
-| < / > | Slower / faster |
-| 0–9 | Jump to 0–90 % |
-| / or Ctrl+K | Focus search (outside the player) |
+| Пробел / K | Пауза / воспроизведение |
+| ← / → | −5 с / +5 с |
+| J / L | −10 с / +10 с |
+| ↑ / ↓ | Громкость |
+| M | Без звука |
+| F | Полный экран |
+| Shift+N / Shift+P | Следующая / предыдущая серия |
+| < / > | Медленнее / быстрее |
+| 0–9 | Переход к 0–90 % |
+| / или Ctrl+K | Поиск (вне плеера) |
 
-## Data layout
+Клавиши работают и в русской раскладке.
+
+## Где хранятся данные
 
 ```text
 library/
-└── Anime Name/
+└── Название аниме/
     ├── poster.jpg
-    ├── metadata.json          # includes the AnimeBox id, used by Rescan
+    ├── metadata.json          # содержит идентификатор AnimeBox — нужен для пересканирования
     └── Season 1/
         ├── Episode 01.mp4
         └── Episode 02.mp4
 data/
-├── animebox.db                # SQLite (history, progress, queue, settings)
-├── backups/                   # automatic backups before schema upgrades
+├── animebox.db                # SQLite: история, прогресс, очередь, настройки
+├── backups/                   # автоматические копии перед обновлением схемы
 ├── provider_health.json
 └── search_cache/
 ```
 
-## Architecture
+## Архитектура
 
 ```text
 backend/
-├── api/          # FastAPI routers: catalog, downloads, library, history, system
-├── providers/    # provider engine over anicli-api: registry, players, health, cache, HTTP sessions
-├── player/       # media sessions + HLS-rewriting media proxy
-├── downloader/   # durable queue, concurrency, validation, atomic finalisation
-├── services/     # library files/index, settings, ffmpeg
-├── database/     # async SQLAlchemy + versioned migrations
+├── api/          # FastAPI-роутеры: каталог, загрузки, библиотека, история, система
+├── providers/    # движок источников над anicli-api: реестр, плееры, здоровье, кэш, HTTP-сессии
+├── player/       # медиасессии и прокси с переписыванием HLS
+├── downloader/   # очередь, параллельность, проверка, атомарное завершение
+├── services/     # файлы и индекс библиотеки, настройки, ffmpeg
+├── database/     # async SQLAlchemy и версионные миграции
 ├── models/  schemas/
 frontend/src/
 ├── api/  lib/  components/  pages/  pages/player/
 ```
 
-Backend: Python, FastAPI, async SQLAlchemy, SQLite, Pydantic, httpx. Frontend: React, TypeScript, Tailwind CSS, Vite,
+Бэкенд: Python, FastAPI, async SQLAlchemy, SQLite, Pydantic, httpx. Фронтенд: React, TypeScript, Tailwind CSS, Vite,
 hls.js.
 
-## Development checks
+## Проверки для разработчиков
 
 ```bash
-python -m pytest -q             # backend (use the .venv interpreter)
-cd frontend && npm run check    # type-check, lint, unit tests
+python -m pytest -q             # бэкенд (интерпретатор из .venv)
+cd frontend && npm run check    # типы, линтер, юнит-тесты
 npm run build
 ```
 
-Manual tests against real sources: [docs/TESTING.md](docs/TESTING.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
+Ручные тесты с реальными источниками — [docs/TESTING.md](docs/TESTING.md). Выпуск релизов — [docs/RELEASING.md](docs/RELEASING.md).
 
-## Troubleshooting
+## Решение проблем
 
-**A stream does not open.** The player tries every player of the chosen voiceover and shows which ones failed. Pick
-another voiceover, or check **Settings → Sources → Check** to see which stage fails (search, title, episodes,
-voiceovers, stream).
+**Поток не открывается.** Плеер перебирает все плееры выбранной озвучки и показывает, какие не сработали. Выберите
+другую озвучку или откройте **Настройки → Источники → Проверить**, чтобы увидеть, на каком этапе сбой (поиск, тайтл,
+серии, озвучки, поток).
 
-**A source shows "not responding".** The site may be unreachable from your network or may have changed. Results from
-other sources are still shown. If a source works only through a proxy, set it in **Settings → Network** — it is then
-used for search, playback and downloads alike (some video hosts tie links to your IP address).
+**Источник «не отвечает».** Сайт может быть недоступен из вашей сети или изменился. Результаты остальных источников
+всё равно показываются. Если источник работает только через прокси, укажите его в **Настройки → Сеть** — он будет
+использоваться и для поиска, и для просмотра, и для загрузок (некоторые видеохостинги привязывают ссылки к IP).
 
-**"Title data is outdated".** The source no longer recognises the stored link; search for the title again.
+**«Данные тайтла устарели».** Источник больше не узнаёт сохранённую ссылку — найдите тайтл поиском заново.
 
-**Downloads fail with an ffmpeg error.** From source: install FFmpeg and check `ffmpeg -version`. Portable builds
-include FFmpeg; **Settings → Diagnostics** shows which binary is used.
+**Загрузки падают с ошибкой ffmpeg.** При запуске из исходников установите FFmpeg и проверьте `ffmpeg -version`. В
+portable-сборках FFmpeg уже есть; **Настройки → Диагностика** показывает, какой бинарник используется.
 
-**The library shows fewer episodes than before.** Episodes whose files were deleted or moved are hidden. Use
-**Library → Rescan**.
+**В библиотеке меньше серий, чем раньше.** Серии с удалёнными или перемещёнными файлами скрываются. Используйте
+**Библиотека → Пересканировать**.
 
-**Logs.** Portable builds write `data/animebox.log`; from source, logs go to the terminal. Proxy passwords and signed
-link tokens are redacted.
+**Логи.** Portable-сборка пишет `data/animebox.log`; при запуске из исходников логи идут в терминал. Пароли прокси и
+подписи в ссылках маскируются.
 
-## Legal notice
+## Правовые сведения
 
-AnimeBox is a local client and does not host any media. Use it only with sources and content permitted by applicable
-law and the sources' terms. You are responsible for the sources you choose and the files you save.
+AnimeBox — локальный клиент, он не размещает медиаконтент. Используйте его только с источниками и материалами,
+разрешёнными законом и условиями сервисов. Ответственность за выбор источников и сохранённые файлы несёт пользователь.
 
-## Credits
+## Благодарности
 
-AnimeBox uses and is inspired by:
+AnimeBox использует и вдохновляется:
 
-- [anicli-api](https://github.com/vypivshiy/anicli-api) — search, titles, episodes, voiceovers and stream extraction;
-- [ani-cli-ru](https://github.com/vypivshiy/ani-cli-ru) — interaction flow and the HLS reverse-proxy approach;
-- [HakuNeko](https://github.com/manga-download/hakuneko) — connector registry and download manager architecture;
-- [Sonarr](https://github.com/Sonarr/Sonarr) — durable queues, failed-download handling and library lifecycle ideas.
+- [anicli-api](https://github.com/vypivshiy/anicli-api) — поиск, тайтлы, серии, озвучки и получение потоков;
+- [ani-cli-ru](https://github.com/vypivshiy/ani-cli-ru) — сценарий взаимодействия и подход к обратному прокси для HLS;
+- [HakuNeko](https://github.com/manga-download/hakuneko) — архитектура коннекторов и менеджера загрузок;
+- [Sonarr](https://github.com/Sonarr/Sonarr) — идеи надёжной очереди, обработки неудачных загрузок и жизненного цикла библиотеки.
 
-With gratitude to the authors of the original projects. Licenses and reuse details: [THIRD_PARTY.md](THIRD_PARTY.md).
+С благодарностью авторам оригинальных проектов. Лицензии и границы заимствований — [THIRD_PARTY.md](THIRD_PARTY.md).

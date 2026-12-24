@@ -76,7 +76,12 @@ npm run build
 
 - `crates/anicli` — производная работа от [anicli-api](https://github.com/vypivshiy/anicli-api) (MIT, vypivshiy): храни в крейте исходную лицензию и указание автора.
 - ani-cli-ru и Sonarr — GPL-3.0: берём только идеи, код не копируем.
-- Взял чужой код или новую зависимость, которая попадает в сборку, — обнови [THIRD_PARTY.md](THIRD_PARTY.md). Раздел Credits в README не удаляй.
+- Взял чужой код или новую зависимость, которая попадает в сборку, — обнови [THIRD_PARTY.md](THIRD_PARTY.md). Раздел «Благодарности» в README не удаляй.
+
+## Документация
+
+- Основной язык — русский: на нём пишем README, CHANGELOG, всё в `docs/` и описания релизов.
+- По-английски есть только `README.en.md`. Изменил `README.md` — обнови и его.
 
 ## Git
 

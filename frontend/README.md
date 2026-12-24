@@ -1,9 +1,10 @@
-# AnimeBox frontend
+# Интерфейс AnimeBox
 
-React + TypeScript + Tailwind UI for the local AnimeBox server.
+React, TypeScript и обычный CSS. Работает внутри окна Tauri (`apps/desktop`).
 
 ```bash
-npm install
-npm run dev      # http://127.0.0.1:5173 (proxies /api → :8787)
-npm run build    # outputs to dist/ (served by FastAPI)
+npm ci
+npm run dev      # http://localhost:5173; в обычном браузере — с примерными данными из src/fake.ts
+npm run check    # типы, линтер, тесты
+npm run build    # сборка в dist/, её встраивает apps/desktop
 ```

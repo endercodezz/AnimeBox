@@ -25,17 +25,17 @@ def notes(version: str) -> str:
         raise SystemExit(f"CHANGELOG.md has no section for {version}; add one before tagging")
     downloads = "\n".join(
         [
-            "## Downloads",
+            "## Скачать",
             "",
-            "| Platform | Archive |",
+            "| Система | Архив |",
             "|---|---|",
             f"| Windows 10/11 x64 | `AnimeBox-{version}-Windows-x64.zip` |",
             f"| Linux x64 / Steam Deck | `AnimeBox-{version}-Linux-x64.tar.gz` |",
             f"| macOS Intel | `AnimeBox-{version}-macOS-x64.zip` |",
             f"| macOS Apple Silicon | `AnimeBox-{version}-macOS-arm64.zip` |",
             "",
-            "Verify downloads with `SHA256SUMS.txt` (e.g. `sha256sum -c SHA256SUMS.txt --ignore-missing`).",
-            "Upgrading: keep your `.env`, `data/` and `library/` folders — see the README section *Upgrading*.",
+            "Проверка архива по `SHA256SUMS.txt`: `sha256sum -c SHA256SUMS.txt --ignore-missing`.",
+            "При обновлении сохраните `.env`, `data/` и `library/` — подробнее в README, раздел «Обновление с 1.x».",
         ]
     )
     return f"{section}\n\n{downloads}\n"

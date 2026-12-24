@@ -1,88 +1,92 @@
-# Testing AnimeBox
+# Тестирование AnimeBox
 
-## Automated tests (CI)
+> Документ описывает версию 2.0 на Python, эталон для 3.0. Команды для кода на Rust — в [AGENTS.md](../AGENTS.md).
 
-CI never talks to real anime sites: provider, stream and media-proxy tests use deterministic fakes and in-memory HTTP
-transports, so a site being down cannot break the build.
+## Автоматические тесты (CI)
+
+CI никогда не обращается к настоящим сайтам: тесты источников, потоков и медиапрокси используют предсказуемые заглушки и
+HTTP-транспорт в памяти, поэтому недоступный сайт не сломает сборку.
 
 ```bash
-python -m pytest -q          # backend: library integrity, migrations, media proxy security, provider engine,
-                             # download queue, playback progress, API errors, ffmpeg handling, portable launcher
+python -m pytest -q          # бэкенд: целостность библиотеки, миграции, безопасность медиапрокси, движок источников,
+                             # очередь загрузок, прогресс просмотра, ошибки API, работа с ffmpeg, portable-запуск
 cd frontend
 npm run check                # tsc + oxlint + vitest
 npm run build
 ```
 
-| Area | Tests |
+| Область | Тесты |
 |---|---|
-| Empty-library regression, file detection, missing/partial files, delete, rescan | `tests/test_library.py` |
-| 1.x database upgrade, backups, rollback, repeatability, constraints | `tests/test_migrations.py` |
-| SSRF protection, session scoping, header isolation, redirects, playlist rewriting | `tests/test_media_proxy.py` |
-| Provider timeouts/failures, player fallback, exact cache recovery, health status | `tests/test_provider_registry.py` |
-| Queue rules, validation, atomic finalisation, retries, recovery, concurrency, Range resume | `tests/test_downloads.py` |
-| Progress persistence/restoration, error mapping, settings validation, Host protection | `tests/test_api.py` |
-| ffmpeg discovery, progress parsing, process cleanup | `tests/test_ffmpeg.py` |
-| UI utilities, episode grid accessibility, API client errors | `frontend/src/**/*.test.ts(x)` |
+| Пустая библиотека, поиск файлов, пропавшие и недокачанные файлы, удаление, пересканирование | `tests/test_library.py` |
+| Обновление базы 1.x, копии, откат, повторный запуск, ограничения | `tests/test_migrations.py` |
+| Защита от SSRF, границы сессий, изоляция заголовков, редиректы, переписывание плейлистов | `tests/test_media_proxy.py` |
+| Таймауты и сбои источников, перебор плееров, точное восстановление из кэша, состояние | `tests/test_provider_registry.py` |
+| Правила очереди, проверка, атомарное завершение, повторы, восстановление, параллельность, докачка по Range | `tests/test_downloads.py` |
+| Сохранение и восстановление прогресса, коды ошибок, проверка настроек, защита по Host | `tests/test_api.py` |
+| Поиск ffmpeg, разбор прогресса, завершение процессов | `tests/test_ffmpeg.py` |
+| Вспомогательные функции интерфейса | `frontend/src/**/*.test.ts` |
 
-The release workflow additionally smoke-tests every packaged build (startup, bundled UI, providers, empty library on a
-fresh install, ffmpeg detection, Host protection, clean shutdown with the WAL checkpointed).
+Процесс релиза дополнительно проверяет каждую сборку: запуск, встроенный интерфейс, источники, пустая библиотека после
+чистой установки, обнаружение ffmpeg, защита по Host, корректный выход со сбросом WAL.
 
-## Manual integration tests with real sources
+## Ручные тесты с настоящими источниками
 
-Run these before tagging a release and after bumping `patches/anicli-api.ref`. Use a throwaway data folder so your
-own library is not touched:
+Проходите их перед тегом релиза и после обновления `patches/anicli-api.ref`. Используйте временную папку данных, чтобы не
+задеть свою библиотеку:
 
 ```bash
-# from the repository root
+# из корня репозитория
 export DATA_PATH=./.tmp/manual/data LIBRARY_PATH=./.tmp/manual/library \
        DATABASE_URL=sqlite+aiosqlite:///./.tmp/manual/data/animebox.db PORT=8799
 python -m backend.main
 ```
 
-(PowerShell: `$env:DATA_PATH='./.tmp/manual/data'` etc.) Then open `http://127.0.0.1:8799`.
+(В PowerShell: `$env:DATA_PATH='./.tmp/manual/data'` и так далее.) Затем откройте `http://127.0.0.1:8799`.
 
-### 1. Provider diagnostics
+### 1. Диагностика источников
 
-**Settings → Sources → Check** for AnimeGO. Expected: all five stages (Search, Title, Episodes, Voiceovers, Stream)
-green, status "Работает". Repeat for each enabled experimental source and note failures in the release notes.
+**Настройки → Источники → Проверить** для AnimeGO. Ожидается: все пять этапов (поиск, тайтл, серии, озвучки, поток)
+зелёные, статус «Работает». Повторите для каждого включённого экспериментального источника и отметьте сбои в описании
+релиза.
 
-Command-line equivalent:
+То же из командной строки:
 
 ```bash
 python -c "import asyncio; from backend.providers.registry import ProviderRegistry as R; r=R(); asyncio.run(r.check('animego')); print({k: (v.ok, v.error) for k, v in r.health.get('animego').stages.items()})"
 ```
 
-### 2. AnimeGO end to end
+### 2. AnimeGO от начала до конца
 
-1. Search «Врата Штейна». Expected: results from AnimeGO plus a status chip per source.
-2. Open the title. Expected: description, episode grid; **no new folder appears in `library/`** and the Library page
-   stays empty.
-3. Pick episode 1 and a voiceover with several players (e.g. AniLibria). Click **Смотреть онлайн**. Expected: playback
-   starts; the subtitle line shows the voiceover and the player that worked.
-4. Seek to ~5:00, go back to the title page, open the episode again. Expected: playback resumes near 5:00.
-5. In the player, switch voiceover and quality. Expected: playback continues near the same position.
-6. Press `Shift+N` on the last episode. Expected: nothing happens (no next episode).
+1. Найдите «Врата Штейна». Ожидается: результаты AnimeGO и отметка о состоянии каждого источника.
+2. Откройте тайтл. Ожидается: описание и сетка серий; **в `library/` не появляется новая папка**, библиотека остаётся
+   пустой.
+3. Выберите первую серию и озвучку с несколькими плеерами (например, AniLibria). Нажмите **Смотреть онлайн**. Ожидается:
+   видео запускается, под названием видны озвучка и сработавший плеер.
+4. Перемотайте примерно на 5:00, вернитесь на страницу тайтла и снова откройте серию. Ожидается: просмотр продолжается
+   примерно с 5:00.
+5. Смените в плеере озвучку и качество. Ожидается: видео продолжается примерно с того же места.
+6. Нажмите `Shift+N` на последней серии. Ожидается: ничего не происходит (следующей серии нет).
 
-### 3. Downloads
+### 3. Загрузки
 
-1. Download one episode. Expected: progress rises with real speed and size; status «Готово»; the title appears in the
-   Library with one episode; `library/<Title>/Season 1/Episode 01.mp4`, `poster.*` and `metadata.json` exist; no
-   `*.part.*` remains.
-2. Play it from the Library with the network disconnected. Expected: plays, progress is restored.
-3. Queue a whole season, stop AnimeBox mid-download, start it again. Expected: interrupted jobs are back in the queue
-   and continue; no orphaned partial files.
-4. Cancel a running download. Expected: ffmpeg exits, partial file removed, no empty title folder.
-5. AnimeVost (direct MP4): pause and resume a download. Expected: resumes from the same byte offset.
-6. Delete the downloaded file manually, open the Library. Expected: the episode is hidden; **Rescan** removes the stale
-   record.
+1. Скачайте одну серию. Ожидается: прогресс растёт, видны реальные скорость и размер; статус «Готово»; тайтл появляется в
+   библиотеке с одной серией; существуют `library/<Название>/Season 1/Episode 01.mp4`, `poster.*` и `metadata.json`;
+   файлов `*.part.*` не осталось.
+2. Включите её из библиотеки без сети. Ожидается: видео играет, прогресс восстановлен.
+3. Поставьте в очередь весь сезон, остановите AnimeBox посреди загрузки и запустите снова. Ожидается: прерванные задачи
+   снова в очереди и продолжаются; брошенных недокачанных файлов нет.
+4. Отмените идущую загрузку. Ожидается: ffmpeg завершился, недокачанный файл удалён, пустой папки тайтла нет.
+5. AnimeVost (прямой MP4): поставьте загрузку на паузу и продолжите. Ожидается: продолжение с того же байта.
+6. Удалите скачанный файл вручную и откройте библиотеку. Ожидается: серия скрыта; **Пересканировать** удаляет
+   устаревшую запись.
 
-### 4. Upgrade from 1.x
+### 4. Обновление с 1.x
 
-Copy a 1.x `data/` folder (and `library/`) into the test folders and start 2.0. Expected: `data/backups/` contains a
-copy; the Library lists only titles with existing files; history and progress are kept; titles that were only
-browsed in 1.x are gone from the Library but still searchable.
+Скопируйте папку `data/` (и `library/`) от 1.x в тестовые папки и запустите 2.0. Ожидается: в `data/backups/` есть копия; в
+библиотеке только тайтлы с существующими файлами; история и прогресс сохранены; тайтлы, которые в 1.x просто открывали,
+пропали из библиотеки, но находятся поиском.
 
-### 5. Network
+### 5. Сеть
 
-Configure a proxy in **Settings → Network**, repeat steps 2.3 and 3.1. Expected: playback and downloads work through
-the proxy (signed CVH/OKCDN links require the same IP for resolution and fetching).
+Задайте прокси в **Настройки → Сеть** и повторите шаги 2.3 и 3.1. Ожидается: просмотр и загрузки работают через прокси
+(подписанные ссылки CVH/OKCDN требуют одного IP для получения ссылки и загрузки).
