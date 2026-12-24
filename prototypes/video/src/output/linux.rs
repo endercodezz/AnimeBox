@@ -153,11 +153,12 @@ fn create_context(
 }
 
 /// Соединение с дисплеем: с ним mpv передаёт кадры VA-API в OpenGL без копирования.
-/// Без видеокарты не передаём: libva 2.20 в Wayland падает, если нет `/dev/dri`.
+/// Без видеокарты не передаём: libva 2.20 в Wayland падает, если в `/dev/dri` нет видеокарты
+/// (папка при этом может быть, как на серверах GitHub).
 fn native_display(display: &gtk::gdk::Display) -> Option<RenderParam<()>> {
     use gtk::glib::translate::ToGlibPtr;
 
-    if !std::path::Path::new("/dev/dri").exists() {
+    if software_opengl() || !has_gpu() {
         return None;
     }
 
@@ -174,6 +175,14 @@ fn native_display(display: &gtk::gdk::Display) -> Option<RenderParam<()>> {
             _ => None,
         }
     }
+}
+
+fn has_gpu() -> bool {
+    std::fs::read_dir("/dev/dri").is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("renderD"))
+    })
 }
 
 /// libepoxy сама выбирает GLX или EGL, поэтому способ поиска функций один на Wayland и X11.

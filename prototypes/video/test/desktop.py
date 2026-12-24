@@ -18,9 +18,10 @@ from PIL import Image
 TITLE = "AnimeBox: прототип видео"
 
 
-def wait_until(check, message, timeout=60):
+def wait_until(check, message, timeout=60, still_possible=lambda: None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        still_possible()
         if result := check():
             return result
         time.sleep(0.2)
@@ -43,8 +44,8 @@ class Windows:
     def _window(self):
         return self.types.HWND(self.api.FindWindowW(None, TITLE))
 
-    def prepare(self):
-        wait_until(lambda: self._window().value, "окно не появилось")
+    def prepare(self, check_alive):
+        wait_until(lambda: self._window().value, "окно не появилось", still_possible=check_alive)
         topmost, show = self.types.HWND(-1), 0x40
         self.scale = self.api.GetDpiForWindow(self._window()) / 96
         width, height = (round(side * self.scale) for side in self.SIZE)
@@ -93,9 +94,11 @@ class X11:
         result = subprocess.run(["xdotool", *args], env=self.full_env, capture_output=True, text=True, check=check)
         return result.stdout.split()
 
-    def prepare(self):
+    def prepare(self, check_alive):
         self.window = wait_until(
-            lambda: self._tool("search", "--onlyvisible", "--name", TITLE, check=False), "окно не появилось"
+            lambda: self._tool("search", "--onlyvisible", "--name", TITLE, check=False),
+            "окно не появилось",
+            still_possible=check_alive,
         )[-1]
 
     def screenshot(self):
@@ -165,9 +168,9 @@ class Wayland:
         self.full_env = merged(self.env)
         self.mouse = VirtualMouse(self.folder / self.env["WAYLAND_DISPLAY"])
 
-    def prepare(self):
+    def prepare(self, check_alive):
         tree = lambda: subprocess.run(["swaymsg", "-t", "get_tree"], env=self.full_env, capture_output=True, text=True)
-        wait_until(lambda: TITLE in tree().stdout, "окно не появилось")
+        wait_until(lambda: TITLE in tree().stdout, "окно не появилось", still_possible=check_alive)
 
     def screenshot(self):
         with tempfile.NamedTemporaryFile(suffix=".png") as file:

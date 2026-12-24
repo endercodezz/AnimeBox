@@ -81,5 +81,6 @@ npm run build
 ## Git
 
 - Работа над 3.0 — в `rust-rewrite` или ветках от неё. В `main` остаётся рабочая 2.0.
+- Без указания ИИ в авторах: никаких `Co-Authored-By` с ИИ, «Generated with…» и похожих подписей в коммитах, PR, коде и документах.
 - Не добавляй в git `.env`, `data/`, `library/`, `.tmp/`, `.references/`, `.claude/`.
 - Архитектурное решение изменилось — обнови `docs/RUST_REWRITE.md` в том же коммите.

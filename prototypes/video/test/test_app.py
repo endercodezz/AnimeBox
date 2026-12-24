@@ -53,7 +53,15 @@ class App:
             self.process = subprocess.Popen(
                 [str(PROGRAM), *map(str, args)], env=desktop.merged(profile | screen.env), stdout=log, stderr=log
             )
-        screen.prepare()
+        try:
+            screen.prepare(self.check_alive)
+        except AssertionError as error:
+            self.process.kill()
+            raise AssertionError(f"{error}\n{self.log}") from None
+
+    def check_alive(self):
+        code = self.process.poll()
+        assert code is None, f"программа завершилась сама, код {code}"
 
     @property
     def log(self):
@@ -64,7 +72,7 @@ class App:
 
     def wait(self, check, message, timeout=60):
         try:
-            desktop.wait_until(check, message, timeout)
+            desktop.wait_until(check, message, timeout, self.check_alive)
         except AssertionError as error:
             raise AssertionError(f"{error}\n{self.log}") from None
 

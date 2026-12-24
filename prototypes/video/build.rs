@@ -1,4 +1,9 @@
-use std::{env, error::Error, fs, path::PathBuf};
+use std::{
+    env,
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-env-changed=LIBMPV_DIR");
@@ -9,9 +14,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         fs::copy(dir.join("libmpv.dll.a"), out.join("mpv.lib"))?;
         println!("cargo:rustc-link-search=native={}", out.display());
 
-        // OUT_DIR = target/<профиль>/build/<пакет>/out, а DLL нужна рядом с exe. Тесты лежат в deps.
-        let profile = out.ancestors().nth(3).ok_or("неожиданный OUT_DIR")?;
-        for folder in [profile.to_path_buf(), profile.join("deps")] {
+        // DLL нужна рядом с exe и в OUT_DIR: его cargo добавляет в PATH для `cargo test`.
+        // Глубина OUT_DIR зависит от версии cargo, поэтому ищем папку профиля по `build`.
+        let profile = out
+            .ancestors()
+            .find(|folder| folder.ends_with("build"))
+            .and_then(Path::parent)
+            .ok_or("неожиданный OUT_DIR")?;
+        for folder in [profile, &out] {
             fs::copy(dir.join("libmpv-2.dll"), folder.join("libmpv-2.dll"))?;
         }
     }
