@@ -1,8 +1,8 @@
 //! Команды для интерфейса. Логики здесь нет: только разбор аргументов и вызов ядра.
 
 use animebox_core::{
-    Core, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable, Rescanned, Settings,
-    SourceResult, TitlePage, Voice,
+    Checked, Core, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable, Rescanned,
+    Settings, SourceInfo, SourceResult, TitlePage, Voice,
 };
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -191,6 +191,22 @@ pub async fn save_settings(app: AppHandle, core: State<'_, Core>, settings: Sett
     let saved = core.save_settings(settings).map_err(text)?;
     allow_posters(&app, &saved);
     Ok(saved)
+}
+
+#[tauri::command]
+pub fn sources(core: State<'_, Core>) -> Answer<Vec<SourceInfo>> {
+    core.sources().map_err(text)
+}
+
+#[tauri::command]
+pub async fn check_source(core: State<'_, Core>, id: String) -> Answer<Checked> {
+    core.check_source(&id).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn diagnostics(core: State<'_, Core>, player: State<'_, Player>) -> Answer<String> {
+    let version = player.version().unwrap_or_else(|error| error.to_string());
+    Ok(format!("{version}\n{}", core.diagnostics().await.map_err(text)?))
 }
 
 #[tauri::command]

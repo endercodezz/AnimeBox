@@ -40,6 +40,10 @@ enum Command {
     },
     /// Скачанные серии.
     Library,
+    /// Проверить источники: все или один.
+    Check { source: Option<String> },
+    /// Сведения для сообщения об ошибке.
+    Diagnostics,
     /// Сверить библиотеку с диском.
     Rescan,
     /// Перенести данные из папки AnimeBox 1.x или 2.0.
@@ -108,6 +112,14 @@ async fn main() -> Result<()> {
             let done = core.import_old(&std::path::absolute(folder)?)?;
             println!("серий: {}, история: {}, нет на месте: {}", done.episodes, done.history, done.missing);
         }
+        Command::Check { source } => {
+            for info in core.sources()? {
+                if source.as_deref().map_or(info.enabled, |id| id == info.id) {
+                    println!("{}: {:?}", info.label, core.check_source(info.id).await?);
+                }
+            }
+        }
+        Command::Diagnostics => print!("{}", core.diagnostics().await?),
         Command::Rescan => {
             let done = core.rescan()?;
             println!("найдено: {}, убрано: {}", done.added, done.removed);

@@ -117,6 +117,12 @@ pub async fn probe(program: &Path, file: &Path) -> Result<Info> {
     Ok(parse_info(&String::from_utf8_lossy(&output.stderr)))
 }
 
+/// Первая строка `ffmpeg -version`.
+pub async fn version(program: &Path) -> Result<String> {
+    let output = command(program).arg("-version").output().await.map_err(not_found)?;
+    Ok(String::from_utf8_lossy(&output.stdout).lines().next().unwrap_or("неизвестная версия").to_owned())
+}
+
 /// Ошибка чтения строки значит то же, что конец вывода.
 async fn next<R: AsyncRead + Unpin>(lines: &mut tokio::io::Lines<BufReader<R>>) -> Option<String> {
     lines.next_line().await.ok().flatten()

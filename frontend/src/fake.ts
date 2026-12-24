@@ -82,6 +82,7 @@ const library: SavedTitle[] = [2, 3, 1].map((n) => hits[n]).map((hit, i) => ({
 let settings: Settings = {
   library: 'D:\\Видео\\AnimeBox',
   quality: 1080,
+  disabled: ['anilib'],
   parallel: 2,
   proxy: null,
   autoplay: true,
@@ -132,6 +133,16 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
     case 'save_settings':
       settings = args.settings as Settings
       return settings
+    case 'sources':
+      return ['AniLiberty', 'AnimeGO', 'Yummy Anime', 'AnimeVost', 'AniLib', 'Dream Cast', 'SameBand'].map((label) => {
+        const id = label.toLowerCase().split(' ')[0]
+        return { id, label, enabled: !settings.disabled.includes(id) }
+      })
+    case 'check_source':
+      if (args.id === 'anilib') return { kind: 'broken', stage: 'поиск', error: 'сайт ответил 403' }
+      return args.id === 'sameband' ? { kind: 'searchOnly' } : { kind: 'works', quality: 1080, host: 'kodik' }
+    case 'diagnostics':
+      return 'mpv 0.40.0\nAnimeBox 3.0.0\nСистема: windows (x86_64)\nffmpeg: ffmpeg version 8.0\nДанные: ~\\AppData\\Roaming\\AnimeBox\n\nЖурнал:\nWARN AnimeVost: сайт не отвечает'
     case 'pick_folder':
       return 'D:\\AnimeBox-2.0'
     case 'import_old':

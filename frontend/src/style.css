@@ -189,6 +189,7 @@ input[type='checkbox']:checked::before { translate: 20px; background: #18191b; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 64px; }
 .setting + .setting { box-shadow: 0 -1px 0 rgb(255 255 255 / 0.12); }
 .setting span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.report { max-height: 300px; margin: 8px 0 0; padding: 14px 18px; overflow: auto; border-radius: 16px; background: rgb(0 0 0 / 0.24); font: 14px/1.5 Consolas, 'DejaVu Sans Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .setting b { font-weight: 600; }
 .setting small { font-size: 15px; }
 .setting input:not([type]) { width: min(320px, 45%); }

@@ -100,12 +100,15 @@ export type HistoryItem = {
 export type Settings = {
   library: string
   quality: number
+  disabled: string[]
   parallel: number
   proxy: string | null
   autoplay: boolean
   volume: number
 }
 export type Imported = { episodes: number; history: number; missing: number; library: string }
+export type SourceInfo = { id: string; label: string; enabled: boolean }
+export type Checked = { kind: 'works'; quality: number; host: string } | { kind: 'searchOnly' } | { kind: 'broken'; stage: string; error: string }
 export type Rescanned = { added: number; removed: number; unknown: string[] }
 export type CoreEvent = { kind: 'job'; job: Job } | { kind: 'jobRemoved'; id: number } | { kind: 'libraryChanged' }
 export type Track = { id: number; name: string; selected: boolean }
@@ -156,6 +159,9 @@ export const api = {
   markWatched: (id: string, numbers: number[], watched: boolean) => call<void>('mark_watched', { id, numbers, watched }),
   settings: () => call<Settings>('settings'),
   saveSettings: (settings: Settings) => call<Settings>('save_settings', { settings }),
+  sources: () => call<SourceInfo[]>('sources'),
+  checkSource: (id: string) => call<Checked>('check_source', { id }),
+  diagnostics: () => call<string>('diagnostics'),
   pickFolder: () => call<string | null>('pick_folder'),
   importOld: (folder: string) => call<Imported>('import_old', { folder }),
 }

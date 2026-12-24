@@ -1,6 +1,7 @@
 //! Вся логика AnimeBox без окна: поиск, выбор озвучки, библиотека, история, загрузки.
 #![forbid(unsafe_code)]
 
+mod check;
 mod downloads;
 mod error;
 mod ffmpeg;
@@ -24,6 +25,7 @@ use serde::Serialize;
 use tokio::{sync::broadcast, task::JoinSet, time::timeout};
 
 pub use anicli;
+pub use check::{Checked, LOG_FILE, SourceInfo};
 pub use downloads::{Job, JobState};
 pub use error::{Error, Result};
 pub use import::Imported;

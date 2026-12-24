@@ -130,6 +130,10 @@ impl Player {
         }
     }
 
+    pub fn version(&self) -> libmpv2::Result<String> {
+        self.mpv.get_property("mpv-version")
+    }
+
     pub fn mark_ready(&self) -> libmpv2::Result<()> {
         let mut gate = lock(&self.gate);
         match std::mem::replace(&mut *gate, Gate::Ready) {

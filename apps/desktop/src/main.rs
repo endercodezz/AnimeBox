@@ -7,7 +7,7 @@ mod session;
 
 use std::path::PathBuf;
 
-use animebox_core::{Core, Paths};
+use animebox_core::{Core, LOG_FILE, Paths};
 use anyhow::Context;
 use player::Player;
 use session::Session;
@@ -55,6 +55,9 @@ fn main() -> anyhow::Result<()> {
             commands::mark_watched,
             commands::settings,
             commands::save_settings,
+            commands::sources,
+            commands::check_source,
+            commands::diagnostics,
             commands::pick_folder,
             commands::import_old,
         ])
@@ -116,7 +119,7 @@ fn ffmpeg() -> PathBuf {
 /// Журнал последнего запуска: у оконной программы нет консоли.
 fn start_log(paths: &Paths) -> anyhow::Result<()> {
     std::fs::create_dir_all(&paths.data)?;
-    let file = std::fs::File::create(paths.data.join("animebox.log"))?;
+    let file = std::fs::File::create(paths.data.join(LOG_FILE))?;
     tracing_subscriber::fmt()
         .with_ansi(false)
         .with_max_level(tracing::Level::INFO)
