@@ -1,9 +1,14 @@
 //! Сайты с тайтлами. Разбор ответов — чистые функции без сети.
 
+mod anilib;
 mod aniliberty;
 mod animego;
 mod animevost;
+mod dreamcast;
+mod sameband;
 mod yummy;
+
+use scraper::{ElementRef, Selector};
 
 use crate::{Episode, Hit, Http, Player, Result, Source, Title};
 
@@ -13,6 +18,9 @@ pub async fn search(http: &Http, source: Source, query: &str) -> Result<Vec<Hit>
         Source::AniLiberty => aniliberty::search(http, query).await,
         Source::AnimeVost => animevost::search(http, query).await,
         Source::Yummy => yummy::search(http, query).await,
+        Source::AniLib => anilib::search(http, query).await,
+        Source::DreamCast => dreamcast::search(http, query).await,
+        Source::SameBand => sameband::search(http, query).await,
     }
 }
 
@@ -22,16 +30,38 @@ pub async fn title(http: &Http, source: Source, key: &str) -> Result<Title> {
         Source::AniLiberty => aniliberty::title(http, key).await,
         Source::AnimeVost => animevost::title(http, key).await,
         Source::Yummy => yummy::title(http, key).await,
+        Source::AniLib => anilib::title(http, key).await,
+        Source::DreamCast => dreamcast::title(http, key).await,
+        Source::SameBand => sameband::title(http, key).await,
     }?;
     title.episodes.sort_by(|a, b| a.number.total_cmp(&b.number));
     Ok(title)
 }
 
 pub async fn players(http: &Http, source: Source, episode: &Episode) -> Result<Vec<Player>> {
-    if !episode.players.is_empty() || source != Source::AnimeGo {
-        return Ok(episode.players.clone());
+    match source {
+        _ if !episode.players.is_empty() => Ok(episode.players.clone()),
+        Source::AnimeGo => animego::players(http, &episode.key).await,
+        Source::AniLib => anilib::players(http, &episode.key).await,
+        _ => Ok(Vec::new()),
     }
-    animego::players(http, &episode.key).await
+}
+
+fn select(css: &str) -> Selector {
+    Selector::parse(css).expect("селектор задан в коде")
+}
+
+fn first<'a>(root: ElementRef<'a>, css: &str) -> Option<ElementRef<'a>> {
+    root.select(&select(css)).next()
+}
+
+fn element_text(element: ElementRef) -> Option<String> {
+    let text: String = element.text().collect();
+    non_empty(&text.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+fn attribute(root: ElementRef, css: &str, name: &str) -> Option<String> {
+    first(root, css)?.attr(name).and_then(non_empty)
 }
 
 /// «12», «12.5», «12,5 серия» → число.

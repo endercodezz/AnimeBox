@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use anicli::Source;
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
@@ -10,6 +11,8 @@ pub struct Settings {
     pub library: PathBuf,
     /// Желаемая высота кадра: берём ближайшую не выше.
     pub quality: u32,
+    /// Источники, в которых не ищем.
+    pub disabled: Vec<String>,
     pub parallel: usize,
     pub proxy: Option<String>,
     pub autoplay: bool,
@@ -21,6 +24,8 @@ impl Default for Settings {
         Self {
             library: PathBuf::new(),
             quality: 1080,
+            // Отвечает 403 всем, кроме собственного сайта. Пусть включает тот, у кого работает.
+            disabled: vec![Source::AniLib.id().into()],
             parallel: 2,
             proxy: None,
             autoplay: true,

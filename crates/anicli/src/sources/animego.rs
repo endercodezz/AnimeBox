@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use scraper::{ElementRef, Html, Selector};
+use scraper::Html;
 use serde::Deserialize;
 
-use super::{non_empty, number, plain_text};
+use super::{attribute, element_text, first, non_empty, number, plain_text, select};
 use crate::{
     Episode, Error, Hit, Http, Link, Player, Result, Title,
     http::{absolute, json, parse_json, text},
@@ -47,23 +47,6 @@ struct Content {
 async fn content(http: &Http, url: &str) -> Result<String> {
     let request = http.get(url).header("X-Requested-With", "XMLHttpRequest");
     Ok(json::<Envelope>(request, "плеер AnimeGO").await?.data.content)
-}
-
-fn select(css: &str) -> Selector {
-    Selector::parse(css).expect("селектор задан в коде")
-}
-
-fn first<'a>(root: ElementRef<'a>, css: &str) -> Option<ElementRef<'a>> {
-    root.select(&select(css)).next()
-}
-
-fn element_text(element: ElementRef) -> Option<String> {
-    let text: String = element.text().collect();
-    non_empty(&text.split_whitespace().collect::<Vec<_>>().join(" "))
-}
-
-fn attribute(root: ElementRef, css: &str, name: &str) -> Option<String> {
-    first(root, css)?.attr(name).and_then(non_empty)
 }
 
 fn parse_search(page: &str) -> Result<Vec<Hit>> {

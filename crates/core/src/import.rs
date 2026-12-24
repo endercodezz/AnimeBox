@@ -359,7 +359,7 @@ fn new_id(old: &str) -> String {
     let Some((source, key)) = old.split_once(':') else {
         return old.to_owned();
     };
-    let key = decode(key);
+    let key = anicli::percent_decode(key);
     let key = key.strip_prefix("id:").unwrap_or(&key);
     // `https://site/path` → `/path`
     let path =
@@ -371,26 +371,6 @@ fn new_id(old: &str) -> String {
         "animego" | "dreamcast" | "sameband" => format!("{source}:{path}"),
         _ => format!("{source}:{key}"),
     }
-}
-
-/// `%2F` → `/`. Неверные последовательности остаются как есть.
-fn decode(text: &str) -> String {
-    let mut bytes = Vec::with_capacity(text.len());
-    let mut rest = text.as_bytes();
-    while let [first, tail @ ..] = rest {
-        let code = tail.get(..2).filter(|_| *first == b'%').and_then(|hex| std::str::from_utf8(hex).ok());
-        match code.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-            Some(byte) => {
-                bytes.push(byte);
-                rest = &tail[2..];
-            }
-            None => {
-                bytes.push(*first);
-                rest = tail;
-            }
-        }
-    }
-    String::from_utf8(bytes).unwrap_or_else(|_| text.to_owned())
 }
 
 #[cfg(test)]

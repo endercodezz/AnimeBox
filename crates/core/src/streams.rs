@@ -95,9 +95,9 @@ impl Core {
 
     fn penalty(&self, host: &str) -> u32 {
         let base = match host {
-            "kodik" | "aniliberty" | "animevost" => 0,
+            "kodik" | "aniliberty" | "animevost" | "dreamcast" | "sameband" | "animelib" => 0,
             "aniboom" => 1,
-            "aksor" => 3,
+            "aksor" | "csst" => 3,
             // Сейчас чаще всего отказывает, а каждая попытка — несколько запросов.
             "cvh" => 6,
             "sibnet" => 8,

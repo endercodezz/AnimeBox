@@ -2,6 +2,7 @@
 
 mod aksor;
 mod aniboom;
+mod csst;
 mod cvh;
 mod kodik;
 mod sibnet;
@@ -20,7 +21,7 @@ pub(crate) fn host_label(url: &str) -> String {
         return "kodik".into();
     }
     let host = Url::parse(url).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default();
-    for name in ["kodik", "aniboom", "sibnet", "aksor"] {
+    for name in ["kodik", "aniboom", "sibnet", "aksor", "csst"] {
         if host.contains(name) {
             return name.into();
         }
@@ -37,13 +38,14 @@ pub(crate) async fn extract(http: &Http, kodik: &KodikPaths, url: &str) -> Resul
         "aniboom" => aniboom::extract(http, url).await,
         "cvh" => cvh::extract(http, url).await,
         "aksor" => aksor::extract(http, url).await,
+        "csst" => csst::extract(http, url).await,
         "sibnet" => sibnet::extract(http, url).await,
         other => Err(Error::Unsupported(other.to_owned())),
     }
 }
 
 /// Первая группа выражения.
-fn capture<'a>(text: &'a str, pattern: &str) -> Option<&'a str> {
+pub(crate) fn capture<'a>(text: &'a str, pattern: &str) -> Option<&'a str> {
     let regex = regex::Regex::new(pattern).expect("выражение задано в коде");
     Some(regex.captures(text)?.get(1)?.as_str())
 }
@@ -62,6 +64,7 @@ mod tests {
             ("https://ru.yummyani.me/iframeCVH.html?anime_id=1", "cvh"),
             ("https://player.aksor.tv/video/1", "aksor"),
             ("https://video.sibnet.ru/shell.php?videoid=1", "sibnet"),
+            ("https://csst.online/embed/123", "csst"),
             ("https://www.example.com/a", "example.com"),
         ] {
             assert_eq!(host_label(url), label);

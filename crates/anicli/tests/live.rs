@@ -64,4 +64,7 @@ live! {
     animevost: AnimeVost, "naruto";
     yummy: Yummy, "наруто";
     yummy_new: Yummy, "фрирен";
+    dreamcast: DreamCast, "жизнь с нуля";
+    sameband: SameBand, "кагуя";
+    anilib: AniLib, "naruto";
 }

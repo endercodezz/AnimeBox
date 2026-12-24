@@ -8,7 +8,7 @@ mod players;
 mod sources;
 
 pub use error::{Error, Result};
-pub use http::{Http, USER_AGENT, is_public_url};
+pub use http::{Http, USER_AGENT, is_public_url, percent_decode};
 pub use model::{Episode, Hit, Link, Player, Segment, Source, Title, Video, VideoKind};
 
 /// Всё общение с сайтами. Клонируется дёшево.

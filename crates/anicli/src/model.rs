@@ -7,10 +7,21 @@ pub enum Source {
     AniLiberty,
     AnimeVost,
     Yummy,
+    AniLib,
+    DreamCast,
+    SameBand,
 }
 
 impl Source {
-    pub const ALL: [Self; 4] = [Self::AnimeGo, Self::Yummy, Self::AniLiberty, Self::AnimeVost];
+    pub const ALL: [Self; 7] = [
+        Self::AnimeGo,
+        Self::Yummy,
+        Self::AniLiberty,
+        Self::AnimeVost,
+        Self::DreamCast,
+        Self::SameBand,
+        Self::AniLib,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -18,6 +29,9 @@ impl Source {
             Self::AniLiberty => "aniliberty",
             Self::AnimeVost => "animevost",
             Self::Yummy => "yummy",
+            Self::AniLib => "anilib",
+            Self::DreamCast => "dreamcast",
+            Self::SameBand => "sameband",
         }
     }
 
@@ -27,6 +41,9 @@ impl Source {
             Self::AniLiberty => "AniLiberty",
             Self::AnimeVost => "AnimeVost",
             Self::Yummy => "Yummy Anime",
+            Self::AniLib => "AniLib",
+            Self::DreamCast => "Dream Cast",
+            Self::SameBand => "SameBand",
         }
     }
 

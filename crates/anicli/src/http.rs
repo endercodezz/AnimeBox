@@ -80,6 +80,19 @@ pub(crate) fn absolute(url: &str) -> String {
     if url.starts_with("//") { format!("https:{url}") } else { url.to_owned() }
 }
 
+/// `%2F` → `/`. Неверные последовательности остаются как есть.
+pub fn percent_decode(text: &str) -> String {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let [first, tail @ ..] = rest {
+        let code = tail.get(..2).filter(|_| *first == b'%').and_then(|hex| std::str::from_utf8(hex).ok());
+        let byte = code.and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        bytes.push(byte.unwrap_or(*first));
+        rest = if byte.is_some() { &tail[2..] } else { tail };
+    }
+    String::from_utf8(bytes).unwrap_or_else(|_| text.to_owned())
+}
+
 /// Ссылки приходят с чужих сайтов: в локальную сеть и к файлам они вести не должны.
 pub fn is_public_url(url: &str) -> bool {
     Url::parse(url).is_ok_and(|url| is_public(&url))

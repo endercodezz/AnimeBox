@@ -159,7 +159,10 @@ impl Core {
             return Vec::new();
         }
         let mut tasks = JoinSet::new();
-        for source in Source::ALL {
+        let disabled = self.settings().map(|settings| settings.disabled).unwrap_or_default();
+        let enabled =
+            || Source::ALL.into_iter().filter(|source| !disabled.iter().any(|id| id == source.id()));
+        for source in enabled() {
             let (client, query) = (self.client(), query.clone());
             tasks.spawn(async move {
                 let answer = timeout(SEARCH_TIMEOUT, client.search(source, &query)).await;
@@ -175,8 +178,7 @@ impl Core {
                 Err(error) => tracing::error!("поиск прерван: {error}"),
             }
         }
-        Source::ALL
-            .into_iter()
+        enabled()
             .map(|source| {
                 let answer = answers.remove(&source).unwrap_or(Err(anicli::Error::Parse("поиск")));
                 let (hits, error) = match answer {
