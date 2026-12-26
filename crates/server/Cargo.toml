@@ -1,0 +1,20 @@
+[package]
+name = "animebox-server"
+description = "Сервер комнат AnimeBox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+animebox-together = { path = "../together" }
+anyhow = "1.0.105"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
+futures-util = "0.3.34"
+getrandom = "0.4.4"
+serde_json = "1.0.157"
+tokio = { version = "1.55.0", features = ["rt", "macros", "net", "sync", "time", "signal"] }
+
+[dev-dependencies]
+animebox-together = { path = "../together", features = ["client"] }
+tokio-tungstenite = "0.30.0"

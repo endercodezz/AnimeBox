@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, message, onPlayer, toggleFullscreen, type Playable, type PlayerEvent, type Settings, type Track, type Voice } from '../api'
 import { clock, useLoad } from '../lib'
 import { watchLink } from '../links'
+import { Chat, useRoom } from '../room'
 import { Button, Icon, IconButton, Select, Spinner, Tabs, type Option } from '../ui'
 
 const ATTEMPTS = 3
@@ -68,6 +69,12 @@ export function WatchPage() {
   // Серия играла и оборвалась. Пока связи нет, повторы тоже не откроются.
   const [lost, setLost] = useState(false)
   const current = useRef<Playable | null>(null)
+  const { room, lines } = useRoom()
+  const [chatting, setChatting] = useState(false)
+  // До какой строки чат прочитан.
+  const [read, setRead] = useState(lines.at(-1)?.key ?? 0)
+  const [note, setNote] = useState<number | null>(null)
+  const newest = lines.at(-1)
 
   const numbers = info.data?.numbers ?? []
   const next = numbers[numbers.indexOf(number) + 1]
@@ -147,6 +154,17 @@ export function WatchPage() {
       actual = false
     }
   }, [id, number])
+
+  useEffect(() => {
+    if (!newest) return
+    if (chatting) return setRead(newest.key)
+    if (newest.key <= read) return
+    setNote(newest.key)
+    const timer = setTimeout(() => setNote(null), 5000)
+    return () => clearTimeout(timer)
+    // Прочитанное меняется только вместе с чатом.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [newest, chatting])
 
   const autoplay = settings?.autoplay ?? true
   // Подписка одна на весь просмотр: при переподписке терялись бы события, которые приходят один раз.
@@ -251,6 +269,11 @@ export function WatchPage() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey) return
+      if (event.target instanceof HTMLInputElement && event.target.type === 'text') {
+        // Пишут в чат: буквы и пробел — это текст.
+        if (event.code === 'Escape') event.target.blur()
+        return
+      }
       const actions: Record<string, () => unknown> = {
         Space: () => api.pause(!paused),
         KeyK: () => api.pause(!paused),
@@ -265,6 +288,7 @@ export function WatchPage() {
         KeyN: () => next !== undefined && go(next),
         Escape: async () => {
           if (tuning) return setTuning(false)
+          if (chatting) return setChatting(false)
           const { getCurrentWindow } = await import('@tauri-apps/api/window')
           if ('__TAURI_INTERNALS__' in globalThis && (await getCurrentWindow().isFullscreen())) await toggleFullscreen(false)
           else leave()
@@ -278,7 +302,7 @@ export function WatchPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [paused, time, volume, next, tuning, seek, changeVolume, toggleSound, go, leave, wake])
+  }, [paused, time, volume, next, tuning, chatting, seek, changeVolume, toggleSound, go, leave, wake])
 
   const shown = visible || paused || tuning || dragged !== null || state !== 'playing'
   const inside = (segment: Playable['opening']) => segment && time >= segment.start && time < segment.end - 2
@@ -286,7 +310,7 @@ export function WatchPage() {
   const credits = state === 'playing' && next !== undefined && inside(video?.ending ?? null)
 
   return (
-    <div className={`watch ${shown ? '' : 'watch-idle'}`} onMouseMove={wake}>
+    <div className={`watch ${shown ? '' : 'watch-idle'}`} data-chat={chatting && !!room} onMouseMove={wake}>
       <div
         className="watch-surface"
         onClick={(event) => {
@@ -338,6 +362,22 @@ export function WatchPage() {
             <Button onClick={leave}>Назад</Button>
           </div>
         </div>
+      )}
+
+      {room && state === 'playing' && (!room.online || room.playback.waiting) && (
+        <div className="veil watch-pill" role="status">
+          {room.online ? 'Ждём остальных' : 'Связь с лобби пропала, подключаемся…'}
+        </div>
+      )}
+      {room && chatting && (
+        <div className="veil watch-chat">
+          <Chat close={() => setChatting(false)} />
+        </div>
+      )}
+      {room && !chatting && newest && newest.key === note && (
+        <button key={note} type="button" className="veil watch-note" onClick={() => setChatting(true)}>
+          {newest.name && <b>{newest.name}</b>} {newest.text}
+        </button>
       )}
 
       {(skip || credits) && (
@@ -415,6 +455,12 @@ export function WatchPage() {
                 options={voices.map(({ name }) => ({ value: name, name }))}
               />
             )}
+            {room && (
+              <span className="chat-button">
+                <IconButton icon="chat" label={`Чат, в лобби ${room.members.length}`} aria-pressed={chatting} onClick={() => setChatting(!chatting)} />
+                {!chatting && lines.some((line) => line.from !== null && line.key > read) && <i />}
+              </span>
+            )}
             <IconButton icon="settings" label="Качество, скорость и дорожки" aria-expanded={tuning} onClick={() => setTuning(!tuning)} />
             <IconButton icon="fullscreen" label="Во весь экран" title="Во весь экран (F)" onClick={() => toggleFullscreen()} />
           </div>
@@ -426,7 +472,7 @@ export function WatchPage() {
             )}
             <Choice
               name="Скорость"
-              value={speed}
+              value={room?.playback.speed ?? speed}
               options={speeds}
               onChange={(value) => {
                 setSpeed(value)

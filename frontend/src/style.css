@@ -130,8 +130,8 @@ main > *, .beside > *, .title > * { animation: rise 0.55s var(--glide) backwards
 .menu > div { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 42px; padding: 0 14px; border-radius: 18px; cursor: pointer; }
 .menu > div[data-active='true'] { background: rgb(255 255 255 / 0.12); }
 
-input:not([type]) { min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: var(--fill); user-select: text; transition: box-shadow 0.2s; }
-input:not([type]):focus { outline: none; box-shadow: 0 0 0 2px var(--text); }
+input:not([type]), input[type='password'] { min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: var(--fill); user-select: text; transition: box-shadow 0.2s; }
+input:not([type]):focus, input[type='password']:focus { outline: none; box-shadow: 0 0 0 2px var(--text); }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[type='checkbox'] { appearance: none; flex: none; width: 56px; height: 34px; margin: 0; padding: 4px; border-radius: 17px; background: var(--fill-more); cursor: pointer; transition: background 0.25s; }
 input[type='checkbox']::before { content: ''; display: block; width: 26px; height: 26px; border-radius: 13px; background: var(--muted); transition: translate 0.5s var(--spring), width 0.25s var(--glide), background 0.25s; }
@@ -255,7 +255,7 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .setting span:has(> b) { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .setting b { font-weight: 600; }
 .setting > :last-child { flex-shrink: 0; }
-.setting input:not([type]) { width: min(320px, 45%); }
+.setting input:not([type]), .setting input[type='password'] { width: min(320px, 45%); }
 .report { max-height: 300px; margin: 8px 0 0; padding: 16px 20px; overflow: auto; border-radius: 20px; background: var(--base); font: 14px/1.5 Consolas, 'DejaVu Sans Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 .empty { display: grid; justify-items: start; align-content: center; gap: 16px; max-width: 620px; min-height: 56vh; }
@@ -296,6 +296,32 @@ main > .spinner { animation: turn 0.8s linear infinite; }
 .watch-error { left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 16px; width: min(520px, 90vw); padding: 30px; animation: pop 0.5s var(--spring); }
 .watch-skip { position: absolute; z-index: 1; right: 28px; bottom: 134px; display: flex; align-items: center; gap: 9px; height: 52px; padding: 0 24px; border-radius: 26px; background: var(--text); color: var(--ink); font-weight: 600; animation: pop 0.6s var(--spring); transition: bottom 0.5s var(--glide); }
 .watch-skip[data-low='true'] { bottom: 34px; }
+.watch-pill { left: 50%; top: 50%; translate: -50% -50%; padding: 14px 24px; font-weight: 550; pointer-events: none; animation: pop 0.5s var(--spring); }
+.watch-chat { z-index: 1; right: 28px; top: 28px; bottom: 150px; width: 320px; animation: menu 0.45s var(--spring); transform-origin: 100% 100%; }
+.watch-note { z-index: 1; right: 28px; top: 28px; max-width: 320px; padding: 12px 20px; text-align: left; overflow-wrap: anywhere; animation: pop 0.5s var(--spring); }
+.watch[data-chat='true'] .watch-skip { right: 372px; }
+.watch[data-chat='true'] .watch-top { padding-right: 372px; }
+.chat-button { position: relative; display: flex; }
+.chat-button i { position: absolute; right: 9px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--text); pointer-events: none; animation: pop 0.5s var(--spring); }
+
+/* Вместе */
+.chat { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; padding: 14px; }
+.chat header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding-left: 8px; }
+.chat header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-lines { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; overflow: auto; padding: 0 8px; user-select: text; overflow-wrap: anywhere; scrollbar-width: thin; }
+.chat-lines > :first-child { margin-top: auto; }
+.chat-lines p[data-mine] { max-width: 88%; padding: 8px 14px; border-radius: 20px; background: rgb(255 255 255 / 0.09); font-size: 15px; line-height: 1.4; }
+.chat-lines p[data-mine='true'] { align-self: flex-end; background: var(--text); color: var(--ink); }
+.chat-lines p b { display: block; font-size: 13px; }
+.chat form { display: flex; gap: 8px; }
+.chat form input:not([type]) { flex: 1; min-width: 0; min-height: 44px; background: rgb(255 255 255 / 0.09); }
+.together { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 40px; align-items: start; }
+.together > div { display: grid; gap: 22px; }
+.together h1 { font-size: 64px; letter-spacing: 0.02em; user-select: text; }
+.together .panel { display: grid; justify-items: start; gap: 12px; }
+.together .chat { height: calc(100vh - 210px); min-height: 320px; border-radius: 30px; background: var(--panel); }
+.panel-end { display: flex; justify-content: flex-end; padding-top: 14px; }
+
 .time { min-width: 128px; margin-left: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 input[type='range'] { appearance: none; height: 24px; margin: 0; background: none; cursor: pointer; }
 input[type='range']::-webkit-slider-runnable-track {
@@ -313,6 +339,8 @@ input[type='range']:active::-webkit-slider-thumb { scale: 1.5; }
 @media (max-width: 1000px) {
   .dock .tab { width: 80px; }
   .controls .volume { display: none; }
+  .together { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+  .together h1 { font-size: 46px; }
   .controls .select-button { max-width: 150px; }
   :root { --art: 34vw; }
 }

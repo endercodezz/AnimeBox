@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { useDrop } from './liquid'
 
 const paths = {
@@ -21,6 +21,9 @@ const paths = {
   volume: 'M4 10v4h3.5L12 18V6L7.5 10zM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10',
   mute: 'M4 10v4h3.5L12 18V6L7.5 10zM16 9.5l5 5M21 9.5l-5 5',
   fullscreen: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  people: 'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM3 19.5a6 6 0 0 1 12 0M16 5.4a3.5 3.5 0 0 1 0 6.2M17.5 14.2a6 6 0 0 1 3.5 5.3',
+  chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-6l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
+  send: 'M12 19V5m0 0-6 6m6-6 6 6',
   voice: 'M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v3',
 }
 export type IconName = keyof typeof paths
@@ -126,6 +129,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         )}
       </div>
     </ToastContext.Provider>
+  )
+}
+
+export function Line({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  // Подпись списка не делаем `label`: щелчок по пункту снова открыл бы список.
+  const Box = isValidElement(children) && children.type === 'input' ? 'label' : 'div'
+  return (
+    <Box className="setting">
+      <span>
+        <b>{title}</b>
+        {note && <small className="muted">{note}</small>}
+      </span>
+      {children}
+    </Box>
   )
 }
 

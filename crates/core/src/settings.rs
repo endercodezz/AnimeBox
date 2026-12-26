@@ -26,6 +26,10 @@ pub struct Settings {
     pub discord: bool,
     /// То же, но без названия и постера.
     pub discord_hide: bool,
+    /// Пропуск на сервер совместного просмотра. Своего сервера у программы нет.
+    pub room_pass: String,
+    /// Имя, которое видят друзья.
+    pub room_name: String,
 }
 
 impl Default for Settings {
@@ -44,6 +48,8 @@ impl Default for Settings {
             volume: 100.0,
             discord: false,
             discord_hide: false,
+            room_pass: String::new(),
+            room_name: String::new(),
         }
     }
 }

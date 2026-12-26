@@ -1,7 +1,7 @@
-import { isValidElement, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { api, message, type Checked, type Imported, type Settings } from '../api'
 import { episodes, useLoad } from '../lib'
-import { Button, Failure, Select, Spinner, Tabs, useToast } from '../ui'
+import { Button, Failure, Line, Select, Spinner, Tabs, useToast } from '../ui'
 
 type Section = 'watch' | 'downloads' | 'sources' | 'app'
 const parts: { value: Section; name: string }[] = [
@@ -11,20 +11,6 @@ const parts: { value: Section; name: string }[] = [
   { value: 'app', name: 'Приложение' },
 ]
 const heights = (list: number[]) => list.map((value) => ({ value, name: `${value}p` }))
-
-function Line({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  // Подпись списка не делаем `label`: щелчок по пункту снова открыл бы список.
-  const Box = isValidElement(children) && children.type === 'input' ? 'label' : 'div'
-  return (
-    <Box className="setting">
-      <span>
-        <b>{title}</b>
-        {note && <small className="muted">{note}</small>}
-      </span>
-      {children}
-    </Box>
-  )
-}
 
 /** Перенесённое из 2.0 значение может не входить в список. */
 const options = (usual: number[], current: number) => (usual.includes(current) ? usual : [...usual, current])

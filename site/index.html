@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>AnimeBox: аниме на компьютере, без интернета и вместе с друзьями</title>
+<meta name="description" content="Приложение для Windows и Linux: найти аниме, выбрать озвучку, скачать серии в дорогу или смотреть одновременно с друзьями.">
+<link rel="icon" href="icon.png">
+<script>
+// До первой отрисовки, чтобы страница не мигала чужой темой.
+(() => {
+  let stored = null
+  try { stored = localStorage.getItem('theme') } catch {}
+  document.documentElement.dataset.theme = stored ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+})()
+</script>
+<style>
+/* Вид как у enderlit.com. */
+:root {
+  color-scheme: light;
+  --bg: #fff; --inset: #f6f8fa; --card: #fff; --border: #d0d7de; --line: #d8dee4;
+  --fg: #1f2328; --muted: #656d76; --link: #0969da; --accent: #8250df;
+  --go: #1f883d; --go-hover: #1a7f37; --btn: #f6f8fa; --btn-hover: #eff2f5; --btn-border: rgb(31 35 40 / .15);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1117; --inset: #010409; --card: #161b22; --border: #30363d; --line: #21262d;
+  --fg: #e6edf3; --muted: #8b949e; --link: #58a6ff; --accent: #bc8cff;
+  --go: #238636; --go-hover: #2ea043; --btn: #21262d; --btn-hover: #30363d; --btn-border: rgb(240 246 252 / .1);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans); overflow-wrap: break-word; }
+h1, h2, h3, p, ul, ol, dl, dd, pre { margin: 0; }
+ul { padding: 0; list-style: none; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 6px; }
+.muted { color: var(--muted); }
+
+.appbar { position: sticky; top: 0; z-index: 2; background: var(--inset); border-bottom: 1px solid var(--border); }
+.appbar div { max-width: 1280px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 24px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--fg); font-weight: 600; font-size: 16px; }
+.brand:hover { text-decoration: none; }
+nav { display: flex; gap: 4px; flex: 1; }
+nav a { color: var(--fg); padding: 6px 10px; border-radius: 6px; font-weight: 500; }
+nav a:hover { background: var(--btn-hover); text-decoration: none; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 12px; font: 500 14px/1.2 var(--sans); color: var(--fg); background: var(--btn); border: 1px solid var(--btn-border); border-radius: 6px; cursor: pointer; }
+.btn:hover { background: var(--btn-hover); text-decoration: none; }
+.go { color: #fff; background: var(--go); }
+.go:hover { background: var(--go-hover); }
+
+.layout { max-width: 1280px; margin: 0 auto; padding: 32px 24px 48px; display: grid; grid-template-columns: 296px minmax(0, 1fr); gap: 32px; align-items: start; }
+.profile { position: sticky; top: 89px; display: grid; gap: 16px; }
+.profile img { width: 100%; height: auto; border-radius: 22%; }
+.profile h1 { font-size: 26px; line-height: 1.25; font-weight: 600; }
+.nick { font-size: 20px; line-height: 24px; font-weight: 300; color: var(--muted); }
+.bio { font-size: 16px; }
+.links { display: grid; gap: 6px; padding-top: 16px; border-top: 1px solid var(--border); }
+.links a { color: var(--fg); }
+
+.content { display: grid; gap: 40px; min-width: 0; }
+section { display: grid; gap: 16px; min-width: 0; }
+h2 { font-size: 20px; line-height: 1.25; font-weight: 600; }
+.box { min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.file { padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--inset); font: 12px var(--mono); color: var(--muted); }
+:root[data-theme="dark"] .file { background: var(--card); }
+.text { padding: 24px; display: grid; gap: 12px; font-size: 16px; }
+.together { box-shadow: inset 3px 0 0 var(--accent); }
+.shot { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--border); }
+.text ol { padding-left: 22px; display: grid; gap: 8px; }
+.text li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rows div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 16px; padding: 12px 16px; }
+.rows div + div { border-top: 1px solid var(--line); }
+.rows dt { font-weight: 600; }
+.rows dd { color: var(--muted); }
+code { font: 85% var(--mono); }
+pre { padding: 14px 16px; overflow-x: auto; border-radius: 6px; background: var(--inset); border: 1px solid var(--line); }
+pre code { font-size: 13px; }
+
+footer { border-top: 1px solid var(--border); }
+footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; color: var(--muted); font-size: 12px; }
+
+@media (max-width: 1011px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 24px; }
+  .profile { position: static; grid-template-columns: 96px minmax(0, 1fr); align-items: center; }
+  .profile > :nth-child(n + 3) { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .appbar div { padding-inline: 16px; gap: 12px; }
+  nav { display: none; }
+  .brand { flex: 1; }
+  .layout { padding-inline: 16px; }
+  .text { padding: 16px; }
+  .rows div { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div>
+    <a class="brand" href="/"><img src="icon.png" alt="" width="32" height="32">AnimeBox</a>
+    <nav aria-label="Разделы">
+      <a href="#together">Вместе</a>
+      <a href="#features">Возможности</a>
+      <a href="#install">Установка</a>
+      <a href="#server">Свой сервер</a>
+    </nav>
+    <button class="btn" type="button" id="theme">Сменить тему</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="profile">
+    <img src="icon.png" alt="Кот в коробке, значок AnimeBox" width="512" height="512">
+    <div>
+      <h1>AnimeBox</h1>
+      <p class="nick">Windows и Linux</p>
+    </div>
+    <p class="bio">Найти аниме, выбрать озвучку и смотреть: сразу, в дороге без интернета или одновременно с друзьями.</p>
+    <a class="btn go" href="https://github.com/endercodezz/AnimeBox/releases">Скачать</a>
+    <ul class="links">
+      <li><a href="https://github.com/endercodezz/AnimeBox">Исходный код на GitHub</a></li>
+      <li><a href="https://enderlit.com/ru/">Другие проекты enderlit</a></li>
+    </ul>
+  </aside>
+
+  <main class="content">
+    <section>
+      <div class="box">
+        <p class="file">AnimeBox / README.md</p>
+        <div class="text">
+          <p>Обычное приложение, а не вкладка браузера. Аккаунт не нужен, облака нет: скачанные серии лежат на вашем диске простыми файлами.</p>
+          <p>Лучше всего оно в поездке: дома скачали сезон на ноутбук или Steam Deck и смотрите там, где нет связи.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="together">
+      <h2>Смотреть вместе</h2>
+      <div class="box together">
+        <img class="shot" src="together.webp" alt="Раздел «Вместе»: список лобби на сервере, кто в них и что смотрит" width="860" height="516">
+        <div class="text">
+          <p>Кто-то нажал на паузу или перемотал — то же самое произошло у всех. Рядом чат. Видео каждый берёт со своего интернета.</p>
+          <ol>
+            <li>Возьмите у владельца сервера файл <code>.animebox</code>. Он один на всю компанию.</li>
+            <li>В приложении откройте «Вместе» и выберите этот файл.</li>
+            <li>Войдите в лобби друзей или создайте своё и включите серию.</li>
+          </ol>
+          <p class="muted">Чат, имена и названия шифруются на ваших компьютерах. Сервер их пересылает, но прочитать не может.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>Возможности</h2>
+      <dl class="box rows">
+        <div><dt>Поиск</dt><dd>Сразу по нескольким сайтам. Если один не отвечает, остальные всё равно покажут результаты.</dd></div>
+        <div><dt>Озвучки</dt><dd>Список для каждой серии. AnimeBox помнит, с какой вы смотрели.</dd></div>
+        <div><dt>Загрузки</dt><dd>Одна серия или весь сезон. Можно поставить на паузу и продолжить после перезапуска.</dd></div>
+        <div><dt>Плеер</dt><dd>Продолжает с места остановки, сам включает следующую серию и пропускает опенинг, если сайт сообщает его время.</dd></div>
+        <div><dt>Steam Deck</dt><dd>Скачанное можно сжать, чтобы на диск поместилось больше серий.</dd></div>
+      </dl>
+    </section>
+
+    <section id="install">
+      <h2>Установка</h2>
+      <div class="box text">
+        <p>Файлы лежат в <a href="https://github.com/endercodezz/AnimeBox/releases">выпусках на GitHub</a>.</p>
+        <p class="muted">Здесь описана версия 3.0, она ещё готовится. Последний выпуск — 2.0: он работает во вкладке браузера и не умеет смотреть вместе.</p>
+      </div>
+    </section>
+
+    <section id="server">
+      <h2>Свой сервер</h2>
+      <div class="box text">
+        <p>Сервер — одна небольшая программа, поставить её может кто угодно. При первом запуске она создаст файл <code>.animebox</code> для друзей:</p>
+        <pre><code>./animebox-server --address anime.example.org</code></pre>
+        <p><a href="https://github.com/endercodezz/AnimeBox/blob/rust-rewrite/docs/SERVER.md">Как поставить сервер</a></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer><div><span>© 2026 enderlit</span><span>AnimeBox не хранит видео и не раздаёт его</span></div></footer>
+
+<script>
+document.getElementById('theme').addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+  document.documentElement.dataset.theme = next
+  try { localStorage.setItem('theme', next) } catch {}
+})
+</script>
+</body>
+</html>

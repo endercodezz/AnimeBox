@@ -93,6 +93,19 @@ jobs:
       - name: Build and verify packages
         run: cargo xtask dist --ffmpeg ffmpeg
 
+      # Статическая сборка работает на любом Linux, даже без glibc.
+      - name: Room server
+        run: |
+          version=$(cargo xtask version)
+          case "$RUNNER_OS" in
+            Windows) target=x86_64-pc-windows-msvc name=Windows-x64.exe suffix=.exe ;;
+            *) target=x86_64-unknown-linux-musl name=Linux-x64 suffix= ;;
+          esac
+          rustup target add "$target"
+          cargo build --release --locked -p animebox-server --target "$target"
+          cp "target/$target/release/animebox-server$suffix" "target/dist/AnimeBox-$version-Server-$name"
+          "target/dist/AnimeBox-$version-Server-$name" --help
+
       - name: Start the portable and the installed program
         if: runner.os == 'Windows'
         shell: pwsh
@@ -119,6 +132,7 @@ jobs:
             target/dist/AnimeBox-*.exe
             target/dist/AnimeBox-*.zip
             target/dist/AnimeBox-*.AppImage
+            target/dist/AnimeBox-*-Server-Linux-x64
           if-no-files-found: error
 
   publish:

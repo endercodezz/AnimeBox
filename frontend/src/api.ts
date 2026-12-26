@@ -113,7 +113,32 @@ export type Settings = {
   volume: number
   discord: boolean
   discord_hide: boolean
+  room_pass: string
+  room_name: string
 }
+export type RoomView = {
+  server: string
+  code: string
+  title: string
+  me: number
+  members: { id: number; name: string }[]
+  playback: {
+    turn: number
+    media: { id: string; number: number; voice: string; title: string } | null
+    position: number
+    at: number
+    paused: boolean
+    waiting: boolean
+    speed: number
+    by: number | null
+  }
+  online: boolean
+}
+export type Lobby = { code: string; title: string; people: string[]; media: RoomView['playback']['media'] }
+export type RoomEvent =
+  | { kind: 'state'; view: RoomView }
+  | { kind: 'chat'; from: number; name: string; text: string }
+  | { kind: 'closed'; reason: string }
 export type Imported = { episodes: number; history: number; missing: number; library: string }
 export type SourceInfo = { id: string; label: string; enabled: boolean }
 export type Checked = { kind: 'works'; quality: number; host: string } | { kind: 'searchOnly' } | { kind: 'broken'; stage: string; error: string }
@@ -172,6 +197,12 @@ export const api = {
   checkSource: (id: string) => call<Checked>('check_source', { id }),
   diagnostics: () => call<string>('diagnostics'),
   discordAvailable: () => call<boolean>('discord_available'),
+  room: () => call<RoomView | null>('room'),
+  pickPass: () => call<string | null>('pick_pass'),
+  lobbies: (pass: string) => call<{ address: string; lobbies: Lobby[] }>('lobbies', { pass }),
+  joinRoom: (name: string, code: string | null, title: string) => call<RoomView>('join_room', { name, code, title }),
+  leaveRoom: () => call<void>('leave_room'),
+  say: (text: string) => call<void>('say', { text }),
   pickFolder: () => call<string | null>('pick_folder'),
   importOld: (folder: string) => call<Imported>('import_old', { folder }),
 }
@@ -192,6 +223,7 @@ function listen<T>(name: string, handler: (payload: T) => void): () => void {
 }
 
 export const onCore = (handler: (event: CoreEvent) => void) => listen('core', handler)
+export const onRoom = (handler: (event: RoomEvent) => void) => listen('room', handler)
 export function onPlayer(handler: (event: PlayerEvent) => void): () => void {
   if (inApp) return listen('player', handler)
   // В обычном браузере видео нет: показываем плеер так, будто серия уже играет.

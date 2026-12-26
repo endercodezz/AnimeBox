@@ -93,6 +93,8 @@ let settings: Settings = {
   volume: 80,
   discord: true,
   discord_hide: false,
+  room_pass: 'animebox:anime.example.org/пример',
+  room_name: 'Аня',
 }
 
 export function fake(command: string, args: Record<string, unknown>): unknown {
@@ -157,6 +159,27 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
       return 'mpv 0.40.0\nAnimeBox 3.0.0\nСистема: windows (x86_64)\nffmpeg: ffmpeg version 8.0\nДанные: ~\\AppData\\Roaming\\AnimeBox\n\nЖурнал:\nWARN AnimeVost: сайт не отвечает'
     case 'discord_available':
       return true
+    case 'pick_pass':
+      return 'animebox:anime.example.org/пример'
+    case 'lobbies':
+      settings = { ...settings, room_pass: String(args.pass) }
+      return {
+        address: 'anime.example.org',
+        lobbies: [
+          { code: 'KVNE72HM', title: 'Ночной сеанс', people: ['Миша', 'Лёва'], media: { id: hits[0].id, number: 5, voice: 'AniLibria', title: hits[0].title } },
+          { code: 'WXYZ2345', title: 'Лобби', people: ['Катя'], media: null },
+        ],
+      }
+    case 'join_room':
+      return {
+        server: 'anime.example.org',
+        code: 'KVNE72HM',
+        title: args.title || 'Ночной сеанс',
+        me: 1,
+        members: [{ id: 1, name: args.name || 'Гость' }, { id: 2, name: 'Миша' }],
+        playback: { turn: 0, media: null, position: 0, at: 0, paused: true, waiting: false, speed: 1, by: null },
+        online: true,
+      }
     case 'pick_folder':
       return 'D:\\AnimeBox-2.0'
     case 'import_old':

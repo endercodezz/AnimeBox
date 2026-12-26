@@ -6,6 +6,7 @@
 |---|---|
 | Windows 10/11 x64 | `AnimeBox-<версия>-Windows-x64-setup.exe` — установщик, `…-Windows-x64.zip` — без установки |
 | Linux x64, Steam Deck | `AnimeBox-<версия>-Linux-x64.AppImage` |
+| Сервер совместного просмотра | `AnimeBox-<версия>-Server-Linux-x64` и `…-Server-Windows-x64.exe`, один файл без установки |
 
 Внутри каждого пакета — ffmpeg (GPL-сборка BtbN), libmpv и файлы лицензий. Сборки для macOS нет: вывод видео под
 интерфейсом там не написан.

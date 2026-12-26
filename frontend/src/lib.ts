@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { message, type Hit, type List, type SourceResult } from './api'
+import { message, type Hit, type List, type RoomView, type SourceResult } from './api'
 
 export function clock(seconds: number): string {
   const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
@@ -85,4 +85,29 @@ export function useLoad<T>(load: () => Promise<T>, key: unknown): Loaded<T> {
   }, [key, turn])
   const reload = useCallback(() => setTurn((value) => value + 1), [])
   return state.key === key ? { ...state, reload } : { data: null, error: null, reload }
+}
+
+/** Строка чата. `from` — `null` у сообщений о том, что произошло в лобби. */
+export type Line = { key: number; from: number | null; name: string; text: string }
+
+type Media = RoomView['playback']['media']
+export const sameMedia = (a: Media | undefined, b: Media | undefined) => a?.id === b?.id && a?.number === b?.number && a?.voice === b?.voice
+
+/** Что изменилось в лобби, словами. Свои действия не описываем. */
+export function newsOf(old: RoomView | null, view: RoomView): Omit<Line, 'key'>[] {
+  if (!old) return []
+  const news: string[] = []
+  const name = (id: number | null) => view.members.find((member) => member.id === id)?.name
+  for (const member of view.members) if (member.id !== view.me && !old.members.some(({ id }) => id === member.id)) news.push(`${member.name} теперь в лобби`)
+  for (const member of old.members) if (member.id !== old.me && !view.members.some(({ id }) => id === member.id)) news.push(`${member.name} больше не в лобби`)
+  const [before, now] = [old.playback, view.playback]
+  const who = name(now.by)
+  if (who && now.by !== view.me && view.online && old.online) {
+    if (!sameMedia(now.media, before.media)) {
+      if (now.media) news.push(`${who}: серия ${now.media.number}, ${now.media.title}`)
+    } else if (now.turn !== before.turn) news.push(`${who}: перемотка на ${clock(now.position)}`)
+    else if (now.speed !== before.speed) news.push(`${who}: скорость ${String(now.speed).replace('.', ',')}×`)
+    else if (now.paused !== before.paused) news.push(`${who}: ${now.paused ? 'пауза' : 'продолжаем'}`)
+  }
+  return news.map((text) => ({ from: null, name: '', text }))
 }

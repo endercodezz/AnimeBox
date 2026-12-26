@@ -13,7 +13,9 @@ import { ListsPage } from './pages/Lists'
 import { SearchPage } from './pages/Search'
 import { SettingsPage } from './pages/Settings'
 import { TitlePage } from './pages/Title'
+import { TogetherPage } from './pages/Together'
 import { WatchPage } from './pages/Watch'
+import { RoomProvider } from './room'
 import { Stage } from './stage'
 import { Icon, IconButton, ToastProvider, type IconName } from './ui'
 
@@ -21,6 +23,7 @@ const sections: { to: string; name: string; icon: IconName }[] = [
   { to: '/', name: 'Главная', icon: 'home' },
   { to: '/search', name: 'Поиск', icon: 'search' },
   { to: '/lists', name: 'Списки', icon: 'lists' },
+  { to: '/together', name: 'Вместе', icon: 'people' },
   { to: '/library', name: 'На диске', icon: 'library' },
   { to: '/downloads', name: 'Загрузки', icon: 'download' },
   { to: '/settings', name: 'Настройки', icon: 'settings' },
@@ -83,19 +86,22 @@ createRoot(document.getElementById('root')!).render(
     <ToastProvider>
       <JobsProvider>
         <HashRouter>
-          <Routes>
-            <Route path="/watch/:id/:number" element={<WatchPage />} />
-            <Route element={<Shell />}>
-              <Route index element={<HomePage />} />
-              <Route path="/search" element={<SearchPage />} />
-              <Route path="/title/:id" element={<TitlePage />} />
-              <Route path="/lists" element={<ListsPage />} />
-              <Route path="/library" element={<LibraryPage />} />
-              <Route path="/library/:id" element={<SavedTitlePage />} />
-              <Route path="/downloads" element={<DownloadsPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-            </Route>
-          </Routes>
+          <RoomProvider>
+            <Routes>
+              <Route path="/watch/:id/:number" element={<WatchPage />} />
+              <Route element={<Shell />}>
+                <Route index element={<HomePage />} />
+                <Route path="/search" element={<SearchPage />} />
+                <Route path="/title/:id" element={<TitlePage />} />
+                <Route path="/lists" element={<ListsPage />} />
+                <Route path="/together" element={<TogetherPage />} />
+                <Route path="/library" element={<LibraryPage />} />
+                <Route path="/library/:id" element={<SavedTitlePage />} />
+                <Route path="/downloads" element={<DownloadsPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+              </Route>
+            </Routes>
+          </RoomProvider>
         </HashRouter>
       </JobsProvider>
     </ToastProvider>

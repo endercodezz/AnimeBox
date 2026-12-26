@@ -37,6 +37,8 @@
 | [Tokio](https://github.com/tokio-rs/tokio), [reqwest](https://github.com/seanmonstar/reqwest), [Serde](https://github.com/serde-rs/serde), tracing, regex, base64, thiserror, anyhow, fs4 | MIT, часть — также Apache-2.0 | Сеть, данные, журнал |
 | [scraper](https://github.com/rust-scraper/scraper) | ISC | Разбор HTML |
 | [rusqlite](https://github.com/rusqlite/rusqlite) с SQLite внутри | MIT; SQLite — общественное достояние | База |
+| [axum](https://github.com/tokio-rs/axum), [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | Комнаты для совместного просмотра |
+| [RustCrypto](https://github.com/RustCrypto) hmac, sha2 и chacha20poly1305, [getrandom](https://github.com/rust-random/getrandom) | MIT или Apache-2.0 | Ключ сервера и шифрование комнат |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | MIT | Статус в Discord |
 | [WebKitGTK](https://webkitgtk.org) и GTK | LGPL-2.1-or-later и BSD | Интерфейс в Linux, лежат внутри AppImage |
 

@@ -4,8 +4,11 @@ use animebox_core::{
     Checked, Core, FreshShelf, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable,
     Rescanned, Settings, SourceInfo, SourceResult, TitlePage, Voice,
 };
+use animebox_together as together;
+use animebox_together::{Pass, Rooms, View};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
+use tokio::io::AsyncReadExt;
 
 use crate::{
     discord::{Discord, Watching},
@@ -49,6 +52,7 @@ pub async fn play(
     player: State<'_, Player>,
     session: State<'_, Session>,
     discord: State<'_, Discord>,
+    rooms: State<'_, Rooms>,
     id: String,
     number: f64,
     voice: Option<String>,
@@ -57,28 +61,37 @@ pub async fn play(
 ) -> Answer<Option<Playable>> {
     let (turn, cleared) = session.next_turn(&core, || {
         discord.stop();
+        rooms.unload();
         player.close().and_then(|()| player.show())
     });
     cleared.map_err(text)?;
     if let Some(host) = failed.filter(|host| !host.is_empty()) {
         core.report_failure(&host);
     }
-    let found = core.play(&id, number, voice.as_deref(), quality).await.map_err(text)?;
+    let mut found = core.play(&id, number, voice.as_deref(), quality).await.map_err(text)?;
     let settings = core.settings().map_err(text)?;
-    let media = Media {
+    let mut media = Media {
         url: found.url.clone(),
         headers: found.headers.clone(),
         start: found.position,
+        paused: false,
         // Другие виды прокси mpv не поддерживает.
         proxy: settings.proxy.filter(|proxy| !found.local && proxy.starts_with("http://")),
     };
     let (title, poster) = core.title_name(&id).map_err(text)?.unwrap_or_default();
+    let shared = together::Media { id: id.clone(), number, voice: found.voice.clone(), title: title.clone() };
     let watching = Watching { title, poster, number, voice: found.voice.clone() };
+    let used = found.voice.clone();
     let open = || {
         discord.start(watching);
+        // В лобби место и начало общие.
+        if let Some(start) = rooms.open(shared, voice.as_deref(), found.position) {
+            (media.start, media.paused) = (start, true);
+            found.position = start;
+        }
         player.set_volume(settings.volume).and_then(|()| player.open(media))
     };
-    match session.start(turn, &id, number, &found.voice, open) {
+    match session.start(turn, &id, number, &used, open) {
         None => Ok(None),
         Some(opened) => opened.map(|()| Some(found)).map_err(text),
     }
@@ -90,27 +103,43 @@ pub fn stop(
     player: State<'_, Player>,
     session: State<'_, Session>,
     discord: State<'_, Discord>,
+    rooms: State<'_, Rooms>,
 ) -> Answer<()> {
     let hide = || {
         discord.stop();
+        rooms.unload();
         player.hide()
     };
     session.next_turn(&core, hide).1.map_err(text)
 }
 
 #[tauri::command]
-pub fn pause(player: State<'_, Player>, value: bool) -> Answer<()> {
+pub fn pause(player: State<'_, Player>, rooms: State<'_, Rooms>, value: bool) -> Answer<()> {
+    if rooms.pause(value) {
+        return Ok(());
+    }
     player.set_pause(value).map_err(text)
 }
 
 #[tauri::command]
-pub fn seek(player: State<'_, Player>, seconds: f64) -> Answer<()> {
+pub fn seek(player: State<'_, Player>, rooms: State<'_, Rooms>, seconds: f64) -> Answer<()> {
+    if rooms.seek(seconds) {
+        return Ok(());
+    }
     player.seek(seconds).map_err(text)
 }
 
 #[tauri::command]
-pub fn speed(player: State<'_, Player>, discord: State<'_, Discord>, value: f64) -> Answer<()> {
+pub fn speed(
+    player: State<'_, Player>,
+    discord: State<'_, Discord>,
+    rooms: State<'_, Rooms>,
+    value: f64,
+) -> Answer<()> {
     discord.speed(value);
+    if rooms.speed(value) {
+        return Ok(());
+    }
     player.set_speed(value).map_err(text)
 }
 
@@ -226,6 +255,76 @@ pub async fn save_settings(
 #[tauri::command]
 pub fn discord_available() -> bool {
     Discord::available()
+}
+
+/// Лобби, в котором мы сейчас.
+#[tauri::command]
+pub fn room(rooms: State<'_, Rooms>) -> Option<View> {
+    rooms.view()
+}
+
+#[derive(serde::Serialize)]
+pub struct Server {
+    address: String,
+    lobbies: Vec<together::Lobby<together::Media>>,
+}
+
+/// Подключается к серверу по пропуску и рассказывает, какие там лобби. Подошедший пропуск запоминает.
+#[tauri::command]
+pub async fn lobbies(core: State<'_, Core>, rooms: State<'_, Rooms>, pass: String) -> Answer<Server> {
+    let pass = Pass::parse(&pass).map_err(text)?;
+    let lobbies = rooms.lobbies(&pass).await.map_err(text)?;
+    let settings = core.settings().map_err(text)?;
+    if settings.room_pass != pass.text() {
+        core.save_settings(Settings { room_pass: pass.text(), ..settings }).map_err(text)?;
+    }
+    Ok(Server { address: pass.address.text(), lobbies })
+}
+
+/// Без `code` создаёт новое лобби с названием `title`.
+#[tauri::command]
+pub async fn join_room(
+    core: State<'_, Core>,
+    rooms: State<'_, Rooms>,
+    name: String,
+    code: Option<String>,
+    title: String,
+) -> Answer<View> {
+    let settings = core.settings().map_err(text)?;
+    let pass = Pass::parse(&settings.room_pass).map_err(text)?;
+    if settings.room_name != name {
+        core.save_settings(Settings { room_name: name.clone(), ..settings }).map_err(text)?;
+    }
+    rooms.join(&pass, &name, code.as_deref(), &title).await.map_err(text)
+}
+
+/// Содержимое выбранного файла `.animebox`.
+#[tauri::command]
+pub async fn pick_pass(app: AppHandle) -> Answer<Option<String>> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    app.dialog().file().add_filter("Пропуск AnimeBox", &[together::EXTENSION]).pick_file(move |file| {
+        let _ = send.send(file);
+    });
+    let Some(file) = receive.await.map_err(text)? else { return Ok(None) };
+    let file = file.into_path().map_err(text)?;
+    // Пропуск — одна строка. Большой файл выбрали по ошибке, целиком его не читаем.
+    let read = async {
+        let mut pass = Vec::new();
+        tokio::fs::File::open(file).await?.take(4096).read_to_end(&mut pass).await?;
+        std::io::Result::Ok(pass)
+    };
+    let pass = read.await.map_err(|error| format!("файл не читается: {error}"))?;
+    Ok(Some(String::from_utf8_lossy(&pass).into_owned()))
+}
+
+#[tauri::command]
+pub fn leave_room(rooms: State<'_, Rooms>) {
+    rooms.leave();
+}
+
+#[tauri::command]
+pub fn say(rooms: State<'_, Rooms>, text: String) {
+    rooms.say(&text);
 }
 
 #[tauri::command(async)]

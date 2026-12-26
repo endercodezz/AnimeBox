@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 animebox-core = { path = "../../crates/core" }
+animebox-together = { path = "../../crates/together", features = ["client"] }
 anyhow = "1"
 discord-rich-presence = "1.2"
 libmpv2 = "7"
@@ -16,7 +17,7 @@ serde_json = "1"
 tauri = { version = "2.13", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["fs", "io-util", "sync"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 

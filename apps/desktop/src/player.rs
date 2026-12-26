@@ -28,6 +28,8 @@ pub struct Media {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub start: f64,
+    /// Открыть на паузе: в комнате серию начинают вместе.
+    pub paused: bool,
     pub proxy: Option<String>,
 }
 
@@ -180,7 +182,7 @@ impl Player {
         // Номера дорожек прошлого файла новому не подходят.
         self.mpv.set_property("aid", "auto")?;
         self.mpv.set_property("sid", "auto")?;
-        self.mpv.set_property("pause", false)?;
+        self.mpv.set_property("pause", media.paused)?;
         self.mpv.command("loadfile", &[&media.url, "replace"])
     }
 

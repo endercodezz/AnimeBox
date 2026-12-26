@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import type { Hit } from './api'
-import { clock, episodes, mergeResults, nextEpisode, size } from './lib'
+import type { Hit, RoomView } from './api'
+import { clock, episodes, mergeResults, newsOf, nextEpisode, size } from './lib'
 
 test('время, размер и числительные', () => {
   expect([clock(65), clock(3725), clock(NaN)]).toEqual(['1:05', '1:02:05', '0:00'])
@@ -34,4 +34,18 @@ test('одинаковые тайтлы объединяются, разные �
     { source: 'b', label: 'B', error: null, hits: [hit('b1', 'кэйон!', 2009), hit('b2', 'Кэйон!!', null)] },
   ])
   expect(cards.map((card) => card.sources.map((source) => source.id))).toEqual([['a1', 'b1'], ['a2', 'b2']])
+})
+
+test('новости лобби', () => {
+  const media = { id: 'a:1', number: 2, voice: '', title: 'Врата' }
+  const playback = { turn: 1, media, position: 100, at: 10, paused: false, waiting: false, speed: 1, by: 2 }
+  const room: RoomView = { server: '', code: '', title: 'Лобби', me: 1, members: [{ id: 1, name: 'Я' }, { id: 2, name: 'Аня' }], playback, online: true }
+  const after = (change: Partial<RoomView['playback']>, members = room.members) => newsOf(room, { ...room, members, playback: { ...playback, ...change } }).map((line) => line.text)
+  expect(newsOf(null, room)).toEqual([])
+  expect(after({ position: 110, at: 20 })).toEqual([])
+  expect(after({ turn: 2, position: 600, at: 20, waiting: true })).toEqual(['Аня: перемотка на 10:00'])
+  expect(after({ turn: 2, position: 600, at: 20, by: 1 })).toEqual([])
+  expect(after({ paused: true, position: 110, at: 20 })).toEqual(['Аня: пауза'])
+  expect(after({ turn: 2, media: { ...media, number: 3 } })).toEqual(['Аня: серия 3, Врата'])
+  expect(after({}, [room.members[0], { id: 3, name: 'Миша' }])).toEqual(['Миша теперь в лобби', 'Аня больше не в лобби'])
 })

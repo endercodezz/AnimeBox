@@ -4,11 +4,13 @@ mod commands;
 mod discord;
 mod output;
 mod player;
+mod room;
 mod session;
 
 use std::path::PathBuf;
 
 use animebox_core::{Core, LOG_FILE, Paths};
+use animebox_together::Rooms;
 use anyhow::Context;
 use discord::Discord;
 use player::Player;
@@ -64,6 +66,12 @@ fn main() -> anyhow::Result<()> {
             commands::settings,
             commands::save_settings,
             commands::discord_available,
+            commands::room,
+            commands::lobbies,
+            commands::pick_pass,
+            commands::join_room,
+            commands::leave_room,
+            commands::say,
             commands::sources,
             commands::check_source,
             commands::diagnostics,
@@ -75,6 +83,7 @@ fn main() -> anyhow::Result<()> {
             if let RunEvent::Exit = event {
                 let core = app.state::<Core>();
                 app.state::<Session>().next_turn(&core, || ());
+                app.state::<Rooms>().leave();
                 app.state::<Player>().quit();
                 async_runtime::block_on(core.shutdown());
             }
@@ -92,6 +101,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     app.manage(core.clone());
     app.manage(Session::default());
     app.manage(Discord::new(&core.settings()?));
+    app.manage(room::rooms(app.handle()));
     forward_core_events(app.handle().clone(), &core);
 
     let window = app.get_webview_window("main").context("в tauri.conf.json нет окна main")?;
@@ -100,6 +110,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     app.manage(Player::new(mpv, move |event| {
         handle.state::<Session>().on_event(&core, &event);
         handle.state::<Discord>().on_event(&event);
+        room::on_event(&handle.state::<Rooms>(), &event);
         handle.emit("player", event).is_ok()
     })?);
     let handle = app.handle().clone();
