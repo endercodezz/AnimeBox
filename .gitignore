@@ -22,8 +22,7 @@ frontend/*.local
 *.part
 
 # Projects for study
-/.references/*
-!/.references/.gitkeep
+/.references/
 
 # Logs and diagnostics
 *.log
