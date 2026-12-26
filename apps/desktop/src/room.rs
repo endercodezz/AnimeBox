@@ -1,9 +1,12 @@
 //! Комната управляет плеером, а плеер рассказывает ей, что с ним происходит.
 
-use animebox_together::{Rooms, Screen};
+use animebox_together::{Event, Rooms, Screen};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::player::{Player, PlayerEvent};
+use crate::{
+    discord::Discord,
+    player::{Player, PlayerEvent},
+};
 
 struct Window(AppHandle);
 
@@ -34,6 +37,14 @@ impl Screen for Window {
 pub fn rooms(app: &AppHandle) -> Rooms {
     let window = app.clone();
     Rooms::new(Window(app.clone()), move |event| {
+        let company = match &event {
+            Event::State { view } => Some(view.members.len()),
+            Event::Closed { .. } => Some(0),
+            Event::Chat { .. } => None,
+        };
+        if let (Some(company), Some(discord)) = (company, window.try_state::<Discord>()) {
+            discord.company(company);
+        }
         let _ = window.emit("room", event);
     })
 }

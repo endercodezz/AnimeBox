@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { message, type Hit, type List, type RoomView, type SourceResult } from './api'
 
+const places = ['search', 'lists', 'together', 'library', 'downloads', 'settings'] as const
+
+/** Раздел по адресу. На странице тайтла и в плеере — `null`: они рассказывают о себе сами. */
+export function placeOf(pathname: string): 'home' | (typeof places)[number] | null {
+  const name = pathname.split('/')[1]
+  return name ? (places.find((place) => place === name) ?? null) : 'home'
+}
+
 export function clock(seconds: number): string {
   const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
   const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]

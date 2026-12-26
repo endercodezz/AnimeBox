@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, message, type Episode, type List, type Title } from '../api'
 import { useJobs } from '../jobs'
 import { clock, episodes, finished, listNames, nextEpisode, useLoad } from '../lib'
 import { watchLink } from '../links'
+import { showPlace } from '../presence'
 import { useArt } from '../stage'
 import { Button, Empty, Failure, Icon, Name, Select, Spinner, useToast } from '../ui'
 
@@ -34,6 +35,7 @@ function Details({ title, reload }: { title: Title; reload: () => void }) {
   const { jobs } = useJobs()
   const toast = useToast()
   useArt(title.poster)
+  useEffect(() => showPlace({ kind: 'title', title: title.title, poster: title.poster }), [title.title, title.poster])
 
   const toggle = (number: number) =>
     setSelected((old) => (old?.includes(number) ? old.filter((n) => n !== number) : [...(old ?? []), number]))

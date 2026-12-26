@@ -11,9 +11,10 @@ use tauri_plugin_dialog::DialogExt;
 use tokio::io::AsyncReadExt;
 
 use crate::{
-    discord::{Discord, Watching},
+    discord::{Discord, Place, Watching},
     player::{Media, Player},
     session::Session,
+    update::{self, Updates},
 };
 
 /// Ошибка — готовый текст для пользователя.
@@ -257,6 +258,12 @@ pub fn discord_available() -> bool {
     Discord::available()
 }
 
+/// Чем человек занят вне плеера.
+#[tauri::command]
+pub fn show_place(discord: State<'_, Discord>, place: Place) {
+    discord.place(place);
+}
+
 /// Хост выравнивает всех по своему времени. `false` — не вышло: серия ещё не открыта или мы не хост.
 #[tauri::command]
 pub fn gather(rooms: State<'_, Rooms>) -> bool {
@@ -336,8 +343,9 @@ pub async fn pick_pass(app: AppHandle) -> Answer<Option<String>> {
 }
 
 #[tauri::command]
-pub fn leave_room(rooms: State<'_, Rooms>) {
+pub fn leave_room(rooms: State<'_, Rooms>, discord: State<'_, Discord>) {
     rooms.leave();
+    discord.company(0);
 }
 
 #[tauri::command]
@@ -378,6 +386,30 @@ pub async fn import_old(app: AppHandle, core: State<'_, Core>, folder: String) -
     allow_posters(&app, &core.settings().map_err(text)?);
     allow_saved_posters(&app, &core);
     Ok(done)
+}
+
+#[derive(serde::Serialize)]
+pub struct Program {
+    version: String,
+    /// `None` — эта сборка сама не обновляется.
+    update: Option<update::State>,
+}
+
+#[tauri::command]
+pub fn update_state(app: AppHandle, updates: State<'_, Updates>) -> Program {
+    Program { version: app.package_info().version.to_string(), update: updates.state() }
+}
+
+/// О ходе проверки рассказывают события `update`.
+#[tauri::command]
+pub async fn check_update(app: AppHandle, updates: State<'_, Updates>) -> Answer<()> {
+    updates.check(&app).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn restart_to_update(app: AppHandle, updates: State<'_, Updates>) {
+    updates.restart(&app);
 }
 
 /// Перенесённые серии могут лежать вне выбранной папки: открываем только сами постеры.

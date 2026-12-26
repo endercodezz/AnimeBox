@@ -1,11 +1,15 @@
 import { expect, test } from 'vitest'
 import type { Hit, RoomView } from './api'
-import { clock, episodes, mergeResults, newsOf, nextEpisode, size } from './lib'
+import { clock, episodes, mergeResults, newsOf, nextEpisode, placeOf, size } from './lib'
 
 test('время, размер и числительные', () => {
   expect([clock(65), clock(3725), clock(NaN)]).toEqual(['1:05', '1:02:05', '0:00'])
   expect([size(71_000_000), size(2_140_000_000)]).toEqual(['71 МБ', '2,1 ГБ'])
   expect([1, 3, 11, 12, 21, 28].map(episodes)).toEqual(['1 серия', '3 серии', '11 серий', '12 серий', '21 серия', '28 серий'])
+})
+
+test('раздел для статуса в Discord', () => {
+  expect(['/', '/library/a%3A1', '/downloads', '/title/a%3A1', '/watch/a%3A1/2'].map(placeOf)).toEqual(['home', 'library', 'downloads', null, null])
 })
 
 test('продолжаем с недосмотренной или следующей серии', () => {

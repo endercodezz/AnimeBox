@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod dist;
+mod manifest;
 mod notes;
 mod smoke;
 mod verify;
@@ -29,6 +30,8 @@ enum Args {
     },
     /// Запустить собранную программу в пустой папке и дождаться окна и видео.
     Smoke { program: PathBuf },
+    /// Подписать пакеты в папке и записать `latest.json` для обновления.
+    Manifest { folder: PathBuf },
     /// Описание релиза из CHANGELOG.md.
     ReleaseNotes,
 }
@@ -41,6 +44,7 @@ fn main() -> Result<()> {
         Args::Dist { ffmpeg } => dist::run(&ffmpeg)?,
         Args::Verify { packages } => verify::run(&packages)?,
         Args::Smoke { program } => smoke::run(&program)?,
+        Args::Manifest { folder } => manifest::run(&folder)?,
         Args::ReleaseNotes => print!("{}", notes::run()?),
     }
     Ok(())

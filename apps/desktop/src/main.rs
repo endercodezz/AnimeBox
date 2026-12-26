@@ -6,6 +6,7 @@ mod output;
 mod player;
 mod room;
 mod session;
+mod update;
 
 use std::path::PathBuf;
 
@@ -17,6 +18,7 @@ use player::Player;
 use session::Session;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, async_runtime, webview::PageLoadEvent};
 use tokio::sync::broadcast::error::RecvError;
+use update::Updates;
 
 fn main() -> anyhow::Result<()> {
     let mut builder = tauri::Builder::default();
@@ -31,6 +33,7 @@ fn main() -> anyhow::Result<()> {
     }
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_page_load(|_, page| {
             if page.event() == PageLoadEvent::Finished {
                 tracing::info!("интерфейс загружен");
@@ -66,6 +69,7 @@ fn main() -> anyhow::Result<()> {
             commands::settings,
             commands::save_settings,
             commands::discord_available,
+            commands::show_place,
             commands::room,
             commands::lobbies,
             commands::gather,
@@ -79,16 +83,22 @@ fn main() -> anyhow::Result<()> {
             commands::diagnostics,
             commands::pick_folder,
             commands::import_old,
+            commands::update_state,
+            commands::check_update,
+            commands::restart_to_update,
         ])
         .build(tauri::generate_context!())?
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
+        .run(|app, event| match event {
+            RunEvent::ExitRequested { .. } => app.state::<Updates>().closing(),
+            RunEvent::Exit => {
                 let core = app.state::<Core>();
                 app.state::<Session>().next_turn(&core, || ());
                 app.state::<Rooms>().leave();
                 app.state::<Player>().quit();
                 async_runtime::block_on(core.shutdown());
+                app.state::<Updates>().install(core.settings().ok());
             }
+            _ => {}
         });
     Ok(())
 }
@@ -96,6 +106,7 @@ fn main() -> anyhow::Result<()> {
 fn setup(app: &mut App) -> anyhow::Result<()> {
     let paths = paths(app.handle())?;
     start_log(&paths)?;
+    app.manage(Updates::new(app.handle(), &paths.data));
     let core = async_runtime::block_on(async { Core::open(paths) })?;
     commands::allow_posters(app.handle(), &core.settings()?);
     commands::allow_saved_posters(app.handle(), &core);
@@ -105,6 +116,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     app.manage(Discord::new(&core.settings()?));
     app.manage(room::rooms(app.handle()));
     forward_core_events(app.handle().clone(), &core);
+    update::watch(app.handle().clone());
 
     let window = app.get_webview_window("main").context("в tauri.conf.json нет окна main")?;
     let mpv = output::create(&window)?;

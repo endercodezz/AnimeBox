@@ -152,13 +152,26 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Tauri CLI
+        working-directory: frontend
+        run: npm ci
+
       - name: Check the tag and the packages
         id: meta
+        env:
+          # Ключ, которым программа проверяет обновления. Потеряем его — обновления остановятся.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
           version=$(cargo xtask version)
           test "$GITHUB_REF_NAME" = "v$version" || { echo "Тег $GITHUB_REF_NAME не совпадает с версией $version" >&2; exit 1; }
           cargo xtask verify packages/AnimeBox-$version-{Windows-x64-setup.exe,Windows-x64.zip,Linux-x64.AppImage}
           cargo xtask release-notes > notes.md
+          cargo xtask manifest packages
           (cd packages && sha256sum AnimeBox-* | tee SHA256SUMS.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 

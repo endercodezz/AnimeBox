@@ -115,7 +115,17 @@ export type Settings = {
   discord_hide: boolean
   room_pass: string
   room_name: string
+  auto_update: boolean
 }
+/** Где человек сейчас. Названия совпадают с `Place` в `discord.rs`. */
+export type Place =
+  | { kind: 'home' | 'search' | 'lists' | 'together' | 'library' | 'settings' | 'idle' }
+  | { kind: 'downloads'; active: number }
+  | { kind: 'title'; title: string; poster: string | null }
+export type UpdateState =
+  | { kind: 'unknown' | 'checking' | 'latest' | 'failed' }
+  | { kind: 'loading'; version: string; percent: number }
+  | { kind: 'ready'; version: string }
 export type RoomView = {
   server: string
   code: string
@@ -198,6 +208,7 @@ export const api = {
   checkSource: (id: string) => call<Checked>('check_source', { id }),
   diagnostics: () => call<string>('diagnostics'),
   discordAvailable: () => call<boolean>('discord_available'),
+  showPlace: (place: Place) => call<void>('show_place', { place }),
   room: () => call<RoomView | null>('room'),
   pickPass: () => call<string | null>('pick_pass'),
   openPass: (file: string, password: string) => call<void>('open_pass', { file, password }),
@@ -207,6 +218,9 @@ export const api = {
   leaveRoom: () => call<void>('leave_room'),
   say: (text: string) => call<void>('say', { text }),
   pickFolder: () => call<string | null>('pick_folder'),
+  program: () => call<{ version: string; update: UpdateState | null }>('update_state'),
+  checkUpdate: () => call<void>('check_update'),
+  restartToUpdate: () => call<void>('restart_to_update'),
   importOld: (folder: string) => call<Imported>('import_old', { folder }),
 }
 
@@ -227,6 +241,7 @@ function listen<T>(name: string, handler: (payload: T) => void): () => void {
 
 export const onCore = (handler: (event: CoreEvent) => void) => listen('core', handler)
 export const onRoom = (handler: (event: RoomEvent) => void) => listen('room', handler)
+export const onUpdate = (handler: (state: UpdateState) => void) => listen('update', handler)
 export function onPlayer(handler: (event: PlayerEvent) => void): () => void {
   if (inApp) return listen('player', handler)
   // В обычном браузере видео нет: показываем плеер так, будто серия уже играет.

@@ -30,6 +30,8 @@ pub struct Settings {
     pub room_pass: String,
     /// Имя, которое видят друзья.
     pub room_name: String,
+    /// Скачивать новые версии и ставить их при выходе.
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -50,6 +52,7 @@ impl Default for Settings {
             discord_hide: false,
             room_pass: String::new(),
             room_name: String::new(),
+            auto_update: true,
         }
     }
 }

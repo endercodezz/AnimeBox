@@ -95,6 +95,7 @@ let settings: Settings = {
   discord_hide: false,
   room_pass: 'animebox:anime.example.org/пример',
   room_name: 'Аня',
+  auto_update: true,
 }
 
 export function fake(command: string, args: Record<string, unknown>): unknown {
@@ -105,6 +106,8 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
         { source: 'yummy', label: 'Yummy Anime', hits: hits.slice(0, 2).map((h) => ({ ...h, id: h.id.replace('animego', 'yummy') })), error: null },
         { source: 'animevost', label: 'AnimeVost', hits: [], error: 'сайт не отвечает' },
       ]
+    case 'update_state':
+      return { version: '3.0.0', update: { kind: 'ready', version: '3.0.1' } }
     case 'discover':
       return ['Новые серии', 'Лучшее из того, что выходит'].map((name, i) => ({
         name,

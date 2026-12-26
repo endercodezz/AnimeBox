@@ -17,6 +17,7 @@ serde_json = "1"
 tauri = { version = "2.13", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.14", default-features = false }
 tokio = { version = "1", features = ["fs", "io-util", "sync"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
@@ -28,5 +29,11 @@ gtk = "0.19"
 libc = "0.2"
 libloading = "0.8"
 
+[target."cfg(windows)".dependencies]
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
 [build-dependencies]
 tauri-build = "2"
+
+[dev-dependencies]
+tempfile = "3"

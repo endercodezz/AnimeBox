@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { api, message, type Checked, type Imported, type Settings } from '../api'
+import { api, message, type Checked, type Imported, type Settings, type UpdateState } from '../api'
 import { episodes, useLoad } from '../lib'
+import { useUpdate } from '../update'
 import { Button, Failure, Line, Select, Spinner, Tabs, useToast } from '../ui'
 
 type Section = 'watch' | 'downloads' | 'sources' | 'app'
@@ -66,12 +67,61 @@ function Discord({ saved, save }: { saved: Settings; save: (change: Partial<Sett
   return (
     <section>
       <h2>Discord</h2>
-      <Line title="Показывать в профиле, что я смотрю" note="Название, серия и озвучка видны друзьям, пока открыт плеер. Discord должен быть запущен">
+      <Line title="Показывать в профиле, что я делаю" note="Друзья видят серию и озвучку, а вне плеера — раздел, в котором вы сейчас. Discord должен быть запущен">
         <input type="checkbox" checked={saved.discord} onChange={(e) => save({ discord: e.target.checked })} />
       </Line>
       {saved.discord && (
-        <Line title="Скрывать название" note="Друзья увидят только, что вы смотрите аниме в AnimeBox">
+        <Line title="Скрывать название" note="Друзья не узнают, какое аниме вы смотрите или выбираете">
           <input type="checkbox" checked={saved.discord_hide} onChange={(e) => save({ discord_hide: e.target.checked })} />
+        </Line>
+      )}
+    </section>
+  )
+}
+
+function updateNote(state: UpdateState | null, automatic: boolean): string {
+  switch (state?.kind) {
+    case undefined:
+      return 'Эта сборка сама не обновляется'
+    case 'unknown':
+      return 'Новую версию ещё не искали'
+    case 'checking':
+      return 'Ищем новую версию…'
+    case 'latest':
+      return 'Это последняя версия'
+    case 'failed':
+      return 'Не удалось обновить. Проверьте сеть и попробуйте ещё раз'
+    case 'loading':
+      return `Скачиваем ${state.version}: ${state.percent}%`
+    case 'ready':
+      return automatic ? `Версия ${state.version} скачана и встанет, когда вы закроете программу` : `Версия ${state.version} скачана`
+  }
+}
+
+function Update({ automatic, save }: { automatic: boolean; save: (change: Partial<Settings>) => void }) {
+  const { version, state } = useUpdate()
+  const toast = useToast()
+  const run = (action: () => Promise<void>) => () => void action().catch((error) => toast(message(error)))
+  return (
+    <section>
+      <div className="setting">
+        <span role="status">
+          <b>AnimeBox {version}</b>
+          <small className="muted">{updateNote(state, automatic)}</small>
+        </span>
+        {state?.kind === 'ready' ? (
+          <Button onClick={run(api.restartToUpdate)}>Перезапустить</Button>
+        ) : (
+          state && (
+            <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(api.checkUpdate)}>
+              Проверить
+            </Button>
+          )
+        )}
+      </div>
+      {state && (
+        <Line title="Обновляться автоматически" note="Новая версия скачается в фоне">
+          <input type="checkbox" checked={automatic} onChange={(e) => save({ auto_update: e.target.checked })} />
         </Line>
       )}
     </section>
@@ -196,6 +246,7 @@ function Form({ start }: { start: Settings }) {
         {part === 'sources' && <Sources disabled={saved.disabled} change={(disabled) => save({ disabled })} />}
         {part === 'app' && (
           <>
+            <Update automatic={saved.auto_update} save={save} />
             <section>
               <Line title="Прокси" note="http:// или socks5://. Видео через socks5 не пойдёт">
                 <input value={proxy} placeholder="Не используется" onChange={(e) => setProxy(e.target.value)} onBlur={() => save({ proxy: proxy.trim() || null })} />

@@ -23,5 +23,12 @@
   "bundle": { "active": true, "targets": ["nsis", "appimage"], "icon": ["icons/icon.png", "icons/icon.ico"],
     "category": "Video", "shortDescription": "Аниме: поиск, просмотр и загрузка серий",
     "windows": { "nsis": { "languages": ["Russian", "English"] } }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/endercodezz/AnimeBox/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM4NTZDQzA5MjI2RDAwMkYKUldRdkFHMGlDY3hXeUx3RFQzQjZOV2Jhd0xvampRR3U2V2NmY0M0Y0pxeGNNTGxZK0dGQWVkb3AK",
+      "requireSignedVersion": true
+    }
   }
 }

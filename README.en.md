@@ -24,8 +24,8 @@ are regular files on your disk. The interface is in Russian.
 - **Steam Deck compression** makes downloaded episodes smaller.
 - **Watch together**: shared episode, pause and seeking, plus chat. One person runs the server
   ([guide in Russian](docs/SERVER.md)), the others only need the `.animebox` file and its password.
-- **Discord status** shows the title, episode, voiceover and poster in your profile while you watch. It is off by default,
-  and the title can be hidden.
+- **Discord status** shows the title, episode, voiceover and poster in your profile while you watch, and what you
+  are doing the rest of the time. It is off by default, and the title can be hidden.
 
 ### Sources
 
@@ -47,7 +47,10 @@ Packages are on the [releases page](https://github.com/endercodezz/AnimeBox/rele
 | Windows 10 and 11 | `…-Windows-x64-setup.exe` installer, or `…-Windows-x64.zip` without installation |
 | Linux, Steam Deck | `…-Linux-x64.AppImage`: allow it to run in the file properties, then open it |
 
-Windows may show a SmartScreen warning because the packages are not signed. Files can be checked against
+After that AnimeBox updates itself: it downloads a new version in the background and installs it when you close the
+program. You can turn this off in **Настройки → Приложение** (Settings → App).
+
+Windows may show a SmartScreen warning because the packages have no certificate. Files can be checked against
 `SHA256SUMS.txt`. There is no 3.0 for macOS; 2.0 remains available there.
 
 ## Moving from 1.x and 2.0

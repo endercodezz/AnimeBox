@@ -15,9 +15,11 @@ import { SettingsPage } from './pages/Settings'
 import { TitlePage } from './pages/Title'
 import { TogetherPage } from './pages/Together'
 import { WatchPage } from './pages/Watch'
+import { Presence } from './presence'
 import { RoomProvider } from './room'
 import { Stage } from './stage'
-import { Icon, IconButton, ToastProvider, type IconName } from './ui'
+import { Icon, IconButton, ToastProvider, useToast, type IconName } from './ui'
+import { useUpdate } from './update'
 
 const sections: { to: string; name: string; icon: IconName }[] = [
   { to: '/', name: 'Главная', icon: 'home' },
@@ -51,7 +53,22 @@ function Dock() {
   )
 }
 
+let announced = ''
+
+/** Один раз говорит, что обновление скачано. В плеере молчит: он не внутри `Shell`. */
+function useUpdateNews() {
+  const { state } = useUpdate()
+  const toast = useToast()
+  const ready = state?.kind === 'ready' ? state.version : ''
+  useEffect(() => {
+    if (!ready || announced === ready) return
+    announced = ready
+    toast(`AnimeBox ${ready} скачан. Перезапустить можно в настройках`)
+  }, [ready, toast])
+}
+
 function Shell() {
+  useUpdateNews()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   useEffect(() => void window.scrollTo(0, 0), [pathname])
@@ -86,6 +103,7 @@ createRoot(document.getElementById('root')!).render(
     <ToastProvider>
       <JobsProvider>
         <HashRouter>
+          <Presence />
           <RoomProvider>
             <Routes>
               <Route path="/watch/:id/:number" element={<WatchPage />} />

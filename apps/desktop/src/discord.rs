@@ -11,6 +11,7 @@ use discord_rich_presence::{
     DiscordIpc, DiscordIpcClient,
     activity::{Activity, ActivityType, Assets, Button, StatusDisplayType, Timestamps},
 };
+use serde::Deserialize;
 
 use crate::player::PlayerEvent;
 
@@ -24,10 +25,14 @@ const ICON: &str = "https://raw.githubusercontent.com/endercodezz/AnimeBox/29661
 const PAUSE_BETWEEN: Duration = Duration::from_secs(4);
 /// Перемотки и смена серии идут подряд: ждём, чем кончится.
 const SETTLE: Duration = Duration::from_secs(1);
+/// Так часто проверяем, не затянулась ли пауза, когда в профиле уже всё верно.
+const CALM: Duration = Duration::from_secs(5);
 /// Discord могли закрыть или открыть снова.
 const REFRESH: Duration = Duration::from_secs(30);
 /// Столько секунд на паузе — и человек уже не смотрит.
 const PAUSED_TOO_LONG: f64 = 300.0;
+/// Столько секунд бездействия — и статус пора убрать: программу просто не закрыли.
+const GONE: f64 = 3600.0;
 /// На сколько секунд может разойтись время, прежде чем его поправить.
 const DRIFT: f64 = 3.0;
 
@@ -40,8 +45,29 @@ pub struct Watching {
     pub voice: String,
 }
 
+/// Чем человек занят вне плеера.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Place {
+    Home,
+    Search,
+    Lists,
+    Together,
+    Library,
+    Downloads { active: usize },
+    Settings,
+    Title { title: String, poster: Option<String> },
+    Idle,
+}
+
 enum Message {
-    Settings { enabled: bool, hide: bool },
+    Place(Place),
+    /// Сколько человек в лобби вместе с нами.
+    Company(usize),
+    Settings {
+        enabled: bool,
+        hide: bool,
+    },
     Start(Watching),
     Speed(f64),
     Player(PlayerEvent),
@@ -66,6 +92,14 @@ impl Discord {
 
     pub fn configure(&self, settings: &Settings) {
         self.send(Message::Settings { enabled: settings.discord, hide: settings.discord_hide });
+    }
+
+    pub fn place(&self, place: Place) {
+        self.send(Message::Place(place));
+    }
+
+    pub fn company(&self, people: usize) {
+        self.send(Message::Company(people));
     }
 
     pub fn start(&self, watching: Watching) {
@@ -95,12 +129,14 @@ impl Discord {
 /// То, что видно в профиле.
 #[derive(Clone, Debug, PartialEq)]
 struct Card {
-    /// `None`, если название скрыто.
+    /// Первая строка: аниме или занятие. `None`, если название скрыто.
     title: Option<String>,
     state: Option<String>,
     poster: Option<String>,
-    /// Начало и конец серии на часах, в миллисекундах.
-    span: Option<(i64, i64)>,
+    /// Начало и конец серии на часах, в миллисекундах. Без конца Discord показывает, сколько прошло.
+    span: Option<(i64, Option<i64>)>,
+    /// В первой строке — аниме. Тогда в списке друзей видно его, а не программу.
+    anime: bool,
 }
 
 #[derive(Default)]
@@ -109,6 +145,10 @@ struct Tracker {
     hide: bool,
     speed: Option<f64>,
     video: Option<Video>,
+    place: Option<Place>,
+    /// С какой секунды на часах человек вне плеера или бездействует.
+    since: f64,
+    company: usize,
 }
 
 struct Video {
@@ -130,7 +170,21 @@ impl Tracker {
             Message::Start(about) => {
                 self.video = Some(Video { about, duration: 0.0, started: false, paused: None, anchor: None });
             }
-            Message::Stop => self.video = None,
+            Message::Stop => {
+                if self.video.take().is_some() {
+                    self.since = now;
+                }
+            }
+            Message::Place(place) => {
+                let idle = |place: &Option<Place>| *place == Some(Place::Idle);
+                let place = Some(place);
+                // Переход между разделами время не сбрасывает.
+                if self.place.is_none() || idle(&self.place) != idle(&place) {
+                    self.since = now;
+                }
+                self.place = place;
+            }
+            Message::Company(people) => self.company = people,
             Message::Speed(speed) => {
                 self.speed = Some(speed);
                 if let Some(video) = &mut self.video {
@@ -162,30 +216,78 @@ impl Tracker {
     }
 
     fn card(&self, now: f64) -> Option<Card> {
-        let video = self.video.as_ref().filter(|video| self.enabled && video.started)?;
-        if video.paused.is_some_and(|since| now - since > PAUSED_TOO_LONG) {
+        if !self.enabled {
             return None;
+        }
+        let Some(video) = self.video.as_ref().filter(|video| video.started) else {
+            return self.menu(self.place.as_ref()?, self.since, now);
+        };
+        if let Some(since) = video.paused.filter(|since| now - since > PAUSED_TOO_LONG) {
+            return self.menu(&Place::Idle, since, now);
         }
         // Полоса в Discord идёт с обычной скоростью, поэтому на другой скорости серия для него короче.
         let span =
             video.anchor.filter(|_| video.paused.is_none() && video.duration > 0.0).map(|(at, time)| {
                 let start = at - time / self.speed();
                 let end = start + video.duration / self.speed();
-                ((start * 1000.0) as i64, (end * 1000.0) as i64)
+                ((start * 1000.0) as i64, Some((end * 1000.0) as i64))
             });
         let pause = video.paused.map(|_| "На паузе".to_owned());
         if self.hide {
-            return Some(Card { title: None, state: pause, poster: None, span });
+            let state = [pause, self.together()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            let state = Some(state).filter(|state| !state.is_empty());
+            return Some(Card { title: None, state, poster: None, span, anime: false });
         }
         let voice = Some(video.about.voice.clone()).filter(|voice| !voice.is_empty());
-        let state = [Some(format!("Серия {}", video.about.number)), pause.or(voice)];
+        let state = [Some(format!("Серия {}", video.about.number)), pause.or(voice), self.together()];
         Some(Card {
             title: Some(fit(&video.about.title)),
             state: Some(fit(&state.into_iter().flatten().collect::<Vec<_>>().join(" · "))),
-            poster: video.about.poster.clone().filter(|url| url.len() <= 256 && is_public_url(url)),
+            poster: shown_poster(video.about.poster.as_ref()),
             span,
+            anime: true,
         })
     }
+
+    fn menu(&self, place: &Place, since: f64, now: f64) -> Option<Card> {
+        if *place == Place::Idle && now - since > GONE {
+            return None;
+        }
+        let (mut anime, mut poster) = (None, None);
+        let doing = match place {
+            Place::Home => "Выбирает, что посмотреть".to_owned(),
+            Place::Search => "Ищет аниме".to_owned(),
+            Place::Lists => "Разбирает свои списки".to_owned(),
+            Place::Together => "Собирает друзей на просмотр".to_owned(),
+            Place::Library => "Смотрит, что есть на диске".to_owned(),
+            Place::Downloads { active: 0 } => "Смотрит загрузки".to_owned(),
+            Place::Downloads { active } => format!("Скачивает серии: {active}"),
+            Place::Settings => "Копается в настройках".to_owned(),
+            Place::Title { .. } if self.hide => "Выбирает серию".to_owned(),
+            Place::Title { title, poster: url } => {
+                (anime, poster) = (Some(fit(title)), shown_poster(url.as_ref()));
+                "Выбирает серию".to_owned()
+            }
+            Place::Idle => "Бездействует".to_owned(),
+        };
+        let state = [anime.as_ref().map(|_| doing.clone()), self.together()];
+        let state = state.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        Some(Card {
+            anime: anime.is_some(),
+            title: Some(anime.unwrap_or(doing)),
+            state: Some(state).filter(|state| !state.is_empty()),
+            poster,
+            span: Some(((since * 1000.0) as i64, None)),
+        })
+    }
+
+    fn together(&self) -> Option<String> {
+        (self.company > 1).then(|| format!("В лобби: {}", self.company))
+    }
+}
+
+fn shown_poster(url: Option<&String>) -> Option<String> {
+    url.filter(|url| url.len() <= 256 && is_public_url(url)).cloned()
 }
 
 /// Discord принимает строки от 2 до 128 знаков.
@@ -209,7 +311,7 @@ fn run(application: &str, messages: &Receiver<Message>) {
         let message = if wanted.is_none() && shown.is_none() && tracker.video.is_none() {
             messages.recv().map_err(|_| RecvTimeoutError::Disconnected)
         } else {
-            messages.recv_timeout(Duration::from_millis(500))
+            messages.recv_timeout(if wanted == shown { CALM } else { Duration::from_millis(500) })
         };
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
         match message {
@@ -272,14 +374,19 @@ fn activity(card: &Card) -> Activity<'_> {
         .assets(assets)
         .buttons(vec![Button::new("Скачать AnimeBox", SITE)]);
     if let Some(title) = &card.title {
-        // Так в списке друзей видно название аниме, а не программы.
-        activity = activity.details(title).status_display_type(StatusDisplayType::Details);
+        activity = activity.details(title);
+    }
+    if card.anime {
+        activity = activity.status_display_type(StatusDisplayType::Details);
     }
     if let Some(state) = &card.state {
         activity = activity.state(state);
     }
     if let Some((start, end)) = card.span {
-        activity = activity.timestamps(Timestamps::new().start(start).end(end));
+        activity = activity.timestamps(match end {
+            Some(end) => Timestamps::new().start(start).end(end),
+            None => Timestamps::new().start(start),
+        });
     }
     activity
 }
@@ -320,11 +427,11 @@ mod tests {
         let card = tracker.card(1000.0).unwrap();
         assert_eq!(card.title.as_deref(), Some("Врата Штейна"));
         assert_eq!(card.state.as_deref(), Some("Серия 1 · СВ-Дубль"));
-        assert_eq!(card.span, Some((900_000, 2_300_000)));
+        assert_eq!(card.span, Some((900_000, Some(2_300_000))));
         time(&mut tracker, 110.0, 1010.0);
         assert_eq!(tracker.card(1010.0).as_ref(), Some(&card), "обычный ход времени ничего не меняет");
         time(&mut tracker, 700.0, 1011.0);
-        assert_eq!(tracker.card(1011.0).unwrap().span, Some((311_000, 1_711_000)), "перемотка видна");
+        assert_eq!(tracker.card(1011.0).unwrap().span, Some((311_000, Some(1_711_000))), "перемотка видна");
     }
 
     #[test]
@@ -333,18 +440,19 @@ mod tests {
         tracker.apply(Message::Speed(2.0), 1000.0);
         time(&mut tracker, 100.0, 1000.0);
         let card = tracker.card(1000.0);
-        assert_eq!(card.as_ref().unwrap().span, Some((950_000, 1_650_000)));
+        assert_eq!(card.as_ref().unwrap().span, Some((950_000, Some(1_650_000))));
         time(&mut tracker, 200.0, 1050.0);
         assert_eq!(tracker.card(1050.0), card);
     }
 
     #[test]
-    fn long_pause_clears_the_status() {
+    fn long_pause_is_idleness() {
         let mut tracker = playing(false);
         tracker.apply(Message::Player(PlayerEvent::Pause { value: true }), 1100.0);
         let card = tracker.card(1101.0).unwrap();
         assert_eq!((card.state.as_deref(), card.span), (Some("Серия 1 · На паузе"), None));
-        assert_eq!(tracker.card(1401.0), None);
+        assert_eq!(tracker.card(1401.0).unwrap().title.as_deref(), Some("Бездействует"));
+        assert_eq!(tracker.card(1100.0 + GONE + 1.0), None);
         tracker.apply(Message::Player(PlayerEvent::Pause { value: false }), 1500.0);
         time(&mut tracker, 200.0, 1500.0);
         assert!(tracker.card(1500.0).unwrap().span.is_some());
@@ -360,6 +468,31 @@ mod tests {
         tracker.apply(Message::Settings { enabled: true, hide: false }, 1000.0);
         tracker.apply(Message::Stop, 1000.0);
         assert_eq!(tracker.card(1000.0), None);
+    }
+
+    #[test]
+    fn menu_is_shown_outside_the_player() {
+        let mut tracker = Tracker::default();
+        let seen = |tracker: &Tracker, now| {
+            let card = tracker.card(now).unwrap();
+            (card.title.unwrap(), card.state, card.span.unwrap().0 / 1000)
+        };
+        tracker.apply(Message::Place(Place::Home), 100.0);
+        assert_eq!(tracker.card(100.0), None, "статус выключен");
+        tracker.apply(Message::Settings { enabled: true, hide: false }, 100.0);
+        assert_eq!(seen(&tracker, 100.0), ("Выбирает, что посмотреть".into(), None, 100));
+        let title = Place::Title { title: "Врата Штейна".into(), poster: None };
+        tracker.apply(Message::Place(title), 150.0);
+        tracker.apply(Message::Company(3), 150.0);
+        let state = Some("Выбирает серию · В лобби: 3".to_owned());
+        assert_eq!(seen(&tracker, 150.0), ("Врата Штейна".into(), state, 100));
+        tracker.apply(Message::Settings { enabled: true, hide: true }, 160.0);
+        assert_eq!(seen(&tracker, 160.0), ("Выбирает серию".into(), Some("В лобби: 3".into()), 100));
+        tracker.apply(Message::Place(Place::Idle), 500.0);
+        assert_eq!(seen(&tracker, 500.0).2, 500);
+        assert_eq!(tracker.card(500.0 + GONE + 1.0), None);
+        tracker.apply(Message::Place(Place::Downloads { active: 2 }), 9000.0);
+        assert_eq!(seen(&tracker, 9000.0).0, "Скачивает серии: 2");
     }
 
     #[test]
