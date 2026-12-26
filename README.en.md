@@ -11,6 +11,7 @@ are regular files on your disk. The interface is in Russian.
 
 ## Features
 
+- **What's new** on the home screen: fresh episodes, the best of what is airing, and the new season.
 - **Search** across several sites at once. If one does not respond, the others still show results.
 - **Voiceovers**: a list of those available for each episode. AnimeBox remembers the one you watched with.
 - **Player** for HEVC and MKV that resumes where you stopped, starts the next episode, and skips openings when the site

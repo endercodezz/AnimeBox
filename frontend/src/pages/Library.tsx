@@ -5,7 +5,7 @@ import { useJobs } from '../jobs'
 import { episodes, finished, nextEpisode, plural, size, useLoad } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
 import { useArt } from '../stage'
-import { Bar, Button, Empty, Failure, Icon, IconButton, Name, Poster, Spinner, useToast } from '../ui'
+import { Bar, Button, Empty, Failure, Icon, IconButton, Name, Poster, Select, Spinner, useToast } from '../ui'
 
 const orders = {
   recent: { name: 'Сначала новые', compare: () => 0 },
@@ -19,7 +19,6 @@ const clean = (text: string) => text.toLowerCase().replaceAll('ё', 'е')
 export function LibraryPage() {
   const { libraryTurn } = useJobs()
   const { data, error, reload } = useLoad(api.library, libraryTurn)
-  const [hovered, setHovered] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
   const [fresh, setFresh] = useState(false)
   const [order, setOrder] = useState<Order>(() => {
@@ -32,7 +31,6 @@ export function LibraryPage() {
   const shown = (data ?? [])
     .filter((title) => clean(title.title).includes(clean(filter.trim())) && (!fresh || title.episodes.some((episode) => !finished(episode))))
     .sort(orders[order].compare)
-  useArt(hovered ?? (shown.length ? savedPoster(shown[0]) : undefined))
 
   async function rescan() {
     setScanning(true)
@@ -74,26 +72,21 @@ export function LibraryPage() {
         <button type="button" className="chip" aria-pressed={fresh} onClick={() => setFresh(!fresh)}>
           Непросмотренные
         </button>
-        <select
-          aria-label="Порядок"
+        <Select
+          label="Порядок"
           value={order}
-          onChange={(e) => {
-            setOrder(e.target.value as Order)
-            localStorage.setItem('order', e.target.value)
+          onChange={(value) => {
+            setOrder(value)
+            localStorage.setItem('order', value)
           }}
-        >
-          {Object.entries(orders).map(([value, { name }]) => (
-            <option key={value} value={value}>
-              {name}
-            </option>
-          ))}
-        </select>
+          options={(Object.keys(orders) as Order[]).map((value) => ({ value, name: orders[value].name }))}
+        />
         {scan}
       </div>
       {!shown.length && <p className="muted">Ничего не подошло. Измените название или снимите отбор.</p>}
       <div className="grid">
         {shown.map((title) => (
-          <Link key={title.id} className="card" to={savedLink(title.id)} onMouseEnter={() => setHovered(savedPoster(title))} onFocus={() => setHovered(savedPoster(title))}>
+          <Link key={title.id} className="card" to={savedLink(title.id)}>
             <Poster src={savedPoster(title)} title={title.title} />
             <h3>{title.title}</h3>
             <p className="muted">
@@ -114,7 +107,7 @@ export function SavedTitlePage() {
   const toast = useToast()
   const [deleting, setDeleting] = useState<number | null>(null)
   const title = data?.find((item) => item.id === id)
-  useArt(title && savedPoster(title), true)
+  useArt(title && savedPoster(title))
   if (error) return <Failure text={error} retry={reload} />
   if (!data) return <Spinner />
   if (!title)
@@ -141,7 +134,7 @@ export function SavedTitlePage() {
           Все серии на сайте
         </Link>
       </div>
-      <section className="glass panel list">
+      <section className="panel list">
         {title.episodes.map((episode) => (
           <div key={episode.number} className="list-item">
             <b className="number">{episode.number}</b>

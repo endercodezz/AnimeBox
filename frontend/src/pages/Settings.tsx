@@ -1,18 +1,30 @@
-import { useState, type ReactNode } from 'react'
+import { isValidElement, useState, type ReactNode } from 'react'
 import { api, message, type Checked, type Imported, type Settings } from '../api'
 import { episodes, useLoad } from '../lib'
-import { useArt } from '../stage'
-import { Button, Failure, Spinner, useToast } from '../ui'
+import { Button, Failure, Select, Spinner, Tabs, useToast } from '../ui'
 
-const Line = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (
-  <label className="setting">
-    <span>
-      <b>{title}</b>
-      {note && <small className="muted">{note}</small>}
-    </span>
-    {children}
-  </label>
-)
+type Section = 'watch' | 'downloads' | 'sources' | 'app'
+const parts: { value: Section; name: string }[] = [
+  { value: 'watch', name: 'Просмотр' },
+  { value: 'downloads', name: 'Загрузки' },
+  { value: 'sources', name: 'Источники' },
+  { value: 'app', name: 'Приложение' },
+]
+const heights = (list: number[]) => list.map((value) => ({ value, name: `${value}p` }))
+
+function Line({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  // Подпись списка не делаем `label`: щелчок по пункту снова открыл бы список.
+  const Box = isValidElement(children) && children.type === 'input' ? 'label' : 'div'
+  return (
+    <Box className="setting">
+      <span>
+        <b>{title}</b>
+        {note && <small className="muted">{note}</small>}
+      </span>
+      {children}
+    </Box>
+  )
+}
 
 /** Перенесённое из 2.0 значение может не входить в список. */
 const options = (usual: number[], current: number) => (usual.includes(current) ? usual : [...usual, current])
@@ -101,9 +113,9 @@ function Form({ start }: { start: Settings }) {
   const [proxy, setProxy] = useState(start.proxy ?? '')
   const [solid, setSolid] = useState(localStorage.getItem('solid') === 'true')
   const toast = useToast()
+  const [part, setPart] = useState<Section>('watch')
   const [moving, setMoving] = useState(false)
   const [moved, setMoved] = useState<Imported | null>(null)
-  useArt(undefined)
 
   async function importOld() {
     try {
@@ -131,102 +143,93 @@ function Form({ start }: { start: Settings }) {
   }
 
   return (
-    <div className="glass panel settings">
+    <div className="settings">
       <h1>Настройки</h1>
-      <section>
-        <h2>Просмотр</h2>
-        <Line title="Качество" note="Если такого нет, возьмём ближайшее ниже">
-          <select value={saved.quality} onChange={(e) => save({ quality: Number(e.target.value) })}>
-            {[2160, 1440, 1080, 720, 480, 360].map((quality) => (
-              <option key={quality} value={quality}>
-                {quality}p
-              </option>
-            ))}
-          </select>
-        </Line>
-        <Line title="Включать следующую серию">
-          <input type="checkbox" checked={saved.autoplay} onChange={(e) => save({ autoplay: e.target.checked })} />
-        </Line>
-      </section>
-      <section>
-        <h2>Загрузки</h2>
-        <div className="setting">
-          <span>
-            <b>Папка</b>
-            <small className="muted">{saved.library}</small>
-          </span>
-          <Button onClick={() => api.pickFolder().then((library) => (library ? save({ library }) : undefined), (error) => toast(message(error)))}>Выбрать</Button>
-        </div>
-        <Line title="Серий одновременно">
-          <select value={saved.parallel} onChange={(e) => save({ parallel: Number(e.target.value) })}>
-            {[1, 2, 3, 4, 5, 6].map((count) => (
-              <option key={count}>{count}</option>
-            ))}
-          </select>
-        </Line>
-        <Line title="Сжимать для Steam Deck" note="Файлы станут меньше, но сжатие серии может идти дольше, чем загрузка">
-          <input type="checkbox" checked={saved.compress} onChange={(e) => save({ compress: e.target.checked })} />
-        </Line>
-        {saved.compress && (
+      <Tabs label="Раздел настроек" value={part} options={parts} onChange={setPart} />
+      <div className="panel" key={part}>
+        {part === 'watch' && (
+          <section>
+            <Line title="Качество" note="Если такого нет, возьмём ближайшее ниже">
+              <Select label="Качество" value={saved.quality} onChange={(quality) => save({ quality })} options={heights([2160, 1440, 1080, 720, 480, 360])} />
+            </Line>
+            <Line title="Включать следующую серию">
+              <input type="checkbox" checked={saved.autoplay} onChange={(e) => save({ autoplay: e.target.checked })} />
+            </Line>
+          </section>
+        )}
+        {part === 'downloads' && (
+          <section>
+            <div className="setting">
+              <span>
+                <b>Папка</b>
+                <small className="muted">{saved.library}</small>
+              </span>
+              <Button onClick={() => api.pickFolder().then((library) => (library ? save({ library }) : undefined), (error) => toast(message(error)))}>Выбрать</Button>
+            </div>
+            <Line title="Серий одновременно">
+              <Select label="Серий одновременно" value={saved.parallel} onChange={(parallel) => save({ parallel })} options={[1, 2, 3, 4, 5, 6].map((value) => ({ value, name: String(value) }))} />
+            </Line>
+            <Line title="Сжимать для Steam Deck" note="Файлы станут меньше, но сжатие серии может идти дольше, чем загрузка">
+              <input type="checkbox" checked={saved.compress} onChange={(e) => save({ compress: e.target.checked })} />
+            </Line>
+            {saved.compress && (
+              <>
+                <Line title="Высота кадра" note="У экрана Steam Deck — 800 точек">
+                  <Select label="Высота кадра" value={saved.compress_height} onChange={(compress_height) => save({ compress_height })} options={heights(options([1080, 720, 480], saved.compress_height))} />
+                </Line>
+                <Line title="Картинка">
+                  <Select
+                    label="Картинка"
+                    value={saved.compress_crf}
+                    onChange={(compress_crf) => save({ compress_crf })}
+                    options={options([20, 23, 28], saved.compress_crf).map((value) => ({ value, name: { 20: 'Лучше', 23: 'Обычная', 28: 'Файл меньше' }[value] ?? `CRF ${value}` }))}
+                  />
+                </Line>
+              </>
+            )}
+          </section>
+        )}
+        {part === 'sources' && <Sources disabled={saved.disabled} change={(disabled) => save({ disabled })} />}
+        {part === 'app' && (
           <>
-            <Line title="Высота кадра" note="У экрана Steam Deck — 800 точек">
-              <select value={saved.compress_height} onChange={(e) => save({ compress_height: Number(e.target.value) })}>
-                {options([1080, 720, 480], saved.compress_height).map((height) => (
-                  <option key={height} value={height}>
-                    {height}p
-                  </option>
-                ))}
-              </select>
-            </Line>
-            <Line title="Картинка">
-              <select value={saved.compress_crf} onChange={(e) => save({ compress_crf: Number(e.target.value) })}>
-                {options([20, 23, 28], saved.compress_crf).map((crf) => (
-                  <option key={crf} value={crf}>
-                    {{ 20: 'Лучше', 23: 'Обычная', 28: 'Файл меньше' }[crf] ?? `CRF ${crf}`}
-                  </option>
-                ))}
-              </select>
-            </Line>
+            <section>
+              <Line title="Прокси" note="http:// или socks5://. Видео через socks5 не пойдёт">
+                <input value={proxy} placeholder="Не используется" onChange={(e) => setProxy(e.target.value)} onBlur={() => save({ proxy: proxy.trim() || null })} />
+              </Line>
+              <Line title="Сплошные панели вместо стекла" note="Для слабой видеокарты и экономии батареи">
+                <input
+                  type="checkbox"
+                  checked={solid}
+                  onChange={(e) => {
+                    setSolid(e.target.checked)
+                    localStorage.setItem('solid', String(e.target.checked))
+                    document.documentElement.dataset.solid = String(e.target.checked)
+                  }}
+                />
+              </Line>
+            </section>
+            <section>
+              <h2>Старая версия</h2>
+              <div className="setting">
+                <span role="status">
+                  <b>Перенести данные из AnimeBox 1.x или 2.0</b>
+                  <small className="muted">
+                    {moved
+                      ? moved.episodes || moved.history
+                        ? `Перенесено: ${episodes(moved.episodes)}, записей истории: ${moved.history}.${moved.missing ? ` Не нашли файлов: ${moved.missing}.` : ''} Видео осталось в ${moved.library}, не удаляйте эту папку.`
+                        : `Новых данных нет.${moved.missing ? ` Не нашли файлов: ${moved.missing}.` : ''}`
+                      : 'Укажите папку старой версии. Перейдут история, скачанные серии и настройки, сами файлы останутся на месте.'}
+                  </small>
+                </span>
+                <Button disabled={moving} onClick={importOld}>
+                  {moving ? 'Переносим…' : 'Выбрать папку'}
+                </Button>
+              </div>
+            </section>
+            <Diagnostics />
           </>
         )}
-      </section>
-      <Sources disabled={saved.disabled} change={(disabled) => save({ disabled })} />
-      <section>
-        <h2>Приложение</h2>
-        <Line title="Прокси" note="http:// или socks5://. Видео через socks5 не пойдёт">
-          <input value={proxy} placeholder="Не используется" onChange={(e) => setProxy(e.target.value)} onBlur={() => save({ proxy: proxy.trim() || null })} />
-        </Line>
-        <Line title="Сплошные панели вместо стекла" note="Для слабой видеокарты и экономии батареи">
-          <input
-            type="checkbox"
-            checked={solid}
-            onChange={(e) => {
-              setSolid(e.target.checked)
-              localStorage.setItem('solid', String(e.target.checked))
-              document.documentElement.dataset.solid = String(e.target.checked)
-            }}
-          />
-        </Line>
-      </section>
-      <section>
-        <h2>Старая версия</h2>
-        <div className="setting">
-          <span role="status">
-            <b>Перенести данные из AnimeBox 1.x или 2.0</b>
-            <small className="muted">
-              {moved
-                ? moved.episodes || moved.history
-                  ? `Перенесено: ${episodes(moved.episodes)}, записей истории: ${moved.history}.${moved.missing ? ` Не нашли файлов: ${moved.missing}.` : ''} Видео осталось в ${moved.library}, не удаляйте эту папку.`
-                  : `Новых данных нет.${moved.missing ? ` Не нашли файлов: ${moved.missing}.` : ''}`
-                : 'Укажите папку старой версии. Перейдут история, скачанные серии и настройки, сами файлы останутся на месте.'}
-            </small>
-          </span>
-          <Button disabled={moving} onClick={importOld}>
-            {moving ? 'Переносим…' : 'Выбрать папку'}
-          </Button>
-        </div>
-      </section>
-      <Diagnostics />
+      </div>
     </div>
   )
 }

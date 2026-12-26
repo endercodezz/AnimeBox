@@ -46,7 +46,7 @@
 | Проект | Лицензия | Для чего |
 |---|---|---|
 | [React](https://github.com/facebook/react), [React Router](https://github.com/remix-run/react-router) | MIT | Экраны и переходы |
-| [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) и Sofia Sans Extra Condensed через [Fontsource](https://fontsource.org/) | SIL Open Font License 1.1 | Шрифты |
+| [Geologica](https://github.com/googlefonts/geologica) и [Onest](https://github.com/googlefonts/onest) через [Fontsource](https://fontsource.org/) | SIL Open Font License 1.1 | Шрифты |
 
 ## Только идеи
 

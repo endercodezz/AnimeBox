@@ -3,9 +3,19 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, message, onPlayer, toggleFullscreen, type Playable, type Settings, type Track, type Voice } from '../api'
 import { clock, useLoad } from '../lib'
 import { watchLink } from '../links'
-import { Button, Icon, IconButton, Spinner } from '../ui'
+import { Button, Icon, IconButton, Select, Spinner, Tabs, type Option } from '../ui'
 
 const ATTEMPTS = 3
+const speeds = [0.75, 1, 1.25, 1.5, 2].map((value) => ({ value, name: `${String(value).replace('.', ',')}×` }))
+
+function Choice<T extends string | number>({ name, ...rest }: { name: string; value: T; options: Option<T>[]; onChange: (value: T) => void }) {
+  return (
+    <div className="choice">
+      <b>{name}</b>
+      <Tabs label={name} {...rest} />
+    </div>
+  )
+}
 
 /** Название и номера серий. Без сети берём их из библиотеки. */
 async function about(id: string): Promise<{ title: string; numbers: number[] }> {
@@ -43,6 +53,15 @@ export function WatchPage() {
   const [volume, setVolume] = useState(100)
   const [visible, setVisible] = useState(true)
   const [pointed, setPointed] = useState<number | null>(null)
+  const [speed, setSpeed] = useState(1)
+  const [tuning, setTuning] = useState(false)
+  // Куда тянут ползунок. Сама перемотка — одна, когда его отпустили.
+  const [dragged, setDragged] = useState<number | null>(null)
+  const timeline = useRef<HTMLInputElement>(null)
+  const jump = useRef<{ target: number; until: number } | null>(null)
+  const lastSeek = useRef(0)
+  const laterSeek = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const click = useRef<ReturnType<typeof setTimeout>>(undefined)
   const loud = useRef(100)
   const hide = useRef<ReturnType<typeof setTimeout>>(undefined)
   const attempt = useRef(0)
@@ -50,6 +69,7 @@ export function WatchPage() {
 
   const numbers = info.data?.numbers ?? []
   const next = numbers[numbers.indexOf(number) + 1]
+  const previous = numbers[numbers.indexOf(number) - 1]
 
   const wake = useCallback(() => {
     setVisible(true)
@@ -60,6 +80,9 @@ export function WatchPage() {
   const open = useCallback(
     async (failed: string | null) => {
       current.current = null
+      jump.current = null
+      clearTimeout(laterSeek.current)
+      setDragged(null)
       setState('loading')
       setVideo(null)
       setTime(0)
@@ -103,6 +126,8 @@ export function WatchPage() {
     return () => {
       delete document.documentElement.dataset.watching
       clearTimeout(hide.current)
+      clearTimeout(laterSeek.current)
+      clearTimeout(click.current)
       void api.stop()
       void toggleFullscreen(false)
     }
@@ -126,6 +151,9 @@ export function WatchPage() {
         if (!playing) return
         switch (event.kind) {
           case 'time':
+            // До конца перемотки mpv присылает старое время: ползунок прыгал бы назад.
+            if (jump.current && Date.now() < jump.current.until && Math.abs(event.value - jump.current.target) > 1.5) return
+            jump.current = null
             return setTime(event.value)
           case 'duration':
             return setDuration(event.value)
@@ -157,11 +185,30 @@ export function WatchPage() {
     (seconds: number) => {
       const target = Math.min(Math.max(0, seconds), Math.max(0, duration - 1))
       setTime(target)
-      void api.seek(target)
+      jump.current = { target, until: Date.now() + 4000 }
+      // Удержанная стрелка просит перемотку десятки раз в секунду, и звук заикается. Отправляем не чаще пяти.
+      clearTimeout(laterSeek.current)
+      const send = () => {
+        lastSeek.current = Date.now()
+        void api.seek(target)
+      }
+      const wait = lastSeek.current + 200 - Date.now()
+      if (wait <= 0) send()
+      else laterSeek.current = setTimeout(send, wait)
       wake()
     },
     [duration, wake],
   )
+  // onChange в React — это каждое движение. Настоящее change приходит один раз, когда ползунок отпустили.
+  useEffect(() => {
+    const slider = timeline.current
+    const onDrop = () => {
+      seek(Number(slider?.value))
+      setDragged(null)
+    }
+    slider?.addEventListener('change', onDrop)
+    return () => slider?.removeEventListener('change', onDrop)
+  }, [seek])
   const changeVolume = useCallback(
     (value: number) => {
       const target = Math.min(100, Math.max(0, value))
@@ -186,7 +233,7 @@ export function WatchPage() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLSelectElement || event.ctrlKey || event.altKey || event.metaKey) return
+      if (event.ctrlKey || event.altKey || event.metaKey) return
       const actions: Record<string, () => unknown> = {
         Space: () => api.pause(!paused),
         KeyK: () => api.pause(!paused),
@@ -200,6 +247,7 @@ export function WatchPage() {
         KeyF: () => toggleFullscreen(),
         KeyN: () => next !== undefined && go(next),
         Escape: async () => {
+          if (tuning) return setTuning(false)
           const { getCurrentWindow } = await import('@tauri-apps/api/window')
           if ('__TAURI_INTERNALS__' in globalThis && (await getCurrentWindow().isFullscreen())) await toggleFullscreen(false)
           else leave()
@@ -213,18 +261,28 @@ export function WatchPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [paused, time, volume, next, seek, changeVolume, toggleSound, go, leave, wake])
+  }, [paused, time, volume, next, tuning, seek, changeVolume, toggleSound, go, leave, wake])
 
-  const shown = visible || paused || state !== 'playing'
+  const shown = visible || paused || tuning || dragged !== null || state !== 'playing'
   const inside = (segment: Playable['opening']) => segment && time >= segment.start && time < segment.end - 2
   const skip = state === 'playing' && (inside(video?.opening ?? null) ? video!.opening! : null)
   const credits = state === 'playing' && next !== undefined && inside(video?.ending ?? null)
 
   return (
     <div className={`watch ${shown ? '' : 'watch-idle'}`} onMouseMove={wake}>
-      <div className="watch-surface" onClick={() => api.pause(!paused)} onDoubleClick={() => toggleFullscreen()} />
+      <div
+        className="watch-surface"
+        onClick={(event) => {
+          // Второй щелчок двойного: паузу не трогаем, иначе звук спотыкается перед полным экраном.
+          clearTimeout(click.current)
+          if (event.detail > 1) return
+          if (tuning) return setTuning(false)
+          click.current = setTimeout(() => void api.pause(!paused), 230)
+        }}
+        onDoubleClick={() => toggleFullscreen()}
+      />
 
-      <header className="watch-top" hidden={!shown}>
+      <header className="watch-top" data-shown={shown} inert={!shown}>
         <IconButton icon="back" label="Назад" onClick={leave} />
         <div>
           <h1>{info.data?.title}</h1>
@@ -266,28 +324,35 @@ export function WatchPage() {
       )}
 
       {(skip || credits) && (
-        <button className="veil watch-skip" onClick={() => (skip ? seek(skip.end) : go(next!))}>
+        <button className="watch-skip" data-low={!shown} onClick={() => (skip ? seek(skip.end) : go(next!))}>
           {skip ? 'Пропустить опенинг' : 'Следующая серия'} <Icon name="next" size={18} />
         </button>
       )}
 
-      <footer className="watch-bottom" hidden={!shown || state === 'error'}>
+      <footer className="watch-bottom" data-shown={shown && state !== 'error'} inert={!shown || state === 'error'}>
         <div className="timeline-box">
           <input
+            ref={timeline}
             className="timeline"
             type="range"
             min={0}
             max={duration || 1}
             step={1}
-            value={time}
+            value={duration ? (dragged ?? time) : 0}
             disabled={!duration}
             aria-label="Время"
-            aria-valuetext={clock(time)}
+            aria-valuetext={clock(dragged ?? time)}
             style={{
-              '--played': `${(time / (duration || 1)) * 100}%`,
-              '--cached': `${(Math.max(cached, time) / (duration || 1)) * 100}%`,
+              '--played': `${duration ? ((dragged ?? time) / duration) * 100 : 0}%`,
+              '--cached': `${duration ? (Math.max(cached, time) / duration) * 100 : 0}%`,
             } as React.CSSProperties}
-            onChange={(e) => seek(Number(e.target.value))}
+            onChange={(e) => {
+              setDragged(Number(e.target.value))
+              wake()
+            }}
+            // Вернули ползунок на прежнее место — события change не будет.
+            onPointerUp={() => setTimeout(() => setDragged(null))}
+            onPointerCancel={() => setDragged(null)}
             onKeyDown={(e) => e.preventDefault()}
             onMouseMove={(e) => {
               // Ползунок шириной 17 px не доходит центром до краёв полосы.
@@ -300,96 +365,81 @@ export function WatchPage() {
             <output style={{ left: `clamp(34px, calc(8.5px + ${pointed} * (100% - 17px)), calc(100% - 34px))` }}>{clock(pointed * duration)}</output>
           )}
         </div>
-        <div className="row">
-          <IconButton className="play" icon={paused ? 'play' : 'pause'} label={paused ? 'Смотреть' : 'Пауза'} title={paused ? 'Смотреть (пробел)' : 'Пауза (пробел)'} onClick={() => api.pause(!paused)} />
-          <IconButton icon="next" label="Следующая серия" title="Следующая серия (N)" disabled={next === undefined} onClick={() => go(next!)} />
-          <span className="time">
-            {clock(time)} / {clock(duration)}
-          </span>
-          <IconButton icon={volume ? 'volume' : 'mute'} label={volume ? 'Выключить звук' : 'Включить звук'} title={volume ? 'Выключить звук (M)' : 'Включить звук (M)'} onClick={toggleSound} />
-          <input
-            className="volume"
-            type="range"
-            min={0}
-            max={100}
-            value={volume}
-            aria-label="Громкость"
-            style={{ '--played': `${volume}%`, '--cached': `${volume}%` } as React.CSSProperties}
-            onChange={(e) => changeVolume(Number(e.target.value))}
-          />
-          <span className="grow" />
-          {voices.length > 0 && (
-            <label className="field">
-              <Icon name="voice" size={18} />
-              <select
-                aria-label="Озвучка"
+        <div className="controls">
+          <div className="row">
+            <IconButton icon={volume ? 'volume' : 'mute'} label={volume ? 'Выключить звук' : 'Включить звук'} title={volume ? 'Выключить звук (M)' : 'Включить звук (M)'} onClick={toggleSound} />
+            <input
+              className="volume"
+              type="range"
+              min={0}
+              max={100}
+              value={volume}
+              aria-label="Громкость"
+              style={{ '--played': `${volume}%`, '--cached': `${volume}%` } as React.CSSProperties}
+              onChange={(e) => changeVolume(Number(e.target.value))}
+            />
+            <span className="time">
+              {clock(dragged ?? time)} / {clock(duration)}
+            </span>
+          </div>
+          <div className="row">
+            <IconButton icon="previous" label="Предыдущая серия" disabled={previous === undefined} onClick={() => go(previous!)} />
+            <IconButton className="play" icon={paused ? 'play' : 'pause'} label={paused ? 'Смотреть' : 'Пауза'} title={paused ? 'Смотреть (пробел)' : 'Пауза (пробел)'} onClick={() => api.pause(!paused)} />
+            <IconButton icon="next" label="Следующая серия" title="Следующая серия (N)" disabled={next === undefined} onClick={() => go(next!)} />
+          </div>
+          <div className="row">
+            {voices.length > 0 && (
+              <Select
+                label="Озвучка"
+                icon="voice"
+                placeholder={video?.voice ?? voice ?? 'Озвучка'}
                 value={voices.find(({ name }) => name === (video?.voice ?? voice))?.name ?? ''}
-                onChange={(e) => navigate(watchLink(id, number, e.target.value), { replace: true })}
-              >
-                {!voices.some(({ name }) => name === (video?.voice ?? voice)) && <option value="">{video?.voice ?? voice ?? 'Озвучка'}</option>}
-                {voices.map(({ name }) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {tracks.audio.length > 1 && (
-            <select
-              aria-label="Звуковая дорожка"
-              title="Звуковая дорожка"
-              value={tracks.audio.find((track) => track.selected)?.id ?? ''}
-              onChange={(e) => {
-                const id = Number(e.target.value)
-                setTracks((old) => ({ ...old, audio: old.audio.map((track) => ({ ...track, selected: track.id === id })) }))
-                void api.audioTrack(id)
-              }}
-            >
-              {tracks.audio.map((track) => (
-                <option key={track.id} value={track.id}>
-                  Звук: {track.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {tracks.subtitles.length > 0 && (
-            <select
-              aria-label="Субтитры"
-              title="Субтитры"
-              value={tracks.subtitles.find((track) => track.selected)?.id ?? ''}
-              onChange={(e) => {
-                const id = e.target.value ? Number(e.target.value) : null
-                setTracks((old) => ({ ...old, subtitles: old.subtitles.map((track) => ({ ...track, selected: track.id === id })) }))
-                void api.subtitleTrack(id)
-              }}
-            >
-              <option value="">Без субтитров</option>
-              {tracks.subtitles.map((track) => (
-                <option key={track.id} value={track.id}>
-                  Субтитры: {track.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {video && video.qualities.length > 1 && (
-            <select aria-label="Качество" title="Качество" value={video.quality} onChange={(e) => setQuality(Number(e.target.value))}>
-              {video.qualities.map((value) => (
-                <option key={value} value={value}>
-                  {value}p
-                </option>
-              ))}
-            </select>
-          )}
-          <label className="field">
-            <select aria-label="Скорость" defaultValue="1" onChange={(e) => api.speed(Number(e.target.value))}>
-              {[0.75, 1, 1.25, 1.5, 2].map((value) => (
-                <option key={value} value={value}>
-                  {String(value).replace('.', ',')}×
-                </option>
-              ))}
-            </select>
-          </label>
-          <IconButton icon="fullscreen" label="Во весь экран" title="Во весь экран (F)" onClick={() => toggleFullscreen()} />
+                onChange={(name) => navigate(watchLink(id, number, name), { replace: true })}
+                options={voices.map(({ name }) => ({ value: name, name }))}
+              />
+            )}
+            <IconButton icon="settings" label="Качество, скорость и дорожки" aria-expanded={tuning} onClick={() => setTuning(!tuning)} />
+            <IconButton icon="fullscreen" label="Во весь экран" title="Во весь экран (F)" onClick={() => toggleFullscreen()} />
+          </div>
         </div>
+        {tuning && (
+          <div className="veil tuning" role="group" aria-label="Качество, скорость и дорожки">
+            {video && video.qualities.length > 1 && (
+              <Choice name="Качество" value={video.quality} onChange={setQuality} options={video.qualities.map((value) => ({ value, name: `${value}p` }))} />
+            )}
+            <Choice
+              name="Скорость"
+              value={speed}
+              options={speeds}
+              onChange={(value) => {
+                setSpeed(value)
+                void api.speed(value)
+              }}
+            />
+            {tracks.audio.length > 1 && (
+              <Choice
+                name="Звук"
+                value={tracks.audio.find((track) => track.selected)?.id ?? 0}
+                options={tracks.audio.map((track) => ({ value: track.id, name: track.name }))}
+                onChange={(id) => {
+                  setTracks((old) => ({ ...old, audio: old.audio.map((track) => ({ ...track, selected: track.id === id })) }))
+                  void api.audioTrack(id)
+                }}
+              />
+            )}
+            {tracks.subtitles.length > 0 && (
+              <Choice
+                name="Субтитры"
+                value={tracks.subtitles.find((track) => track.selected)?.id ?? 0}
+                options={[{ value: 0, name: 'Нет' }, ...tracks.subtitles.map((track) => ({ value: track.id, name: track.name }))]}
+                onChange={(id) => {
+                  setTracks((old) => ({ ...old, subtitles: old.subtitles.map((track) => ({ ...track, selected: track.id === id })) }))
+                  void api.subtitleTrack(id || null)
+                }}
+              />
+            )}
+          </div>
+        )}
       </footer>
     </div>
   )

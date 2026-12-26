@@ -10,6 +10,8 @@ export type Hit = {
   kind: string | null
 }
 export type SourceResult = { source: string; label: string; hits: Hit[]; error: string | null }
+export type FreshTitle = Hit & { episode: number | null; description: string | null }
+export type FreshShelf = { source: string; name: string; items: FreshTitle[] }
 export type Episode = {
   number: number
   name: string | null
@@ -137,6 +139,7 @@ async function call<T>(command: string, args: Record<string, unknown> = {}): Pro
 
 export const api = {
   search: (query: string) => call<SourceResult[]>('search', { query }),
+  discover: () => call<FreshShelf[]>('discover'),
   title: (id: string) => call<Title>('title', { id }),
   voices: (id: string, number: number) => call<Voice[]>('voices', { id, number }),
   play: (id: string, number: number, voice: string | null, quality: number | null, failed: string | null) =>

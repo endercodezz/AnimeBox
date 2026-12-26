@@ -101,6 +101,12 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
         { source: 'yummy', label: 'Yummy Anime', hits: hits.slice(0, 2).map((h) => ({ ...h, id: h.id.replace('animego', 'yummy') })), error: null },
         { source: 'animevost', label: 'AnimeVost', hits: [], error: 'сайт не отвечает' },
       ]
+    case 'discover':
+      return ['Новые серии', 'Лучшее из того, что выходит'].map((name, i) => ({
+        name,
+        source: 'AniLiberty',
+        items: (i ? hits.toReversed() : hits).map((hit, n) => ({ ...hit, episode: i ? null : n + 3, description: title(hit.id).description })),
+      }))
     case 'title':
       return title(String(args.id))
     case 'voices':

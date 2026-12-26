@@ -1,27 +1,96 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { mergeResults, useLoad } from '../lib'
 import { titleLink } from '../links'
-import { useArt } from '../stage'
-import { Empty, Failure, Poster, Spinner } from '../ui'
+import { Empty, Failure, Icon, IconButton, Poster, Spinner } from '../ui'
+
+const RECENT = 'recent-searches'
+function recentSearches(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((item) => typeof item === 'string') : []
+  } catch {
+    return []
+  }
+}
 
 export function SearchPage() {
-  const query = useSearchParams()[0].get('q') ?? ''
-  return query ? <Results key={query} query={query} /> : null
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+  const [text, setText] = useState(query)
+  const [recent, setRecent] = useState(recentSearches)
+  useEffect(() => setText(query), [query])
+
+  const search = (value: string) => {
+    const wanted = value.trim()
+    if (!wanted) return
+    const list = [wanted, ...recent.filter((item) => item !== wanted)].slice(0, 8)
+    localStorage.setItem(RECENT, JSON.stringify(list))
+    setRecent(list)
+    setParams({ q: wanted })
+  }
+  const forget = () => {
+    localStorage.removeItem(RECENT)
+    setRecent([])
+  }
+  return (
+    <>
+      <form
+        className="search"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault()
+          search(text)
+        }}
+      >
+        <Icon name="search" size={26} />
+        <input autoFocus={!query} value={text} onChange={(e) => setText(e.target.value)} placeholder="Название аниме" aria-label="Название аниме" />
+        {text && (
+          <IconButton
+            icon="close"
+            label="Очистить"
+            onClick={() => {
+              setText('')
+              setParams({})
+              document.querySelector<HTMLInputElement>('.search input')?.focus()
+            }}
+          />
+        )}
+      </form>
+      {query ? (
+        <Results key={query} query={query} />
+      ) : recent.length ? (
+        <section className="recent">
+          <div className="row spread">
+            <h2>Недавно искали</h2>
+            <button type="button" className="link muted" onClick={forget}>
+              Очистить
+            </button>
+          </div>
+          <div className="chips">
+            {recent.map((item) => (
+              <button key={item} type="button" className="chip" onClick={() => search(item)}>
+                {item}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <p className="muted">Ищем сразу на всех включённых сайтах. Подойдёт и русское, и оригинальное название.</p>
+      )}
+    </>
+  )
 }
 
 function Results({ query }: { query: string }) {
   const { data, error, reload } = useLoad(() => api.search(query), query)
-  const [hovered, setHovered] = useState<string | null>(null)
-  const cards = data ? mergeResults(data) : []
-  useArt(hovered ?? cards[0]?.poster ?? undefined)
   if (error) return <Failure text={error} retry={reload} />
   if (!data) return <Spinner text="Ищем на всех сайтах" />
+  const cards = mergeResults(data)
   const failed = data.filter((source) => source.error)
   return (
     <>
-      <h1>«{query}»</h1>
       {failed.length > 0 && (
         <p className="muted">
           Не ответили: {failed.map((source) => `${source.label} (${source.error})`).join(', ')}.{' '}
@@ -33,8 +102,8 @@ function Results({ query }: { query: string }) {
       {cards.length ? (
         <div className="grid">
           {cards.map((card) => (
-            <article key={card.id} className="card" onMouseEnter={() => setHovered(card.poster)}>
-              <Link to={titleLink(card.id)} onFocus={() => setHovered(card.poster)}>
+            <article key={card.id} className="card">
+              <Link to={titleLink(card.id)}>
                 <Poster src={card.poster} title={card.title} />
                 <h3>{card.title}</h3>
               </Link>

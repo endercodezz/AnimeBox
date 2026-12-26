@@ -3,7 +3,6 @@ import { api, message, type Job } from '../api'
 import { useJobs } from '../jobs'
 import { size } from '../lib'
 import { savedLink, titleLink } from '../links'
-import { useArt } from '../stage'
 import { Bar, Button, Empty, IconButton, Poster, useToast } from '../ui'
 
 const order = { running: 0, queued: 1, paused: 2, failed: 3, done: 4 }
@@ -27,7 +26,8 @@ export function DownloadsPage() {
   // Серии одного аниме держим вместе, первым идёт то, что качается сейчас.
   const groups = [...new Set(sorted.map((job) => job.title_id))].map((id) => ({ id, list: sorted.filter((job) => job.title_id === id) }))
   const done = jobs.filter((job) => job.state === 'done')
-  useArt(sorted[0]?.poster ?? undefined)
+  const going = jobs.filter((job) => job.state === 'running' || job.state === 'queued')
+  const paused = jobs.filter((job) => job.state === 'paused')
 
   if (!jobs.length)
     return (
@@ -39,10 +39,23 @@ export function DownloadsPage() {
     <div className="downloads">
       <div className="row spread">
         <h1>Загрузки</h1>
-        {done.length > 0 && <Button onClick={() => run(...done.map((job) => api.removeJob(job.id)))}>Убрать готовые</Button>}
+        <div className="row">
+          {going.length > 0 ? (
+            <Button icon="pause" onClick={() => run(...going.map((job) => api.pauseJob(job.id)))}>
+              Остановить все
+            </Button>
+          ) : (
+            paused.length > 0 && (
+              <Button icon="play" onClick={() => run(...paused.map((job) => api.resumeJob(job.id)))}>
+                Продолжить все
+              </Button>
+            )
+          )}
+          {done.length > 0 && <Button onClick={() => run(...done.map((job) => api.removeJob(job.id)))}>Убрать готовые</Button>}
+        </div>
       </div>
       {groups.map(({ id, list }) => (
-        <section key={id} className="glass batch">
+        <section key={id} className="panel batch">
           <Poster src={list[0].poster} title={list[0].title} />
           <div>
             <h2>

@@ -12,8 +12,8 @@
     "check": "tsc -b && oxlint && vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/sofia-sans": "^5.3.1",
-    "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
+    "@fontsource-variable/geologica": "^6.0.0",
+    "@fontsource-variable/onest": "^6.0.0",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

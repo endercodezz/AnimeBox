@@ -5,7 +5,7 @@ import { useJobs } from '../jobs'
 import { clock, episodes, finished, listNames, nextEpisode, useLoad } from '../lib'
 import { watchLink } from '../links'
 import { useArt } from '../stage'
-import { Button, Empty, Failure, Icon, Name, Spinner, useToast } from '../ui'
+import { Button, Empty, Failure, Icon, Name, Select, Spinner, useToast } from '../ui'
 
 export function TitlePage() {
   const id = useParams().id!
@@ -33,7 +33,7 @@ function Details({ title, reload }: { title: Title; reload: () => void }) {
   const [list, setList] = useState(title.list)
   const { jobs } = useJobs()
   const toast = useToast()
-  useArt(title.poster, true)
+  useArt(title.poster)
 
   const toggle = (number: number) =>
     setSelected((old) => (old?.includes(number) ? old.filter((n) => n !== number) : [...(old ?? []), number]))
@@ -101,18 +101,21 @@ function Details({ title, reload }: { title: Title; reload: () => void }) {
             {next.position > 0 && !finished(next) ? `Продолжить серию ${next.number}` : `Смотреть серию ${next.number}`}
           </Link>
         )}
-        <select value={list ?? ''} onChange={(e) => changeList((e.target.value || null) as List | null)} aria-label="Список">
-          <option value="">{list ? 'Убрать из списка' : 'Добавить в список'}</option>
-          {Object.entries(listNames).map(([value, name]) => (
-            <option key={value} value={value}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <Select
+          label="Список"
+          icon="lists"
+          placeholder="Добавить в список"
+          value={list ?? ''}
+          onChange={(value) => changeList(value || null)}
+          options={[
+            ...(Object.keys(listNames) as List[]).map((value) => ({ value, name: listNames[value] })),
+            ...(list ? [{ value: '' as const, name: 'Убрать из списка' }] : []),
+          ]}
+        />
       </div>
 
       {next && (
-        <section className="glass panel">
+        <section className="panel">
           <h2>Озвучка</h2>
           {voices.data?.length ? (
             <div className="chips">
@@ -136,7 +139,7 @@ function Details({ title, reload }: { title: Title; reload: () => void }) {
       )}
 
       {title.episodes.length ? (
-        <section className="glass panel" onMouseLeave={() => setPointed(null)}>
+        <section className="panel" onMouseLeave={() => setPointed(null)}>
           <div className="row spread">
             <h2>{hint ? hint.filter(Boolean).join(', ') : selected ? (marking ? 'Какие серии отметить?' : 'Какие серии скачать?') : seen ? `Просмотрено ${seen}/${title.episodes.length}` : episodes(title.episodes.length)}</h2>
             {selected ? (
