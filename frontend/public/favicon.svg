@@ -1,9 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#ff5c38"/>
-  <g fill="#ffb79f" stroke="#ffb79f" stroke-width="2.9" stroke-linejoin="round">
-    <polygon points="50.80,38.40 43.24,51.49 28.14,51.49"/>
-    <polygon points="17.06,45.09 9.50,32.00 17.06,18.91"/>
-    <polygon points="28.14,12.51 43.24,12.51 50.80,25.60"/>
-  </g>
-  <polygon points="52.88,32.00 21.56,50.08 21.56,13.92" fill="#ffffff" stroke="#ffffff" stroke-width="3.8" stroke-linejoin="round"/>
+  <rect x="0" y="0" width="64" height="64" rx="15" fill="#2fd39a"/>
+  <rect x="11.5" y="16" width="41" height="36" rx="14" fill="#15161a"/>
+  <path d="M12.5 44Q11.5 44 11.54 43L12.84 9.5Q13 5.5 16.27 7.81L27.55 15.77Q30 17.5 30 20.5L30 43Q30 44 29 44Z" fill="#15161a"/>
+  <path d="M51.5 44Q52.5 44 52.46 43L51.16 9.5Q51 5.5 47.73 7.81L36.45 15.77Q34 17.5 34 20.5L34 43Q34 44 35 44Z" fill="#15161a"/>
+  <path d="M18 17.47Q16.6 18 16.69 16.5L16.91 12.5Q17 11 18.19 11.91L21.81 14.69Q23 15.6 21.6 16.13Z" fill="#2fd39a"/>
+  <path d="M46 17.47Q47.4 18 47.31 16.5L47.09 12.5Q47 11 45.81 11.91L42.19 14.69Q41 15.6 42.4 16.13Z" fill="#2fd39a"/>
+  <ellipse cx="23" cy="28.5" rx="5" ry="6.2" fill="#ffffff"/>
+  <ellipse cx="24" cy="29.2" rx="3.2" ry="4.7" fill="#15161a"/>
+  <ellipse cx="22.9" cy="26.9" rx="1.5" ry="1.7" fill="#ffffff"/>
+  <ellipse cx="25.2" cy="31.6" rx="0.8" ry="0.8" fill="#ffffff"/>
+  <ellipse cx="41" cy="28.5" rx="5" ry="6.2" fill="#ffffff"/>
+  <ellipse cx="40" cy="29.2" rx="3.2" ry="4.7" fill="#15161a"/>
+  <ellipse cx="38.9" cy="26.9" rx="1.5" ry="1.7" fill="#ffffff"/>
+  <ellipse cx="41.2" cy="31.6" rx="0.8" ry="0.8" fill="#ffffff"/>
+  <path d="M10.12 39.99Q10 39 11 39L53 39Q54 39 53.88 39.99L52.06 54.53Q51.5 59 47 59L17 59Q12.5 59 11.94 54.53Z" fill="#ffffff"/>
+  <path d="M11 39Q10 39 9.35 39.76L4.81 44.99Q3.5 46.5 5.42 47.06L10.08 48.44Q12 49 13.15 47.36L18.43 39.82Q19 39 18 39Z" fill="#c9f5e3"/>
+  <path d="M53 39Q54 39 54.65 39.76L59.19 44.99Q60.5 46.5 58.58 47.06L53.92 48.44Q52 49 50.85 47.36L45.57 39.82Q45 39 46 39Z" fill="#c9f5e3"/>
+  <path d="M29.74 43.98Q28 43 28 45L28 53.4Q28 55.4 29.74 54.42L37.26 50.18Q39 49.2 37.26 48.22Z" fill="#15161a"/>
 </svg>
