@@ -35,23 +35,11 @@ pub struct Snapshot {
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum PlayerEvent {
-    Time {
-        value: f64,
-    },
-    Duration {
-        value: f64,
-    },
-    Pause {
-        value: bool,
-    },
-    Loaded {
-        video: String,
-        hwdec: String,
-        vo: String,
-    },
-    Error {
-        message: String,
-    },
+    Time { value: f64 },
+    Duration { value: f64 },
+    Pause { value: bool },
+    Loaded { video: String, hwdec: String, vo: String },
+    Error { message: String },
 }
 
 /// Настройки, общие для всех способов вывода.
@@ -85,11 +73,7 @@ impl Player {
             let _running: mpsc::Sender<()> = running;
             forward_events(&events, emit);
         });
-        Ok(Self {
-            mpv,
-            gate: Mutex::new(Gate::Waiting(None)),
-            stopped: Mutex::new(stopped),
-        })
+        Ok(Self { mpv, gate: Mutex::new(Gate::Waiting(None)), stopped: Mutex::new(stopped) })
     }
 
     /// Останавливает mpv. Без этого его потоки работают, пока процесс выгружает библиотеки,
@@ -139,8 +123,7 @@ impl Player {
     }
 
     pub fn seek(&self, seconds: f64) -> libmpv2::Result<()> {
-        self.mpv
-            .command("seek", &[&seconds.to_string(), "relative+exact"])
+        self.mpv.command("seek", &[&seconds.to_string(), "relative+exact"])
     }
 }
 
@@ -158,17 +141,14 @@ fn forward_events(mpv: &Mpv, emit: impl Fn(PlayerEvent) -> bool) {
             // К этому моменту первый кадр показан и декодер уже выбран.
             Some(Ok(Event::PlaybackRestart)) => {
                 let get = |name| mpv.get_property::<String>(name).unwrap_or_default();
-                let (video, hwdec, vo) =
-                    (get("video-codec"), get("hwdec-current"), get("current-vo"));
+                let (video, hwdec, vo) = (get("video-codec"), get("hwdec-current"), get("current-vo"));
                 println!("воспроизведение: {video}; hwdec={hwdec}; vo={vo}");
                 PlayerEvent::Loaded { video, hwdec, vo }
             }
             Some(Ok(_)) => continue,
             Some(Err(error)) => {
                 eprintln!("ошибка mpv: {error}");
-                PlayerEvent::Error {
-                    message: error.to_string(),
-                }
+                PlayerEvent::Error { message: error.to_string() }
             }
         };
         if !emit(event) {

@@ -53,10 +53,8 @@ fn place_under(
     mpv: &'static Mpv,
     on_ready: impl FnOnce() + 'static,
 ) -> anyhow::Result<()> {
-    let parent = webview
-        .parent()
-        .and_then(|p| p.downcast::<gtk::Box>().ok())
-        .context("webview лежит не в GtkBox")?;
+    let parent =
+        webview.parent().and_then(|p| p.downcast::<gtk::Box>().ok()).context("webview лежит не в GtkBox")?;
 
     let area = gtk::GLArea::new();
     area.set_auto_render(false);
@@ -114,10 +112,7 @@ fn connect_mpv(area: &gtk::GLArea, mpv: &'static Mpv, on_ready: impl FnOnce() + 
     area.connect_render(move |area, _| {
         if let Some(context) = context.borrow().as_ref() {
             let scale = area.scale_factor();
-            let (width, height) = (
-                area.allocated_width() * scale,
-                area.allocated_height() * scale,
-            );
+            let (width, height) = (area.allocated_width() * scale, area.allocated_height() * scale);
             if let Err(error) = context.render::<()>(current_framebuffer(), width, height, true) {
                 eprintln!("кадр не нарисован: {error}");
             }
@@ -126,10 +121,7 @@ fn connect_mpv(area: &gtk::GLArea, mpv: &'static Mpv, on_ready: impl FnOnce() + 
     });
 }
 
-fn create_context(
-    area: &gtk::GLArea,
-    mpv: &'static Mpv,
-) -> libmpv2::Result<RenderContext<'static>> {
+fn create_context(area: &gtk::GLArea, mpv: &'static Mpv) -> libmpv2::Result<RenderContext<'static>> {
     let mut params = vec![
         RenderParam::ApiType(RenderParamApiType::OpenGl),
         RenderParam::InitParams(OpenGLInitParams {
@@ -169,9 +161,9 @@ fn native_display(display: &gtk::gdk::Display) -> Option<RenderParam<()>> {
             "GdkWaylandDisplay" => Some(RenderParam::WaylandDisplay(
                 gdk_wayland_sys::gdk_wayland_display_get_wl_display(raw.cast()) as *const c_void,
             )),
-            "GdkX11Display" => Some(RenderParam::X11Display(
-                gdk_x11_sys::gdk_x11_display_get_xdisplay(raw.cast()) as *const c_void,
-            )),
+            "GdkX11Display" => Some(RenderParam::X11Display(gdk_x11_sys::gdk_x11_display_get_xdisplay(
+                raw.cast(),
+            ) as *const c_void)),
             _ => None,
         }
     }
@@ -179,9 +171,7 @@ fn native_display(display: &gtk::gdk::Display) -> Option<RenderParam<()>> {
 
 fn has_gpu() -> bool {
     std::fs::read_dir("/dev/dri").is_ok_and(|entries| {
-        entries
-            .flatten()
-            .any(|entry| entry.file_name().to_string_lossy().starts_with("renderD"))
+        entries.flatten().any(|entry| entry.file_name().to_string_lossy().starts_with("renderD"))
     })
 }
 
@@ -216,17 +206,14 @@ fn software_opengl() -> bool {
     // SAFETY: сигнатура glGetString из спецификации OpenGL; вызывается при активном контексте,
     // строка принадлежит драйверу и завершается нулём.
     let renderer = unsafe {
-        let get_string: unsafe extern "C" fn(u32) -> *const std::ffi::c_char =
-            std::mem::transmute(function);
+        let get_string: unsafe extern "C" fn(u32) -> *const std::ffi::c_char = std::mem::transmute(function);
         let name = get_string(GL_RENDERER);
         if name.is_null() {
             return false;
         }
         std::ffi::CStr::from_ptr(name).to_string_lossy()
     };
-    ["llvmpipe", "softpipe", "swrast"]
-        .iter()
-        .any(|name| renderer.contains(name))
+    ["llvmpipe", "softpipe", "swrast"].iter().any(|name| renderer.contains(name))
 }
 
 fn current_framebuffer() -> i32 {

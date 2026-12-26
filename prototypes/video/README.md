@@ -22,18 +22,17 @@ cargo run -- https://адрес/index.m3u8 https://referer/
 ```
 
 Для диагностики: `MPV_LOG=файл` пишет журнал mpv (в нём видны ссылки целиком), `MPV_HWDEC=no` отключает аппаратное декодирование.
-`test/server.py` отдаёт папку только при нужных `Referer` и `User-Agent`, иначе отвечает 403.
 
 ## Автотесты
 
 ```bash
-cargo test                 # управление плеером на настоящем libmpv, без окна
-cargo build && python -m pytest test   # настоящее окно: картинка, клики, HEVC, HLS, выход
+cargo test --test player   # управление плеером на настоящем libmpv, без окна
+cargo test --test window   # настоящее окно: картинка, клики, HEVC, HLS, выход
 ```
 
 В GitHub Actions их запускает `.github/workflows/video-prototype.yml` на Windows и Ubuntu 24.04 (X11 и Wayland).
-На Linux экран виртуальный. На Windows проверки окна занимают настоящий экран и мышь, поэтому локально пропускаются;
-включить можно через `VIDEO_WINDOW_TESTS=1`. Ролики для тестов лежат в `test/media/`, интернет не нужен.
+На Linux экран виртуальный: нужны `xvfb`, `sway` и `grim`. На Windows проверки окна занимают настоящий экран и мышь,
+поэтому сами не запускаются; включить можно так: `cargo test --test window -- --include-ignored`. Ролики для тестов лежат в `test/media/`, интернет не нужен.
 
 ## Что проверено вручную (24.12.2026)
 

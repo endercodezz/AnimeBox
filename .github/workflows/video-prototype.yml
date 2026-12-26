@@ -34,10 +34,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
 
@@ -55,7 +51,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev \
-            xvfb xdotool imagemagick sway grim libgl1-mesa-dri
+            xvfb sway grim libgl1-mesa-dri
 
       - if: runner.os == 'Windows'
         uses: ./.github/actions/libmpv
@@ -67,15 +63,10 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Player tests
-        run: cargo test --locked
-
-      - name: Build
-        run: cargo build --locked
+        run: cargo test --locked --test player
 
       - name: Window tests
-        run: |
-          python -m pip install -r test/requirements.txt
-          python -X utf8 -m pytest test -v --durations=5
+        run: cargo test --locked --test window -- --include-ignored
 
       - name: Screenshots of failed tests
         if: failure()

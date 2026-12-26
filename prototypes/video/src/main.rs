@@ -31,9 +31,7 @@ fn snapshot(player: State<'_, Player>) -> player::Snapshot {
 fn main() -> anyhow::Result<()> {
     tauri::Builder::default()
         .setup(|app| {
-            let window = app
-                .get_webview_window("main")
-                .ok_or("в tauri.conf.json нет окна main")?;
+            let window = app.get_webview_window("main").ok_or("в tauri.conf.json нет окна main")?;
             let mpv = output::create(&window)?;
             let events = app.handle().clone();
             let player = Player::new(mpv, move |event| events.emit("player", event).is_ok())?;

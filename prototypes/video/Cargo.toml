@@ -20,5 +20,14 @@ gtk = "0.19"
 libc = "0.2"
 libloading = "0.8"
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+x11rb = { version = "0.13", features = ["xtest"] }
+
+[target."cfg(windows)".dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
 [build-dependencies]
 tauri-build = "2"
+
+[dev-dependencies]
+png = "0.18"

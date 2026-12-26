@@ -40,10 +40,7 @@ fn player() -> (Running, Receiver<PlayerEvent>) {
     })
     .unwrap();
     let (sender, events) = channel();
-    let player = Player::new(Box::leak(Box::new(mpv)), move |event| {
-        sender.send(event).is_ok()
-    })
-    .unwrap();
+    let player = Player::new(Box::leak(Box::new(mpv)), move |event| sender.send(event).is_ok()).unwrap();
     (Running(player), events)
 }
 
@@ -71,10 +68,7 @@ fn file_opened_early_waits_for_video_output() {
     player.open(MINUTE, "").unwrap();
 
     std::thread::sleep(Duration::from_millis(500));
-    assert!(
-        !events.try_iter().any(|event| loaded(&event)),
-        "файл открылся до готовности вывода"
-    );
+    assert!(!events.try_iter().any(|event| loaded(&event)), "файл открылся до готовности вывода");
 
     player.mark_ready().unwrap();
     wait_for(&events, loaded);
