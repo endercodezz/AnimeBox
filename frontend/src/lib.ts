@@ -21,6 +21,12 @@ export function size(bytes: number): string {
   return `${Math.round(bytes / 1e6)} МБ`
 }
 
+/** Ошибки ядра начинаются со строчной буквы: они бывают и частью фразы. */
+export function sentence(error: unknown): string {
+  const text = message(error)
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 export function plural(count: number, one: string, few: string, many: string): string {
   const [last, tens] = [count % 10, count % 100]
   if (last === 1 && tens !== 11) return `${count} ${one}`

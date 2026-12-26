@@ -218,7 +218,7 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .episodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 8px; margin-top: 16px; }
 .episode {
   position: relative; display: grid; place-items: center; height: 54px; padding: 0; border-radius: 18px;
-  background: linear-gradient(90deg, #5b5e6c var(--share), var(--fill) var(--share));
+  background: linear-gradient(90deg, #5b5e6c var(--share, 0%), var(--fill) var(--share, 0%));
   font: 600 18px/1 var(--display); transition: color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
 .episode:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--text); }
@@ -291,6 +291,8 @@ main > .spinner { animation: turn 0.8s linear infinite; }
 .watch .spinner { position: absolute; left: 50%; top: 50%; margin: -22px; pointer-events: none; }
 .veil { position: absolute; border-radius: 30px; background: rgb(28 29 35 / 0.96); box-shadow: 0 22px 54px rgb(0 0 0 / 0.5); }
 .tuning { right: 28px; bottom: 122px; display: grid; gap: 14px; max-width: calc(100vw - 56px); max-height: calc(100vh - 220px); padding: 20px 22px; overflow: auto; transform-origin: 85% 100%; animation: menu 0.45s var(--spring); }
+.watch-episodes { width: min(560px, calc(100vw - 56px)); }
+.watch-episodes .episodes { margin: 0; }
 .choice { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 12px; }
 .choice .tabs { background: rgb(255 255 255 / 0.09); }
 .watch-error { left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 16px; width: min(520px, 90vw); padding: 30px; animation: pop 0.5s var(--spring); }
@@ -305,6 +307,19 @@ main > .spinner { animation: turn 0.8s linear infinite; }
 .chat-button i { position: absolute; right: 9px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--text); pointer-events: none; animation: pop 0.5s var(--spring); }
 
 /* Вместе */
+.pass-drop { position: fixed; z-index: 40; inset: 18px; display: grid; place-content: center; justify-items: center; gap: 18px; border: 3px dashed var(--text); border-radius: 40px; background: rgb(21 22 26 / 0.94); box-shadow: 0 0 0 40px rgb(21 22 26 / 0.94); pointer-events: none; animation: pop 0.35s var(--glide); }
+.pass-file { display: grid; justify-items: center; gap: 4px; width: 100%; margin-bottom: 10px; padding: 34px 20px; border-radius: 22px; border: 2px dashed var(--fill-more); transition: border-color 0.2s, background 0.2s; }
+.pass-file:hover:not(:disabled) { border-color: var(--muted); background: var(--fill); }
+.pass-file[data-picked='true'] { border-style: solid; }
+.pass-file svg { margin-bottom: 8px; }
+.program-top { display: flex; gap: 22px; width: 100%; }
+.program-top > .poster { flex: none; align-self: start; width: 112px; border-radius: 18px; }
+.program-top > div:last-child { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.together .episodes { width: 100%; max-height: 252px; margin: 0 -4px; padding: 4px; overflow: auto; scrollbar-width: thin; }
+.chooser > * { width: 100%; }
+.chooser .grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 20px 14px; margin-top: 8px; }
+.chooser .card { justify-content: flex-start; padding: 0; text-align: left; }
+.chooser .poster { border-radius: 18px; }
 .chat { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; padding: 14px; }
 .chat header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding-left: 8px; }
 .chat header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -319,6 +334,7 @@ main > .spinner { animation: turn 0.8s linear infinite; }
 .together > div { display: grid; gap: 22px; }
 .together h1 { font-size: 64px; letter-spacing: 0.02em; user-select: text; }
 .together .panel { display: grid; justify-items: start; gap: 12px; }
+@media (min-width: 1000px) { .together .chat { position: sticky; top: 36px; } }
 .together .chat { height: calc(100vh - 210px); min-height: 320px; border-radius: 30px; background: var(--panel); }
 .panel-end { display: flex; justify-content: flex-end; padding-top: 14px; }
 

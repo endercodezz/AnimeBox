@@ -185,7 +185,7 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
         me: 1,
         host: 1,
         members: [{ id: 1, name: args.name || 'Гость' }, { id: 2, name: 'Миша' }],
-        playback: { turn: 0, media: null, position: 0, at: 0, paused: true, waiting: false, speed: 1, by: null },
+        playback: { turn: 0, media: args.code ? { id: hits[0].id, number: 5, voice: 'AniLibria', title: hits[0].title } : null, position: 0, at: 0, paused: true, waiting: false, speed: 1, by: null },
         online: true,
       }
     case 'pick_folder':

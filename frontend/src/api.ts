@@ -150,6 +150,8 @@ export type RoomEvent =
   | { kind: 'state'; view: RoomView }
   | { kind: 'chat'; from: number; name: string; text: string }
   | { kind: 'closed'; reason: string }
+/** Файл `.animebox`, который тащат в окно. */
+export type PassEvent = { kind: 'over' | 'away' } | { kind: 'file'; text: string } | { kind: 'wrong'; reason: string }
 export type Imported = { episodes: number; history: number; missing: number; library: string }
 export type SourceInfo = { id: string; label: string; enabled: boolean }
 export type Checked = { kind: 'works'; quality: number; host: string } | { kind: 'searchOnly' } | { kind: 'broken'; stage: string; error: string }
@@ -241,6 +243,7 @@ function listen<T>(name: string, handler: (payload: T) => void): () => void {
 
 export const onCore = (handler: (event: CoreEvent) => void) => listen('core', handler)
 export const onRoom = (handler: (event: RoomEvent) => void) => listen('room', handler)
+export const onPass = (handler: (event: PassEvent) => void) => listen('pass', handler)
 export const onUpdate = (handler: (state: UpdateState) => void) => listen('update', handler)
 export function onPlayer(handler: (event: PlayerEvent) => void): () => void {
   if (inApp) return listen('player', handler)

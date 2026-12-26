@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, message, onPlayer, toggleFullscreen, type Playable, type PlayerEvent, type Settings, type Track, type Voice } from '../api'
-import { clock, useLoad } from '../lib'
-import { watchLink } from '../links'
+import { clock, finished, useLoad } from '../lib'
+import { chooseLink, watchLink } from '../links'
 import { Chat, useRoom } from '../room'
 import { Button, Icon, IconButton, Select, Spinner, Tabs, type Option } from '../ui'
 
@@ -18,15 +18,16 @@ function Choice<T extends string | number>({ name, ...rest }: { name: string; va
   )
 }
 
-/** Название и номера серий. Без сети берём их из библиотеки. */
-async function about(id: string): Promise<{ title: string; numbers: number[] }> {
+/** Название и серии. Без сети берём их из библиотеки. */
+const short = (episode: { number: number; position: number; duration: number; watched: boolean }) => ({ number: episode.number, watched: finished(episode) })
+async function about(id: string): Promise<{ title: string; episodes: { number: number; watched: boolean }[] }> {
   try {
     const title = await api.title(id)
-    return { title: title.title, numbers: title.episodes.map((episode) => episode.number) }
+    return { title: title.title, episodes: title.episodes.map(short) }
   } catch (error) {
     const saved = (await api.library()).find((title) => title.id === id)
     if (!saved) throw error
-    return { title: saved.title, numbers: saved.episodes.filter((e) => e.available).map((e) => e.number) }
+    return { title: saved.title, episodes: saved.episodes.filter((e) => e.available).map(short) }
   }
 }
 
@@ -55,7 +56,8 @@ export function WatchPage() {
   const [visible, setVisible] = useState(true)
   const [pointed, setPointed] = useState<number | null>(null)
   const [speed, setSpeed] = useState(1)
-  const [tuning, setTuning] = useState(false)
+  // Открытая панель над кнопками.
+  const [panel, setPanel] = useState<'tuning' | 'episodes' | null>(null)
   // Куда тянут ползунок. Сама перемотка — одна, когда его отпустили.
   const [dragged, setDragged] = useState<number | null>(null)
   const timeline = useRef<HTMLInputElement>(null)
@@ -76,7 +78,8 @@ export function WatchPage() {
   const [note, setNote] = useState<number | null>(null)
   const newest = lines.at(-1)
 
-  const numbers = info.data?.numbers ?? []
+  const list = info.data?.episodes ?? []
+  const numbers = list.map((episode) => episode.number)
   const next = numbers[numbers.indexOf(number) + 1]
   const previous = numbers[numbers.indexOf(number) - 1]
 
@@ -287,7 +290,7 @@ export function WatchPage() {
         KeyF: () => toggleFullscreen(),
         KeyN: () => next !== undefined && go(next),
         Escape: async () => {
-          if (tuning) return setTuning(false)
+          if (panel) return setPanel(null)
           if (chatting) return setChatting(false)
           const { getCurrentWindow } = await import('@tauri-apps/api/window')
           if ('__TAURI_INTERNALS__' in globalThis && (await getCurrentWindow().isFullscreen())) await toggleFullscreen(false)
@@ -302,9 +305,9 @@ export function WatchPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [paused, time, volume, next, tuning, chatting, seek, changeVolume, toggleSound, go, leave, wake])
+  }, [paused, time, volume, next, panel, chatting, seek, changeVolume, toggleSound, go, leave, wake])
 
-  const shown = visible || paused || tuning || dragged !== null || state !== 'playing'
+  const shown = visible || paused || panel !== null || dragged !== null || state !== 'playing'
   const inside = (segment: Playable['opening']) => segment && time >= segment.start && time < segment.end - 2
   const skip = state === 'playing' && (inside(video?.opening ?? null) ? video!.opening! : null)
   const credits = state === 'playing' && next !== undefined && inside(video?.ending ?? null)
@@ -317,7 +320,7 @@ export function WatchPage() {
           // Второй щелчок двойного: паузу не трогаем, иначе звук спотыкается перед полным экраном.
           clearTimeout(click.current)
           if (event.detail > 1) return
-          if (tuning) return setTuning(false)
+          if (panel) return setPanel(null)
           click.current = setTimeout(() => void api.pause(!paused), 230)
         }}
         onDoubleClick={() => toggleFullscreen()}
@@ -464,11 +467,44 @@ export function WatchPage() {
                 {!chatting && lines.some((line) => line.from !== null && line.key > read) && <i />}
               </span>
             )}
-            <IconButton icon="settings" label="Качество, скорость и дорожки" aria-expanded={tuning} onClick={() => setTuning(!tuning)} />
+            {(list.length > 1 || room) && (
+              <IconButton icon="episodes" label="Серии" aria-expanded={panel === 'episodes'} onClick={() => setPanel(panel === 'episodes' ? null : 'episodes')} />
+            )}
+            <IconButton icon="settings" label="Качество, скорость и дорожки" aria-expanded={panel === 'tuning'} onClick={() => setPanel(panel === 'tuning' ? null : 'tuning')} />
             <IconButton icon="fullscreen" label="Во весь экран" title="Во весь экран (F)" onClick={() => toggleFullscreen()} />
           </div>
         </div>
-        {tuning && (
+        {panel === 'episodes' && (
+          <div className="veil tuning watch-episodes" role="group" aria-label="Серии">
+            <div className="row spread">
+              <h2>{room ? 'Серия для всех в лобби' : 'Серии'}</h2>
+              {room && (
+                <Button icon="swap" onClick={() => navigate(chooseLink, { replace: true })}>
+                  Сменить аниме
+                </Button>
+              )}
+            </div>
+            <div className="episodes">
+              {list.map((episode) => (
+                <button
+                  key={episode.number}
+                  type="button"
+                  className="episode"
+                  data-watched={episode.watched}
+                  aria-label={`Серия ${episode.number}`}
+                  aria-pressed={episode.number === number}
+                  onClick={() => {
+                    setPanel(null)
+                    if (episode.number !== number) go(episode.number)
+                  }}
+                >
+                  {episode.number}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {panel === 'tuning' && (
           <div className="veil tuning" role="group" aria-label="Качество, скорость и дорожки">
             {video && video.qualities.length > 1 && (
               <Choice name="Качество" value={video.quality} onChange={setQuality} options={video.qualities.map((value) => ({ value, name: `${value}p` }))} />
