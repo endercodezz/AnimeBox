@@ -9,6 +9,13 @@ edition = "2024"
 license = "MIT"
 publish = false
 
+# Без оптимизации проверка пароля в тестах заняла бы секунды.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 strip = true

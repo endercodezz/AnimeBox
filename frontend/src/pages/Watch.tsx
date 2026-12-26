@@ -455,6 +455,9 @@ export function WatchPage() {
                 options={voices.map(({ name }) => ({ value: name, name }))}
               />
             )}
+            {room && room.host === room.me && room.members.length > 1 && (
+              <IconButton icon="gather" label="Выровнять всех по моему времени" disabled={!room.online || state !== 'playing' || room.playback.waiting} onClick={() => void api.gather()} />
+            )}
             {room && (
               <span className="chat-button">
                 <IconButton icon="chat" label={`Чат, в лобби ${room.members.length}`} aria-pressed={chatting} onClick={() => setChatting(!chatting)} />

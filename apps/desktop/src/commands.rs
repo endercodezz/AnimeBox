@@ -257,6 +257,12 @@ pub fn discord_available() -> bool {
     Discord::available()
 }
 
+/// Хост выравнивает всех по своему времени. `false` — не вышло: серия ещё не открыта или мы не хост.
+#[tauri::command]
+pub fn gather(rooms: State<'_, Rooms>) -> bool {
+    rooms.gather()
+}
+
 /// Лобби, в котором мы сейчас.
 #[tauri::command]
 pub fn room(rooms: State<'_, Rooms>) -> Option<View> {
@@ -269,15 +275,27 @@ pub struct Server {
     lobbies: Vec<together::Lobby<together::Media>>,
 }
 
-/// Подключается к серверу по пропуску и рассказывает, какие там лобби. Подошедший пропуск запоминает.
+/// Открывает файл пропуска паролем. Если сервер его принял, запоминает: пароль нужен один раз.
 #[tauri::command]
-pub async fn lobbies(core: State<'_, Core>, rooms: State<'_, Rooms>, pass: String) -> Answer<Server> {
-    let pass = Pass::parse(&pass).map_err(text)?;
-    let lobbies = rooms.lobbies(&pass).await.map_err(text)?;
+pub async fn open_pass(
+    core: State<'_, Core>,
+    rooms: State<'_, Rooms>,
+    file: String,
+    password: String,
+) -> Answer<()> {
+    let open = move || Pass::unlock(&file, &password);
+    let pass = tauri::async_runtime::spawn_blocking(open).await.map_err(text)?.map_err(text)?;
+    rooms.lobbies(&pass).await.map_err(text)?;
     let settings = core.settings().map_err(text)?;
-    if settings.room_pass != pass.text() {
-        core.save_settings(Settings { room_pass: pass.text(), ..settings }).map_err(text)?;
-    }
+    core.save_settings(Settings { room_pass: pass.text(), ..settings }).map_err(text)?;
+    Ok(())
+}
+
+/// Какие лобби есть на сервере, к которому мы подключены.
+#[tauri::command]
+pub async fn lobbies(core: State<'_, Core>, rooms: State<'_, Rooms>) -> Answer<Server> {
+    let pass = Pass::parse(&core.settings().map_err(text)?.room_pass).map_err(text)?;
+    let lobbies = rooms.lobbies(&pass).await.map_err(text)?;
     Ok(Server { address: pass.address.text(), lobbies })
 }
 

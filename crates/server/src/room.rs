@@ -13,6 +13,9 @@ pub const EMPTY: f64 = 120.0;
 pub struct Room {
     title: String,
     members: BTreeMap<u32, Member>,
+    /// Метка создателя.
+    creator: String,
+    host: Option<u32>,
     /// Кто сейчас смотрит, а не просто сидит в лобби.
     viewers: BTreeSet<u32>,
     /// Кого ещё ждём.
@@ -23,8 +26,8 @@ pub struct Room {
 }
 
 impl Room {
-    pub fn new(title: String) -> Self {
-        Self { title, ..Self::default() }
+    pub fn new(title: String, creator: String) -> Self {
+        Self { title, creator, ..Self::default() }
     }
 
     pub fn title(&self) -> &str {
@@ -46,14 +49,17 @@ impl Room {
     }
 
     pub fn members(&self) -> FromServer {
-        FromServer::Members { members: self.members.values().cloned().collect() }
+        FromServer::Members { host: self.host, members: self.members.values().cloned().collect() }
     }
 
     pub fn playback(&self) -> FromServer {
         FromServer::Playback(self.playback.clone())
     }
 
-    pub fn enter(&mut self, member: Member) {
+    pub fn enter(&mut self, member: Member, who: &str) {
+        if self.host.is_none() || (!who.is_empty() && who == self.creator) {
+            self.host = Some(member.id);
+        }
         self.empty_since = None;
         self.members.insert(member.id, member);
     }
@@ -63,6 +69,9 @@ impl Room {
         self.members.remove(&id);
         self.viewers.remove(&id);
         self.awaited.remove(&id);
+        if self.host == Some(id) {
+            self.host = self.members.keys().next().copied();
+        }
         let mut news = vec![self.members()];
         if self.members.is_empty() {
             self.empty_since = Some(now);
@@ -198,7 +207,7 @@ mod tests {
     fn room(people: u32) -> Room {
         let mut room = Room::default();
         for id in 1..=people {
-            room.enter(Member { id, name: format!("Друг {id}") });
+            room.enter(Member { id, name: format!("Друг {id}") }, "");
         }
         room
     }
@@ -232,6 +241,22 @@ mod tests {
         room.apply(2, FromMember::Ready { turn: 2 }, 31.0);
         assert_eq!(room.leave(3, 32.0).len(), 2, "ждали только того, кто вышел");
         assert!(!room.playback.waiting);
+    }
+
+    #[test]
+    fn creator_stays_the_host() {
+        let mut room = Room::new("Лобби".into(), "создатель".into());
+        let member = |id| Member { id, name: "Друг".into() };
+        room.enter(member(1), "создатель");
+        room.enter(member(2), "друг");
+        room.enter(member(3), "");
+        assert_eq!(room.host, Some(1));
+        room.leave(1, 1.0);
+        assert_eq!(room.host, Some(2), "хост ушёл");
+        room.enter(member(4), "создатель");
+        assert_eq!(room.host, Some(4), "и вернулся");
+        room.leave(2, 2.0);
+        assert_eq!(room.host, Some(4));
     }
 
     #[test]
@@ -288,7 +313,7 @@ mod tests {
         room.leave(1, 60.0);
         assert!(!room.is_over(60.0 + EMPTY));
         assert_eq!(room.playback.position_at(100.0), 60.0);
-        room.enter(Member { id: 2, name: "Друг".into() });
+        room.enter(Member { id: 2, name: "Друг".into() }, "");
         assert!(!room.is_over(1000.0));
         room.leave(2, 1000.0);
         assert!(room.is_over(1001.0 + EMPTY));

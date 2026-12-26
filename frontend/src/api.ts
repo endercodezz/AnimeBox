@@ -121,6 +121,7 @@ export type RoomView = {
   code: string
   title: string
   me: number
+  host: number | null
   members: { id: number; name: string }[]
   playback: {
     turn: number
@@ -199,8 +200,10 @@ export const api = {
   discordAvailable: () => call<boolean>('discord_available'),
   room: () => call<RoomView | null>('room'),
   pickPass: () => call<string | null>('pick_pass'),
-  lobbies: (pass: string) => call<{ address: string; lobbies: Lobby[] }>('lobbies', { pass }),
+  openPass: (file: string, password: string) => call<void>('open_pass', { file, password }),
+  lobbies: () => call<{ address: string; lobbies: Lobby[] }>('lobbies'),
   joinRoom: (name: string, code: string | null, title: string) => call<RoomView>('join_room', { name, code, title }),
+  gather: () => call<boolean>('gather'),
   leaveRoom: () => call<void>('leave_room'),
   say: (text: string) => call<void>('say', { text }),
   pickFolder: () => call<string | null>('pick_folder'),

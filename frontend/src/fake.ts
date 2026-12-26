@@ -159,10 +159,14 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
       return 'mpv 0.40.0\nAnimeBox 3.0.0\nСистема: windows (x86_64)\nffmpeg: ffmpeg version 8.0\nДанные: ~\\AppData\\Roaming\\AnimeBox\n\nЖурнал:\nWARN AnimeVost: сайт не отвечает'
     case 'discord_available':
       return true
+    case 'gather':
+      return true
     case 'pick_pass':
-      return 'animebox:anime.example.org/пример'
+      return 'AXk3пример'
+    case 'open_pass':
+      settings = { ...settings, room_pass: 'animebox:anime.example.org/пример' }
+      return undefined
     case 'lobbies':
-      settings = { ...settings, room_pass: String(args.pass) }
       return {
         address: 'anime.example.org',
         lobbies: [
@@ -176,6 +180,7 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
         code: 'KVNE72HM',
         title: args.title || 'Ночной сеанс',
         me: 1,
+        host: 1,
         members: [{ id: 1, name: args.name || 'Гость' }, { id: 2, name: 'Миша' }],
         playback: { turn: 0, media: null, position: 0, at: 0, paused: true, waiting: false, speed: 1, by: null },
         online: true,

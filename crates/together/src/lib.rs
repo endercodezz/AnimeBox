@@ -16,7 +16,7 @@ pub use address::{Address, BadAddress};
 pub use client::{Error, Event, Rooms, Screen, View};
 pub use follow::{Follow, follow};
 pub use key::{Question, check, prove};
-pub use pass::{BadPass, EXTENSION, Pass, is_entry};
+pub use pass::{BadPass, EXTENSION, MIN_PASSWORD, Pass, is_entry, new_password};
 pub use seal::{Kind, Seal, random_code};
 
 use serde::{Deserialize, Serialize};
@@ -140,6 +140,9 @@ pub enum FromMember {
         name: String,
         room: Option<String>,
         title: String,
+        /// Случайная метка программы: по ней хост остаётся хостом, если связь пропала и вернулась.
+        #[serde(default)]
+        who: String,
         /// Доказательство, что у участника есть пропуск.
         proof: Vec<u8>,
     },
@@ -189,6 +192,9 @@ pub enum FromServer {
         you: u32,
     },
     Members {
+        /// Создатель лобби, а если он ушёл — тот, кто здесь дольше всех.
+        #[serde(default)]
+        host: Option<u32>,
         members: Vec<Member>,
     },
     Playback(Playback),

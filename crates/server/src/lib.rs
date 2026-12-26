@@ -224,10 +224,10 @@ impl Server {
         let Ok(Some(Message::Text(first))) = first else { return Err(Refusal::Other) };
         let (protocol, proof, join) = match serde_json::from_str(&first) {
             Ok(FromMember::Look { protocol, proof }) => (protocol, proof, None),
-            Ok(FromMember::Join { protocol, name, room, title, proof })
-                if is_sealed(&name) && is_sealed(&title) =>
+            Ok(FromMember::Join { protocol, name, room, title, who, proof })
+                if is_sealed(&name) && is_sealed(&title) && who.len() <= 64 =>
             {
-                (protocol, proof, Some((name, room, title)))
+                (protocol, proof, Some((name, room, title, who)))
             }
             _ => return Err(Refusal::Other),
         };
@@ -239,7 +239,7 @@ impl Server {
             tokio::time::sleep(Duration::from_secs(1)).await;
             return Err(Refusal::Key);
         }
-        let Some((name, room, title)) = join else {
+        let Some((name, room, title, who)) = join else {
             let _ = timeout(Duration::from_secs(10), self.list(socket)).await;
             return Ok(None);
         };
@@ -249,7 +249,10 @@ impl Server {
             None if state.rooms.len() >= self.0.limits.rooms => return Err(Refusal::ServerFull),
             None => {
                 let code = random_code(CODE).ok_or(Refusal::Other)?;
-                state.rooms.insert(code.clone(), Hall { room: Room::new(title), lines: HashMap::new() });
+                state.rooms.insert(
+                    code.clone(),
+                    Hall { room: Room::new(title, who.clone()), lines: HashMap::new() },
+                );
                 code
             }
         };
@@ -259,7 +262,7 @@ impl Server {
         if hall.room.len() >= self.0.limits.people {
             return Err(Refusal::RoomFull);
         }
-        hall.room.enter(Member { id, name });
+        hall.room.enter(Member { id, name }, &who);
         let (line, news) = mpsc::channel(QUEUE);
         let title = hall.room.title().to_owned();
         for message in [FromServer::Joined { room: code.clone(), title, you: id }, hall.room.playback()] {

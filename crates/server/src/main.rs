@@ -6,14 +6,17 @@ use std::{
 };
 
 use animebox_server::{Limits, router};
-use animebox_together::{Address, EXTENSION, PORT, Pass, is_entry};
+use animebox_together::{Address, EXTENSION, MIN_PASSWORD, PORT, Pass, is_entry, new_password};
 use anyhow::{Context, bail};
 use tokio::net::TcpListener;
+
+/// Свой пароль к пропуску. В аргументах он остался бы в истории команд.
+const PASSWORD: &str = "ANIMEBOX_PASSWORD";
 
 const HELP: &str = "\
 Сервер совместного просмотра AnimeBox: общее время и чат. Видео через него не идёт.
 
-Первый запуск создаёт пропуск — файл .animebox для друзей:
+Первый запуск создаёт пропуск — файл .animebox для друзей — и показывает пароль к нему:
   animebox-server --address anime.example.org
 
   --address  домен или IP, по которому сервер видят друзья. Нужен, только чтобы создать пропуск
@@ -23,6 +26,7 @@ const HELP: &str = "\
   --per-address сколько соединений держать с одного IP, обычно 24
   --key-file файл с ключом входа, обычно animebox-server.key. Пропуск появляется рядом с ним
 
+Свой пароль к пропуску можно задать в переменной ANIMEBOX_PASSWORD.
 Чтобы отозвать старый пропуск, удалите файл с ключом и запустите сервер с --address.";
 
 /// Одного потока хватает: сервер только пересылает короткие сообщения.
@@ -80,13 +84,23 @@ fn key(file: &Path, address: Option<Address>) -> anyhow::Result<String> {
 }
 
 fn create_key(file: &Path, address: Address) -> anyhow::Result<String> {
+    let password = match std::env::var(PASSWORD) {
+        Ok(password) if password.trim().chars().count() < MIN_PASSWORD => {
+            bail!("{PASSWORD}: пароль слишком короткий, нужно хотя бы {MIN_PASSWORD} знаков")
+        }
+        Ok(password) => password.trim().to_owned(),
+        Err(_) => new_password().context("система не дала случайных чисел")?,
+    };
     let pass = Pass::random(address).context("система не дала случайных чисел")?;
     // В адресе IPv6 и порта есть двоеточия, а Windows не разрешает их в именах файлов.
     let host = pass.address.host.replace(|c: char| !c.is_alphanumeric() && c != '.' && c != '-', "-");
     let friends = file.with_file_name(format!("{host}.{EXTENSION}"));
-    write_private(&friends, &pass.text())?;
+    let locked = pass.lock(&password).context("не хватило памяти, чтобы зашифровать пропуск")?;
+    write_private(&friends, &locked)?;
     write_private(file, &pass.entry())?;
     println!("Создан пропуск: {}", friends.display());
+    println!("Пароль к нему: {password}");
+    println!("Пароль нигде не сохраняется. Передайте его друзьям отдельно от файла");
     println!(
         "Отправьте его друзьям и удалите с сервера: сам сервер обходится без него и не может прочитать чат"
     );

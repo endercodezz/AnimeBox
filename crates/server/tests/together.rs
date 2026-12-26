@@ -216,6 +216,31 @@ async fn viewer_who_lags_catches_up_smoothly() {
 }
 
 #[tokio::test]
+async fn host_gathers_everyone() {
+    let (server, _task) = serve("127.0.0.1:0").await;
+    let (host, friend) = (Friend::new(), Friend::new());
+    let code = host.rooms.join(&server, "Хост", None, "").await.unwrap().code;
+    friend.rooms.join(&server, "Друг", Some(&code), "").await.unwrap();
+    host.open(1.0, 100.0);
+    until("серия у друга", || friend.rooms.view().unwrap().playback.media.is_some()).await;
+    friend.open(1.0, 0.0);
+    until("серия идёт", || !host.paused() && !friend.paused()).await;
+    // Хост отстал от времени лобби, а друг — ещё сильнее.
+    host.film.0.lock().unwrap().time -= 0.8;
+    friend.film.0.lock().unwrap().time -= 1.8;
+    sleep(Duration::from_millis(150)).await;
+    assert!(!friend.rooms.gather(), "друг не хост");
+    let place = host.time();
+    assert!(host.rooms.gather());
+    until("все стартовали", || {
+        !host.paused() && !friend.paused() && friend.film.0.lock().unwrap().seeks == 1
+    })
+    .await;
+    assert!((host.time() - friend.time()).abs() < 0.15, "{} и {}", host.time(), friend.time());
+    assert!((friend.time() - place).abs() < 1.0, "по времени хоста");
+}
+
+#[tokio::test]
 async fn refusals_are_explained() {
     let (server, _task) = serve("127.0.0.1:0").await;
     let friends: Vec<_> = (0..4).map(|_| Friend::new()).collect();

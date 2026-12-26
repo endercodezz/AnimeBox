@@ -11,6 +11,7 @@ publish.workspace = true
 client = ["dep:futures-util", "dep:tokio", "dep:tokio-tungstenite", "dep:tracing"]
 
 [dependencies]
+argon2 = "0.6.0"
 base64 = "0.23.1"
 chacha20poly1305 = "0.11.0"
 futures-util = { version = "0.3.34", optional = true }

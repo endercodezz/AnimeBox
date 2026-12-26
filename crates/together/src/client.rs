@@ -20,7 +20,7 @@ use tokio_tungstenite::{
 
 use crate::{
     Address, BadPass, Follow, FromMember, FromServer, Kind, Lobby, MAX_MESSAGE, MAX_NAME, MAX_TEXT, Media,
-    Member, PROTOCOL, Pass, Playback, Question, Refusal, Seal, clean, follow, prove,
+    Member, PROTOCOL, Pass, Playback, Question, Refusal, Seal, clean, follow, prove, random_code,
 };
 
 const CONNECT: Duration = Duration::from_secs(10);
@@ -29,6 +29,8 @@ const SILENCE: Duration = Duration::from_secs(16);
 const PING: Duration = Duration::from_secs(5);
 /// После перемотки плеер ещё показывает старое время. Обычно она кончается раньше, и об этом скажет `started`.
 const HOLD: f64 = 10.0;
+/// Перед общим стартом выравниваем точнее, чем на простой паузе.
+const START_GAP: f64 = 0.1;
 /// На паузе такая разница ещё видна по кадру.
 const PAUSED_GAP: f64 = 0.3;
 
@@ -45,6 +47,7 @@ pub struct View {
     pub code: String,
     pub title: String,
     pub me: u32,
+    pub host: Option<u32>,
     pub members: Vec<Member>,
     pub playback: Playback<Media>,
     pub online: bool,
@@ -100,6 +103,8 @@ struct Inner {
     screen: Box<dyn Screen>,
     emit: Box<dyn Fn(Event) + Send + Sync>,
     started: Instant,
+    /// Метка этого запуска программы. Другим участникам не видна.
+    who: String,
     state: Mutex<State>,
 }
 
@@ -171,6 +176,7 @@ struct Greeting {
     room: String,
     title: String,
     me: u32,
+    host: Option<u32>,
     members: Vec<Member>,
     playback: Playback<Media>,
     clock: Clock,
@@ -182,6 +188,7 @@ impl Rooms {
             screen: Box::new(screen),
             emit: Box::new(emit),
             started: Instant::now(),
+            who: random_code(20).unwrap_or_default(),
             state: Mutex::default(),
         }))
     }
@@ -245,6 +252,7 @@ impl Rooms {
             code: greeting.room,
             title: greeting.title,
             me: greeting.me,
+            host: greeting.host,
             members: greeting.members,
             playback: greeting.playback,
             online: true,
@@ -346,13 +354,22 @@ impl Rooms {
     }
 
     pub fn seek(&self, seconds: f64) -> bool {
+        self.jump(|_, _| Some(seconds.max(0.0)))
+    }
+
+    /// Хост выравнивает всех по себе: лобби переходит туда, где сейчас его плеер, и ждёт отставших.
+    pub fn gather(&self) -> bool {
+        self.jump(|room, loaded| loaded.time.filter(|_| room.view.host == Some(room.view.me)))
+    }
+
+    fn jump(&self, place: impl FnOnce(&Room, &Loaded) -> Option<f64>) -> bool {
         let now = self.now();
         let mut state = self.lock();
         let State { room: Some(room), loaded: Some(loaded), .. } = &mut *state else { return false };
         if !room.leads(loaded) {
             return false;
         }
-        let position = seconds.max(0.0);
+        let Some(position) = place(room, loaded) else { return false };
         let playback = &mut room.view.playback;
         let turn = playback.turn;
         // То же самое сделает сервер. Пока перемотка не закончилась у всех, время лобби стоит.
@@ -455,7 +472,7 @@ impl Rooms {
         let settled = now >= room.hold && !loaded.buffering;
         if let Some(time) = loaded.time.filter(|_| settled) {
             let next = if stands {
-                if (target - time).abs() > PAUSED_GAP {
+                if (target - time).abs() > if playback.waiting { START_GAP } else { PAUSED_GAP } {
                     Follow::Seek(target)
                 } else {
                     Follow::Speed(playback.speed)
@@ -497,7 +514,8 @@ impl Rooms {
             let proof = prove(&pass.key, &question, &pass.address.host);
             let name = pass.seal.close(Kind::Name, &pass.name).ok_or(Error::NoRandom)?;
             let title = pass.seal.close(Kind::Title, title).ok_or(Error::NoRandom)?;
-            let join = FromMember::Join { protocol: PROTOCOL, name, room, title, proof };
+            let join =
+                FromMember::Join { protocol: PROTOCOL, name, room, title, who: self.0.who.clone(), proof };
             for message in [join, FromMember::Ping { sent: self.now() }] {
                 socket.send(text(&message)).await.map_err(|_| Error::Silent)?;
             }
@@ -508,7 +526,9 @@ impl Rooms {
                     Some(FromServer::Joined { room, title, you }) => {
                         joined = Some((room, title_of(&pass.seal, &title), you));
                     }
-                    Some(FromServer::Members { members: list }) => members = Some(names(&pass.seal, list)),
+                    Some(FromServer::Members { host, members: list }) => {
+                        members = Some((host, names(&pass.seal, list)));
+                    }
                     Some(FromServer::Playback(now)) => {
                         playback = Some(now.map(|media| open_media(&pass.seal, &media)))
                     }
@@ -517,8 +537,10 @@ impl Rooms {
                     _ => {}
                 }
                 (joined, members, playback) = match (joined, members, playback) {
-                    (Some((room, title, me)), Some(members), Some(playback)) if !clock.0.is_empty() => {
-                        return Ok(Greeting { socket, room, title, me, members, playback, clock });
+                    (Some((room, title, me)), Some((host, members)), Some(playback))
+                        if !clock.0.is_empty() =>
+                    {
+                        return Ok(Greeting { socket, room, title, me, host, members, playback, clock });
                     }
                     waiting => waiting,
                 };
@@ -566,6 +588,7 @@ impl Rooms {
                 room.clock = greeting.clock;
                 room.ready = 0;
                 room.view.me = greeting.me;
+                room.view.host = greeting.host;
                 room.view.members = greeting.members;
                 room.view.playback = greeting.playback;
                 room.view.online = true;
@@ -631,8 +654,11 @@ impl Rooms {
                     room.clock.learn(sent, now, received);
                 }
             }
-            FromServer::Members { members } => {
-                self.update(visit, |room| room.view.members = names(&room.seal, members));
+            FromServer::Members { host, members } => {
+                self.update(visit, |room| {
+                    room.view.host = host;
+                    room.view.members = names(&room.seal, members);
+                });
             }
             FromServer::Playback(playback) => {
                 self.update(visit, |room| {

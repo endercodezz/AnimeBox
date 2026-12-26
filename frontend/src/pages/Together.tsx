@@ -25,14 +25,24 @@ function sentence(error: unknown) {
 
 function NoServer({ connected }: { connected: () => void }) {
   const toast = useToast()
-  const [text, setText] = useState('')
+  const [file, setFile] = useState('')
+  const [picked, setPicked] = useState(false)
+  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  async function connect(find: () => Promise<string | null>) {
+  async function pick() {
+    try {
+      const content = await api.pickPass()
+      if (content === null) return
+      setFile(content)
+      setPicked(true)
+    } catch (error) {
+      toast(sentence(error))
+    }
+  }
+  async function connect() {
     setBusy(true)
     try {
-      const pass = await find()
-      if (!pass) return
-      await api.lobbies(pass)
+      await api.openPass(file, password)
       connected()
     } catch (error) {
       toast(sentence(error))
@@ -48,23 +58,30 @@ function NoServer({ connected }: { connected: () => void }) {
         className="panel"
         onSubmit={(event) => {
           event.preventDefault()
-          void connect(async () => text)
+          void connect()
         }}
       >
-        <Line title="Файл .animebox" note="Его выдаёт владелец сервера, один на всех друзей">
-          <Button main disabled={busy} onClick={() => connect(api.pickPass)}>
-            {busy ? 'Подключаемся…' : 'Выбрать файл'}
+        <Line title="Файл .animebox" note={picked ? 'Файл выбран, осталось ввести пароль' : 'Его выдаёт владелец сервера, один на всех друзей'}>
+          <Button main={!file.trim()} disabled={busy} onClick={pick}>
+            {picked ? 'Выбрать другой' : 'Выбрать файл'}
           </Button>
         </Line>
-        <Line title="Или текст из него" note="Если прислали сообщением">
-          <input value={text} placeholder="animebox:…" spellCheck={false} autoComplete="off" onChange={(event) => setText(event.target.value)} />
-        </Line>
-        {text.trim() && (
-          <div className="panel-end">
-            <Button type="submit" disabled={busy}>
-              Подключиться
-            </Button>
-          </div>
+        {!picked && (
+          <Line title="Или текст из него" note="Если прислали сообщением">
+            <input value={file} placeholder="Набор символов из файла" spellCheck={false} autoComplete="off" onChange={(event) => setFile(event.target.value)} />
+          </Line>
+        )}
+        {file.trim() && (
+          <>
+            <Line title="Пароль" note="Его знает владелец сервера. Нужен один раз">
+              <input key={String(picked)} type="password" autoFocus={picked} autoComplete="off" value={password} placeholder="Пароль от файла" onChange={(event) => setPassword(event.target.value)} />
+            </Line>
+            <div className="panel-end">
+              <Button main type="submit" disabled={busy || !password.trim()}>
+                {busy ? 'Подключаемся…' : 'Подключиться'}
+              </Button>
+            </div>
+          </>
         )}
       </form>
     </div>
@@ -74,7 +91,7 @@ function NoServer({ connected }: { connected: () => void }) {
 function Server({ settings, changed }: { settings: Settings; changed: () => void }) {
   const { join } = useRoom()
   const toast = useToast()
-  const { data, error, reload } = useLoad(() => api.lobbies(settings.room_pass), settings.room_pass)
+  const { data, error, reload } = useLoad(api.lobbies, settings.room_pass)
   const [name, setName] = useState(settings.room_name)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -159,12 +176,13 @@ function InRoom() {
   const navigate = useNavigate()
   if (!room) return null
   const { media } = room.playback
+  const host = room.host === room.me ? 'вы' : room.members.find(({ id }) => id === room.host)?.name
   return (
     <div className="together">
       <div>
         <h1>{room.title}</h1>
         <p className="muted">
-          {room.online ? `На сервере ${room.server}` : 'Связь с лобби пропала, подключаемся…'}
+          {room.online ? `На сервере ${room.server}, хост — ${host}` : 'Связь с лобби пропала, подключаемся…'}
         </p>
         <div className="row">
           <Button onClick={leave}>Выйти из лобби</Button>

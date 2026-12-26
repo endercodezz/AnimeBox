@@ -22,6 +22,8 @@ pub fn random_code(length: usize) -> Option<String> {
 /// Что зашифровано: чат нельзя выдать за имя или за серию.
 #[derive(Clone, Copy)]
 pub enum Kind {
+    /// Пропуск в файле.
+    Pass,
     /// Название лобби.
     Title,
     Name,
@@ -32,6 +34,7 @@ pub enum Kind {
 impl Kind {
     fn mark(self) -> &'static [u8] {
         match self {
+            Self::Pass => b"pass",
             Self::Title => b"title",
             Self::Name => b"name",
             Self::Media => b"media",

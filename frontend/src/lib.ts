@@ -105,8 +105,11 @@ export function newsOf(old: RoomView | null, view: RoomView): Omit<Line, 'key'>[
   if (who && now.by !== view.me && view.online && old.online) {
     if (!sameMedia(now.media, before.media)) {
       if (now.media) news.push(`${who}: серия ${now.media.number}, ${now.media.title}`)
-    } else if (now.turn !== before.turn) news.push(`${who}: перемотка на ${clock(now.position)}`)
-    else if (now.speed !== before.speed) news.push(`${who}: скорость ${String(now.speed).replace('.', ',')}×`)
+    } else if (now.turn !== before.turn) {
+      const expected = before.position + (before.paused || before.waiting ? 0 : (now.at - before.at) * before.speed)
+      // Обычная перемотка дальше: самый короткий шаг — 5 секунд.
+      news.push(`${who}: ${Math.abs(expected - now.position) < 3 ? 'выравниваем время' : `перемотка на ${clock(now.position)}`}`)
+    } else if (now.speed !== before.speed) news.push(`${who}: скорость ${String(now.speed).replace('.', ',')}×`)
     else if (now.paused !== before.paused) news.push(`${who}: ${now.paused ? 'пауза' : 'продолжаем'}`)
   }
   return news.map((text) => ({ from: null, name: '', text }))

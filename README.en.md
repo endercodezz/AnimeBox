@@ -23,7 +23,7 @@ are regular files on your disk. The interface is in Russian.
 - **Lists**: watching, planned, completed, paused, dropped, plus a watched mark on every episode.
 - **Steam Deck compression** makes downloaded episodes smaller.
 - **Watch together**: shared episode, pause and seeking, plus chat. One person runs the server
-  ([guide in Russian](docs/SERVER.md)), the others only need the `.animebox` file from them.
+  ([guide in Russian](docs/SERVER.md)), the others only need the `.animebox` file and its password.
 - **Discord status** shows the title, episode, voiceover and poster in your profile while you watch. It is off by default,
   and the title can be hidden.
 

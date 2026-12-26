@@ -39,11 +39,12 @@ test('одинаковые тайтлы объединяются, разные �
 test('новости лобби', () => {
   const media = { id: 'a:1', number: 2, voice: '', title: 'Врата' }
   const playback = { turn: 1, media, position: 100, at: 10, paused: false, waiting: false, speed: 1, by: 2 }
-  const room: RoomView = { server: '', code: '', title: 'Лобби', me: 1, members: [{ id: 1, name: 'Я' }, { id: 2, name: 'Аня' }], playback, online: true }
+  const room: RoomView = { server: '', code: '', title: 'Лобби', me: 1, host: 2, members: [{ id: 1, name: 'Я' }, { id: 2, name: 'Аня' }], playback, online: true }
   const after = (change: Partial<RoomView['playback']>, members = room.members) => newsOf(room, { ...room, members, playback: { ...playback, ...change } }).map((line) => line.text)
   expect(newsOf(null, room)).toEqual([])
   expect(after({ position: 110, at: 20 })).toEqual([])
   expect(after({ turn: 2, position: 600, at: 20, waiting: true })).toEqual(['Аня: перемотка на 10:00'])
+  expect(after({ turn: 2, position: 109, at: 20, waiting: true })).toEqual(['Аня: выравниваем время'])
   expect(after({ turn: 2, position: 600, at: 20, by: 1 })).toEqual([])
   expect(after({ paused: true, position: 110, at: 20 })).toEqual(['Аня: пауза'])
   expect(after({ turn: 2, media: { ...media, number: 3 } })).toEqual(['Аня: серия 3, Врата'])
