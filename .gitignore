@@ -1,19 +1,11 @@
 # Local configuration and secrets
 .env
 .env.*
-!.env.example
 
-# Python
+# Python test scripts of the video prototype
 .venv/
-venv/
 __pycache__/
-*.py[cod]
 .pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-*.egg-info/
 
 # Frontend
 frontend/node_modules/
@@ -21,7 +13,7 @@ frontend/dist/
 frontend/dist-ssr/
 frontend/*.local
 
-# Runtime data — the app creates these directories on start
+# User data of 1.x and 2.0 and test databases
 /data/
 /library/
 *.db
@@ -29,20 +21,8 @@ frontend/*.local
 *.db-wal
 *.part
 
-# Local upstream reference checkouts are cloned by install/release scripts.
-# AnimeBox compatibility changes belong in tracked patches/, never as hidden edits here.
+# Projects for study
 /.references/
-
-# Portable output — keep release source/spec/docs
-/release/work/
-/release/dist/
-/release/artifacts/
-/release/tools-cache/
-/release/**/*.zip
-/release/**/*.tar.gz
-/release/**/*.sha256
-/release/**/ffmpeg
-/release/**/ffmpeg.exe
 
 # Logs and diagnostics
 *.log
@@ -73,4 +53,12 @@ desktop.ini
 .claude/
 .codex/
 .cursor/
-claude.md
+
+# Rust
+/target/
+/prototypes/**/target/
+/apps/desktop/gen/
+
+# Пропуск на сервер совместного просмотра и ключ сервера
+*.animebox
+animebox-server.key

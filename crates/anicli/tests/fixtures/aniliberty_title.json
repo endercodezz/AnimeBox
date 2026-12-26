@@ -1,0 +1,199 @@
+{
+ "id": 413,
+ "type": {
+  "value": "TV",
+  "description": "ТВ"
+ },
+ "year": 2007,
+ "name": {
+  "main": "Наруто Ураганные хроники",
+  "english": "Naruto: Shippuuden",
+  "alternative": null
+ },
+ "alias": "naruto-shippuuden-naruto-uragannye-khroniki",
+ "season": {
+  "value": null,
+  "description": null
+ },
+ "shikimori": {
+  "id": 1735,
+  "url": "https://shikimori.io/animes/1735",
+  "votes": 94221,
+  "rating": 8.67
+ },
+ "mal": {
+  "id": 1735,
+  "url": "https://myanimelist.net/anime/1735",
+  "votes": 1864400,
+  "rating": 8.29
+ },
+ "rating": {
+  "average": 9.71,
+  "votes": 17,
+  "distribution": {
+   "1": 0,
+   "2": 0,
+   "3": 0,
+   "4": 0,
+   "5": 0,
+   "6": 0,
+   "7": 1,
+   "8": 0,
+   "9": 2,
+   "10": 14
+  }
+ },
+ "poster": {
+  "src": "/storage/releases/posters/413/oNGrAgRa8RNXfZNf8NTL4EzOV1PsAiFD.jpg",
+  "preview": "/storage/releases/posters/413/oNGrAgRa8RNXfZNf8NTL4EzOV1PsAiFD.jpg",
+  "thumbnail": "/storage/releases/posters/413/uCGRiImz7iUbFcdQxHYDxpzcbOEUX6Dp.jpg",
+  "optimized": {
+   "src": "/storage/releases/posters/413/MH0zJJK7hdw7lzx1JRVb1Z3bEWuLdCDm.webp",
+   "preview": "/storage/releases/posters/413/MH0zJJK7hdw7lzx1JRVb1Z3bEWuLdCDm.webp",
+   "thumbnail": "/storage/releases/posters/413/mEKmGyLOeoe511ybSF7rgDe6DJJwSJ5E.webp"
+  }
+ },
+ "fresh_at": "2017-03-29T18:53:58+00:00",
+ "created_at": "2017-03-29T18:53:58+00:00",
+ "updated_at": "2024-08-02T19:50:36+00:00",
+ "is_ongoing": false,
+ "age_rating": {
+  "value": "R16_PLUS",
+  "label": "16+",
+  "is_adult": false,
+  "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+ },
+ "publish_day": {
+  "value": 1,
+  "description": "Понедельник"
+ },
+ "description": "Приключения самого известного в мире шиноби продолжаются! Наруто идёт к своей мечте - стать хокаге, преодолевая трудности и попадая в передряги. Его друг, а порой и противник, Саске также не стоит на месте и становится всё сильней, идя к своей целе отомстить брату Итачи. Чем же закончится эта история о дружбе, мечте и мести?\r\n 373 — 393 Четвёртая Мировая Война Шиноби — Обито Учиха\r\n 394 — 413 Прошлое Наруто (экзамен на чуунина)\r\n 414 — 431 Бесконечный Цукуёми: Активация\r\n 432 — 450 Повесть ниндзя Джирайи - \"Сказание о герое Наруто\"\r\n 451 — 458 Истинная история Итачи: свет и тьма\r\n 459 — 479 Ооцуцуки Кагуя + История мудреца шести путей\r\n 480 — 500 После арки Кагуи, мирное время и все дела",
+ "notification": null,
+ "episodes_total": 450,
+ "external_player": "//aniqit.com/serial/2082/5c9170d0e0c62df671cc42c0f946f721/720p?translations=false",
+ "is_in_production": false,
+ "is_blocked_by_geo": false,
+ "is_blocked_by_copyrights": false,
+ "is_comments_closed": false,
+ "comments_count": 118,
+ "added_in_users_favorites": 5278,
+ "average_duration_of_episode": 25,
+ "added_in_planned_collection": 174,
+ "added_in_watched_collection": 1360,
+ "added_in_watching_collection": 145,
+ "added_in_postponed_collection": 20,
+ "added_in_abandoned_collection": 42,
+ "genres": [
+  {
+   "id": 27,
+   "name": "Приключения",
+   "image": {
+    "preview": "/storage/anime/genres/images/27/SipPQD2f9OYVPNuz0iypbdwAlBhjNDd0.jpg",
+    "thumbnail": "/storage/anime/genres/images/27/5wAx4co2PHxfSYvw64UM5dzcqghVVAI9.jpg",
+    "optimized": {
+     "preview": "/storage/anime/genres/images/27/LdwX1GMAMSMbUFuHQmFVLz6t11Kgd1a5.webp",
+     "thumbnail": "/storage/anime/genres/images/27/tBnpVE2StmLBJ5KMC4VS25ln9NMlwxNe.webp"
+    }
+   },
+   "total_releases": 471
+  },
+  {
+   "id": 4,
+   "name": "Сёнен",
+   "image": {
+    "preview": "/storage/anime/genres/images/4/oAQLJ2m8Avg6WjnP8Rog5Y5jrhakGDcn.jpg",
+    "thumbnail": "/storage/anime/genres/images/4/cUHVpvCoFBu21g9jvg1i84o1sSrEcmjo.jpg",
+    "optimized": {
+     "preview": "/storage/anime/genres/images/4/O1OfljPnCHTbJBDMFGQ5gGRkoKUPqDhc.webp",
+     "thumbnail": "/storage/anime/genres/images/4/Ht1MUCZDOvpeQzqLJmFwLU8Mb7TDEI4n.webp"
+    }
+   },
+   "total_releases": 336
+  },
+  {
+   "id": 15,
+   "name": "Боевые искусства",
+   "image": {
+    "preview": "/storage/anime/genres/images/15/TCBCUg75q5ujCzzB5MJ6luwNlkDpT5vd.jpg",
+    "thumbnail": "/storage/anime/genres/images/15/vwuXJGnNmWCWpW0Yh8ip36LmHPL3Bvm9.jpg",
+    "optimized": {
+     "preview": "/storage/anime/genres/images/15/ZqubeHesnSs09PMeJgf3U7sxn9pK5xDZ.webp",
+     "thumbnail": "/storage/anime/genres/images/15/WCD3QJDBxdCU7luGv0JZyDrJhrL4DdPm.webp"
+    }
+   },
+   "total_releases": 23
+  }
+ ],
+ "background_covers": [],
+ "sponsors": [],
+ "episodes": [
+  {
+   "id": "95b65a5e-789e-11ec-ae92-0242ac120002",
+   "name": null,
+   "ordinal": 370,
+   "opening": {
+    "stop": 100,
+    "start": 1
+   },
+   "ending": {
+    "stop": null,
+    "start": null
+   },
+   "preview": {
+    "src": null,
+    "preview": null,
+    "thumbnail": null,
+    "optimized": {
+     "src": null,
+     "preview": null,
+     "thumbnail": null
+    }
+   },
+   "hls_480": "https://cache.libria.fun/videos/media/ts/413/370/480/b4712c7f9efa136c7d6c5c06419d26ba.m3u8?countryIso=XX&isAuthorized=0&isWithVideoAds=1&isWithVideoAdsAlways=1",
+   "hls_720": "https://cache.libria.fun/videos/media/ts/413/370/720/9d692daf4a6baee364774252acd32e4d.m3u8?countryIso=XX&isAuthorized=0&isWithVideoAds=1&isWithVideoAdsAlways=1",
+   "hls_1080": null,
+   "duration": 1400,
+   "rutube_id": null,
+   "youtube_id": null,
+   "updated_at": "2023-06-19T00:12:30+00:00",
+   "published_at": "2019-09-28T21:27:41+00:00",
+   "sort_order": 370,
+   "release_id": 413,
+   "name_english": null
+  },
+  {
+   "id": "95b65acc-789e-11ec-ae92-0242ac120002",
+   "name": null,
+   "ordinal": 371,
+   "opening": {
+    "stop": 127,
+    "start": 38
+   },
+   "ending": {
+    "stop": null,
+    "start": null
+   },
+   "preview": {
+    "src": null,
+    "preview": null,
+    "thumbnail": null,
+    "optimized": {
+     "src": null,
+     "preview": null,
+     "thumbnail": null
+    }
+   },
+   "hls_480": "https://cache.libria.fun/videos/media/ts/413/371/480/719743360070679ebcbcb55302a4f27c.m3u8?countryIso=XX&isAuthorized=0&isWithVideoAds=1&isWithVideoAdsAlways=1",
+   "hls_720": "https://cache.libria.fun/videos/media/ts/413/371/720/846ae75160e571d17791ef7c34822578.m3u8?countryIso=XX&isAuthorized=0&isWithVideoAds=1&isWithVideoAdsAlways=1",
+   "hls_1080": null,
+   "duration": 1401,
+   "rutube_id": null,
+   "youtube_id": null,
+   "updated_at": "2023-06-19T00:14:25+00:00",
+   "published_at": "2019-09-28T21:37:59+00:00",
+   "sort_order": 371,
+   "release_id": 413,
+   "name_english": null
+  }
+ ]
+}

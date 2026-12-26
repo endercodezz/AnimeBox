@@ -1,79 +1,63 @@
-# Third-party software
+# Стороннее ПО
 
-AnimeBox uses and is inspired by the following open-source projects. Attribution notices are preserved in source
-comments where code is adapted. Reference repositories live in local `.references/` checkouts, are not committed, and
-are not included in release archives (except the installed `anicli-api` package itself).
+Что входит в AnimeBox, чьи идеи в нём использованы и на каких условиях. Тексты лицензий лежат рядом с программой в
+каждом пакете.
 
 ## anicli-api
 
-- **Repository:** https://github.com/vypivshiy/anicli-api
-- **Author:** vypivshiy
-- **License:** MIT
-- **Used for:** search, title metadata, episodes, voiceovers/sources and stream extraction (AnimeGO, AniLiberty,
-  AnimeVost, Yummy Anime, and other extractors). Installed from a pinned commit (`patches/anicli-api.ref`) with a small
-  tracked compatibility patch (`patches/`), and wrapped by `backend/providers/`.
-- **Adapted code:** `backend/providers/players.py` contains an adapter derived from anicli-api's `CdnVideoHub`
-  decoder (for AnimeGO's current CVH iframe URLs) and an awaited variant of the Yummy Anime CVH flow. Both are marked
-  with attribution comments. The anicli-api package is bundled into portable builds under its MIT license.
+- **Репозиторий:** https://github.com/vypivshiy/anicli-api
+- **Автор:** vypivshiy
+- **Лицензия:** MIT, текст — в [crates/anicli/LICENSE](crates/anicli/LICENSE)
+- **Для чего:** крейт `crates/anicli` — производная работа. Оттуда перенесено знание о сайтах и плеерах: адреса, разбор
+  страниц, шифры. Перенос сделан с коммита `df4be53eb09b04df09501a335795a19a493168c4`.
 
-## ani-cli-ru
+## libmpv
 
-- **Repository:** https://github.com/vypivshiy/ani-cli-ru
-- **Author:** vypivshiy
-- **License:** GPL-3.0
-- **Used for:** interaction-flow ideas (search → episode → voiceover → play), voiceover preference ordering, and the
-  approach of routing HLS playlist entries through a local reverse proxy. AnimeBox 1.x adapted ani-cli-ru's HLS
-  rewriting code; AnimeBox 2.0 replaced it with its own implementation (`backend/player/proxy.py`,
-  `backend/player/sessions.py`) based on server-issued session tokens. No ani-cli-ru source code is included in 2.0.
-
-## HakuNeko
-
-- **Repository:** https://github.com/manga-download/hakuneko
-- **Organization:** manga-download / HakuNeko
-- **License:** Unlicense (public domain dedication)
-- **Used for:** architecture ideas — connector registry, download job queue, settings persistence and library folder
-  layout. Inspiration only; no JavaScript connectors were ported.
-
-## Sonarr
-
-- **Repository:** https://github.com/Sonarr/Sonarr
-- **Organization:** Sonarr / Servarr contributors
-- **License:** GPL-3.0
-- **Used for:** architecture ideas for durable download queues, failed-download handling, validation before import,
-  naming and library lifecycle. Inspiration only; no C# source files were copied.
+- **Репозиторий:** https://github.com/mpv-player/mpv
+- **Лицензия:** LGPL-2.1-or-later в используемой конфигурации, текст — `LICENSE-libmpv.txt`
+- **Для чего:** просмотр видео. Подключается динамически, файл библиотеки можно заменить своим.
+- **Сборка для Windows:** `mpv-dev-lgpl` из [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild), там же
+  скрипты сборки. Для Linux — пакет `libmpv2` из Ubuntu 24.04 вместе с его зависимостями.
+- **Обёртка для Rust:** [libmpv2](https://crates.io/crates/libmpv2), LGPL-2.1.
 
 ## FFmpeg
 
-- **Website:** https://ffmpeg.org/
-- **Project:** FFmpeg contributors
-- **License:** LGPL-2.1-or-later or GPL-2.0-or-later depending on build configuration (bundled builds are GPL)
-- **Used for:** HLS/DASH downloading, remuxing, validation and optional Steam Deck transcoding. Windows and
-  Linux/Steam Deck archives bundle unmodified GPL builds from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)
-  (which publishes sources and build scripts); macOS archives bundle Homebrew FFmpeg with its relocated dynamic
-  libraries. Each archive contains `tools/FFMPEG-NOTICE.txt` and, where the upstream package provides it, the FFmpeg
-  license file. FFmpeg runs as a separate program; AnimeBox does not link against it.
+- **Сайт:** https://ffmpeg.org/
+- **Лицензия:** GPL-3.0-or-later в используемой конфигурации, текст — `LICENSE-ffmpeg.txt`
+- **Для чего:** загрузка HLS и DASH, проверка файлов и сжатие для Steam Deck. Это отдельная программа, AnimeBox с ней не
+  линкуется.
+- **Сборка:** неизменённая `gpl` из [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), там же исходники и
+  скрипты.
 
-## PyInstaller
+## Окно и библиотеки Rust
 
-- **Repository:** https://github.com/pyinstaller/pyinstaller
-- **License:** GPL-2.0-or-later with a bootloader exception permitting distribution of bundled applications
-- **Used for:** packaging the Python runtime and backend into portable launchers.
-
-## Frontend libraries (bundled into the web UI)
-
-| Project | License | Used for |
+| Проект | Лицензия | Для чего |
 |---|---|---|
-| [React](https://github.com/facebook/react), [React Router](https://github.com/remix-run/react-router) | MIT | UI framework and routing |
-| [hls.js](https://github.com/video-dev/hls.js) | Apache-2.0 | HLS playback in the browser |
-| [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) | MIT | Styling (build-time) |
-| [Unbounded](https://github.com/googlefonts/unbounded) via [Fontsource](https://fontsource.org/) | SIL Open Font License 1.1 | Display typeface |
-| [Manrope](https://github.com/sharanda/manrope) via [Fontsource](https://fontsource.org/) | SIL Open Font License 1.1 | Body typeface |
+| [Tauri](https://github.com/tauri-apps/tauri) и его плагины | MIT или Apache-2.0 | Окно, диалоги, пакеты, обновление |
+| [Tokio](https://github.com/tokio-rs/tokio), [reqwest](https://github.com/seanmonstar/reqwest), [Serde](https://github.com/serde-rs/serde), tracing, regex, base64, thiserror, anyhow, fs4 | MIT, часть — также Apache-2.0 | Сеть, данные, журнал |
+| [scraper](https://github.com/rust-scraper/scraper) | ISC | Разбор HTML |
+| [rusqlite](https://github.com/rusqlite/rusqlite) с SQLite внутри | MIT; SQLite — общественное достояние | База |
+| [axum](https://github.com/tokio-rs/axum), [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | Комнаты для совместного просмотра |
+| [RustCrypto](https://github.com/RustCrypto) argon2, hmac, sha2 и chacha20poly1305, [getrandom](https://github.com/rust-random/getrandom) | MIT или Apache-2.0 | Ключ сервера и шифрование комнат |
+| [zip](https://github.com/zip-rs/zip2), [minisign-verify](https://github.com/jedisct1/rust-minisign-verify) | MIT | Обновление и проверка его подписи |
+| [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | MIT | Статус в Discord |
+| [WebKitGTK](https://webkitgtk.org) и GTK | LGPL-2.1-or-later и BSD | Интерфейс в Linux, лежат внутри AppImage |
 
-## Python libraries (bundled into portable builds)
+Полный список с лицензиями и версиями: `cargo metadata` по `Cargo.lock`.
 
-FastAPI, Pydantic, SQLAlchemy, aiosqlite, h2, attrs (MIT); Starlette, Uvicorn, httpx, httpcore (BSD-3-Clause). Their license files ship inside the bundled package metadata.
+## Интерфейс
 
----
+| Проект | Лицензия | Для чего |
+|---|---|---|
+| [React](https://github.com/facebook/react), [React Router](https://github.com/remix-run/react-router) | MIT | Экраны и переходы |
+| [Geologica](https://github.com/googlefonts/geologica) и [Onest](https://github.com/googlefonts/onest) через [Fontsource](https://fontsource.org/) | SIL Open Font License 1.1 | Шрифты |
 
-When modifying vendor references under `.references/`, keep their original LICENSE files intact and put AnimeBox
-changes in tracked patches under `patches/`.
+## Только идеи
+
+Кода этих проектов в AnimeBox нет.
+
+| Проект | Лицензия | Что взяли |
+|---|---|---|
+| [ani-cli-ru](https://github.com/vypivshiy/ani-cli-ru), vypivshiy | GPL-3.0 | Путь «поиск → серия → озвучка → просмотр» |
+| [HakuNeko](https://github.com/manga-download/hakuneko) | Unlicense | Устройство источников и очереди загрузок |
+| [Sonarr](https://github.com/Sonarr/Sonarr) | GPL-3.0 | Надёжная очередь, проверка файлов до импорта, осторожная сверка библиотеки |

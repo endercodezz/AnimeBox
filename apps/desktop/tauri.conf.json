@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AnimeBox",
+  "identifier": "io.github.endercodezz.animebox",
+  "build": {
+    "frontendDist": "../../frontend/dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": { "script": "npm run dev", "cwd": "../../frontend" },
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../../frontend" }
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main", "title": "AnimeBox", "width": 1280, "height": 800, "minWidth": 880, "minHeight": 560,
+        "transparent": true, "backgroundColor": "#00000000"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: asset: http://asset.localhost; font-src 'self' data:; connect-src ipc: http://ipc.localhost",
+      "assetProtocol": { "enable": true, "scope": [] }
+    }
+  },
+  "bundle": { "active": true, "targets": ["nsis", "appimage"], "icon": ["icons/icon.png", "icons/icon.ico"],
+    "category": "Video", "shortDescription": "Аниме: поиск, просмотр и загрузка серий",
+    "windows": { "nsis": { "languages": ["Russian", "English"] } }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/endercodezz/AnimeBox/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM4NTZDQzA5MjI2RDAwMkYKUldRdkFHMGlDY3hXeUx3RFQzQjZOV2Jhd0xvampRR3U2V2NmY0M0Y0pxeGNNTGxZK0dGQWVkb3AK",
+      "requireSignedVersion": true
+    }
+  }
+}
