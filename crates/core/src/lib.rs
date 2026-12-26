@@ -245,6 +245,11 @@ impl Core {
         Ok(title)
     }
 
+    /// Название и постер тайтла, который уже открывали.
+    pub fn title_name(&self, id: &str) -> Result<Option<(String, Option<String>)>> {
+        self.0.store.title_name(id)
+    }
+
     pub fn history(&self) -> Result<Vec<HistoryItem>> {
         self.0.store.history()
     }

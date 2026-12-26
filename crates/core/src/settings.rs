@@ -22,6 +22,10 @@ pub struct Settings {
     pub proxy: Option<String>,
     pub autoplay: bool,
     pub volume: f64,
+    /// Показывать в Discord, что сейчас играет.
+    pub discord: bool,
+    /// То же, но без названия и постера.
+    pub discord_hide: bool,
 }
 
 impl Default for Settings {
@@ -38,6 +42,8 @@ impl Default for Settings {
             proxy: None,
             autoplay: true,
             volume: 100.0,
+            discord: false,
+            discord_hide: false,
         }
     }
 }

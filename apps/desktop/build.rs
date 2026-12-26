@@ -25,6 +25,31 @@ fn main() -> Result<(), Box<dyn Error>> {
             fs::copy(dir.join("libmpv-2.dll"), folder.join("libmpv-2.dll"))?;
         }
     }
+    if let Some(id) = discord_application()? {
+        println!("cargo:rustc-env=DISCORD_APPLICATION_ID={id}");
+    }
     tauri_build::build();
     Ok(())
+}
+
+/// Из переменной окружения или из `.env` в корне репозитория. Без номера сборка обходится без Discord.
+fn discord_application() -> Result<Option<String>, Box<dyn Error>> {
+    const NAME: &str = "DISCORD_APPLICATION_ID";
+    println!("cargo:rerun-if-env-changed={NAME}");
+    let file = Path::new("../../.env");
+    let mut id = env::var(NAME).unwrap_or_default();
+    if file.is_file() {
+        println!("cargo:rerun-if-changed={}", file.display());
+        if id.is_empty() {
+            let text = fs::read_to_string(file)?;
+            let found =
+                text.lines().find_map(|line| line.trim().strip_prefix(NAME)?.trim_start().strip_prefix('='));
+            id = found.unwrap_or_default().to_owned();
+        }
+    }
+    let id = id.trim();
+    if !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(format!("{NAME}: нужно только число").into());
+    }
+    Ok(Some(id.to_owned()).filter(|id| !id.is_empty()))
 }

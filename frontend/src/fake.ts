@@ -91,6 +91,8 @@ let settings: Settings = {
   proxy: null,
   autoplay: true,
   volume: 80,
+  discord: true,
+  discord_hide: false,
 }
 
 export function fake(command: string, args: Record<string, unknown>): unknown {
@@ -153,6 +155,8 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
       return args.id === 'sameband' ? { kind: 'searchOnly' } : { kind: 'works', quality: 1080, host: 'kodik' }
     case 'diagnostics':
       return 'mpv 0.40.0\nAnimeBox 3.0.0\nСистема: windows (x86_64)\nffmpeg: ffmpeg version 8.0\nДанные: ~\\AppData\\Roaming\\AnimeBox\n\nЖурнал:\nWARN AnimeVost: сайт не отвечает'
+    case 'discord_available':
+      return true
     case 'pick_folder':
       return 'D:\\AnimeBox-2.0'
     case 'import_old':

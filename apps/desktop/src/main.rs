@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod discord;
 mod output;
 mod player;
 mod session;
@@ -9,6 +10,7 @@ use std::path::PathBuf;
 
 use animebox_core::{Core, LOG_FILE, Paths};
 use anyhow::Context;
+use discord::Discord;
 use player::Player;
 use session::Session;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, async_runtime, webview::PageLoadEvent};
@@ -61,6 +63,7 @@ fn main() -> anyhow::Result<()> {
             commands::mark_watched,
             commands::settings,
             commands::save_settings,
+            commands::discord_available,
             commands::sources,
             commands::check_source,
             commands::diagnostics,
@@ -88,6 +91,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     log_versions(&core);
     app.manage(core.clone());
     app.manage(Session::default());
+    app.manage(Discord::new(&core.settings()?));
     forward_core_events(app.handle().clone(), &core);
 
     let window = app.get_webview_window("main").context("в tauri.conf.json нет окна main")?;
@@ -95,6 +99,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     let handle = app.handle().clone();
     app.manage(Player::new(mpv, move |event| {
         handle.state::<Session>().on_event(&core, &event);
+        handle.state::<Discord>().on_event(&event);
         handle.emit("player", event).is_ok()
     })?);
     let handle = app.handle().clone();

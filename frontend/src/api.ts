@@ -111,6 +111,8 @@ export type Settings = {
   proxy: string | null
   autoplay: boolean
   volume: number
+  discord: boolean
+  discord_hide: boolean
 }
 export type Imported = { episodes: number; history: number; missing: number; library: string }
 export type SourceInfo = { id: string; label: string; enabled: boolean }
@@ -169,6 +171,7 @@ export const api = {
   sources: () => call<SourceInfo[]>('sources'),
   checkSource: (id: string) => call<Checked>('check_source', { id }),
   diagnostics: () => call<string>('diagnostics'),
+  discordAvailable: () => call<boolean>('discord_available'),
   pickFolder: () => call<string | null>('pick_folder'),
   importOld: (folder: string) => call<Imported>('import_old', { folder }),
 }

@@ -74,6 +74,24 @@ function Sources({ disabled, change }: { disabled: string[]; change: (disabled: 
   )
 }
 
+function Discord({ saved, save }: { saved: Settings; save: (change: Partial<Settings>) => void }) {
+  const { data } = useLoad(api.discordAvailable, 'discord')
+  if (!data) return null
+  return (
+    <section>
+      <h2>Discord</h2>
+      <Line title="Показывать в профиле, что я смотрю" note="Название, серия и озвучка видны друзьям, пока открыт плеер. Discord должен быть запущен">
+        <input type="checkbox" checked={saved.discord} onChange={(e) => save({ discord: e.target.checked })} />
+      </Line>
+      {saved.discord && (
+        <Line title="Скрывать название" note="Друзья увидят только, что вы смотрите аниме в AnimeBox">
+          <input type="checkbox" checked={saved.discord_hide} onChange={(e) => save({ discord_hide: e.target.checked })} />
+        </Line>
+      )}
+    </section>
+  )
+}
+
 function Diagnostics() {
   const toast = useToast()
   const [report, setReport] = useState<string | null>(null)
@@ -208,6 +226,7 @@ function Form({ start }: { start: Settings }) {
                 />
               </Line>
             </section>
+            <Discord saved={saved} save={save} />
             <section>
               <h2>Старая версия</h2>
               <div className="setting">

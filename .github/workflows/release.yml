@@ -22,6 +22,8 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
+  # Переменная репозитория, не секрет. Без неё пакеты собираются без статуса в Discord.
+  DISCORD_APPLICATION_ID: ${{ vars.DISCORD_APPLICATION_ID }}
 
 jobs:
   checks:

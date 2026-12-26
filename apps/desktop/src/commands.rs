@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::{
+    discord::{Discord, Watching},
     player::{Media, Player},
     session::Session,
 };
@@ -47,13 +48,17 @@ pub async fn play(
     core: State<'_, Core>,
     player: State<'_, Player>,
     session: State<'_, Session>,
+    discord: State<'_, Discord>,
     id: String,
     number: f64,
     voice: Option<String>,
     quality: Option<u32>,
     failed: Option<String>,
 ) -> Answer<Option<Playable>> {
-    let (turn, cleared) = session.next_turn(&core, || player.close().and_then(|()| player.show()));
+    let (turn, cleared) = session.next_turn(&core, || {
+        discord.stop();
+        player.close().and_then(|()| player.show())
+    });
     cleared.map_err(text)?;
     if let Some(host) = failed.filter(|host| !host.is_empty()) {
         core.report_failure(&host);
@@ -67,7 +72,12 @@ pub async fn play(
         // Другие виды прокси mpv не поддерживает.
         proxy: settings.proxy.filter(|proxy| !found.local && proxy.starts_with("http://")),
     };
-    let open = || player.set_volume(settings.volume).and_then(|()| player.open(media));
+    let (title, poster) = core.title_name(&id).map_err(text)?.unwrap_or_default();
+    let watching = Watching { title, poster, number, voice: found.voice.clone() };
+    let open = || {
+        discord.start(watching);
+        player.set_volume(settings.volume).and_then(|()| player.open(media))
+    };
     match session.start(turn, &id, number, &found.voice, open) {
         None => Ok(None),
         Some(opened) => opened.map(|()| Some(found)).map_err(text),
@@ -75,8 +85,17 @@ pub async fn play(
 }
 
 #[tauri::command]
-pub fn stop(core: State<'_, Core>, player: State<'_, Player>, session: State<'_, Session>) -> Answer<()> {
-    session.next_turn(&core, || player.hide()).1.map_err(text)
+pub fn stop(
+    core: State<'_, Core>,
+    player: State<'_, Player>,
+    session: State<'_, Session>,
+    discord: State<'_, Discord>,
+) -> Answer<()> {
+    let hide = || {
+        discord.stop();
+        player.hide()
+    };
+    session.next_turn(&core, hide).1.map_err(text)
 }
 
 #[tauri::command]
@@ -90,7 +109,8 @@ pub fn seek(player: State<'_, Player>, seconds: f64) -> Answer<()> {
 }
 
 #[tauri::command]
-pub fn speed(player: State<'_, Player>, value: f64) -> Answer<()> {
+pub fn speed(player: State<'_, Player>, discord: State<'_, Discord>, value: f64) -> Answer<()> {
+    discord.speed(value);
     player.set_speed(value).map_err(text)
 }
 
@@ -190,10 +210,22 @@ pub fn settings(core: State<'_, Core>) -> Answer<Settings> {
 }
 
 #[tauri::command]
-pub async fn save_settings(app: AppHandle, core: State<'_, Core>, settings: Settings) -> Answer<Settings> {
+pub async fn save_settings(
+    app: AppHandle,
+    core: State<'_, Core>,
+    discord: State<'_, Discord>,
+    settings: Settings,
+) -> Answer<Settings> {
     let saved = core.save_settings(settings).map_err(text)?;
+    discord.configure(&saved);
     allow_posters(&app, &saved);
     Ok(saved)
+}
+
+/// Собрана ли программа с номером приложения Discord.
+#[tauri::command]
+pub fn discord_available() -> bool {
+    Discord::available()
 }
 
 #[tauri::command(async)]

@@ -22,6 +22,8 @@ are regular files on your disk. The interface is in Russian.
   moved to another disk or computer.
 - **Lists**: watching, planned, completed, paused, dropped, plus a watched mark on every episode.
 - **Steam Deck compression** makes downloaded episodes smaller.
+- **Discord status** shows the title, episode, voiceover and poster in your profile while you watch. It is off by default,
+  and the title can be hidden.
 
 ### Sources
 
@@ -96,6 +98,10 @@ npm ci
 cd ../apps/desktop
 node ../../frontend/node_modules/@tauri-apps/cli/tauri.js dev
 ```
+
+To get the Discord status, put `DISCORD_APPLICATION_ID=` with the ID of your own application from the
+[Discord Developer Portal](https://discord.com/developers/applications) into `.env` in the repository root. Without it the
+app is built without this setting.
 
 The core also runs without a window: `cargo run -p animebox-cli -- --help`.
 
