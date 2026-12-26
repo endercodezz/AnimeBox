@@ -33,6 +33,11 @@ pub fn create(_window: &WebviewWindow) -> anyhow::Result<&'static Mpv> {
     Ok(Box::leak(Box::new(mpv)))
 }
 
+/// Контекст OpenGL принадлежит GTK и живёт вместе с окном.
+pub fn show(_mpv: &Mpv, _visible: bool) -> libmpv2::Result<()> {
+    Ok(())
+}
+
 /// `on_ready` вызывается, когда mpv получил контекст OpenGL. Файл, открытый раньше,
 /// играл бы без картинки: `vo=libmpv` не запускается без контекста.
 pub fn attach(

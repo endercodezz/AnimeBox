@@ -55,6 +55,7 @@ pub async fn play(
 ) -> Answer<Option<Playable>> {
     let turn = session.next_turn(&core);
     player.close().map_err(text)?;
+    player.show().map_err(text)?;
     if let Some(host) = failed.filter(|host| !host.is_empty()) {
         core.report_failure(&host);
     }
@@ -78,7 +79,7 @@ pub async fn play(
 #[tauri::command]
 pub fn stop(core: State<'_, Core>, player: State<'_, Player>, session: State<'_, Session>) -> Answer<()> {
     session.next_turn(&core);
-    player.close().map_err(text)
+    player.hide().map_err(text)
 }
 
 #[tauri::command]

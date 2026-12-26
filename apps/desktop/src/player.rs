@@ -13,6 +13,8 @@ use libmpv2::{
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::output;
+
 pub struct Player {
     mpv: &'static Mpv,
     gate: Mutex<Gate>,
@@ -87,8 +89,10 @@ pub fn common_options(init: &MpvInitializer) -> libmpv2::Result<()> {
         ("input-default-bindings", "no"),
         ("input-vo-keyboard", "no"),
         ("input-cursor", "no"),
-        ("cache", "yes"),
-        ("demuxer-max-bytes", "200MiB"),
+        // Запас нужен только видео из сети: скачанную серию mpv читает с диска по ходу просмотра.
+        ("cache", "auto"),
+        ("demuxer-max-bytes", "64MiB"),
+        ("demuxer-max-back-bytes", "16MiB"),
         ("network-timeout", "30"),
         ("alang", "ru,rus"),
         ("slang", "ru,rus"),
@@ -176,6 +180,17 @@ impl Player {
         self.mpv.set_property("sid", "auto")?;
         self.mpv.set_property("pause", false)?;
         self.mpv.command("loadfile", &[&media.url, "replace"])
+    }
+
+    /// Готовит место для видео, ещё не зная, что откроется.
+    pub fn show(&self) -> libmpv2::Result<()> {
+        output::show(self.mpv, true)
+    }
+
+    /// Закрывает видео и отдаёт память вывода.
+    pub fn hide(&self) -> libmpv2::Result<()> {
+        self.close()?;
+        output::show(self.mpv, false)
     }
 
     pub fn close(&self) -> libmpv2::Result<()> {

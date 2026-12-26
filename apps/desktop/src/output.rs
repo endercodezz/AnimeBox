@@ -8,4 +8,4 @@ mod platform;
 #[path = "output/windows.rs"]
 mod platform;
 
-pub use platform::{attach, create};
+pub use platform::{attach, create, show};

@@ -10,11 +10,15 @@ pub fn create(window: &WebviewWindow) -> anyhow::Result<&'static Mpv> {
     let mpv = Mpv::with_initializer(|init| {
         common_options(&init)?;
         init.set_option("wid", wid)?;
-        init.set_option("vo", "gpu-next,gpu")?;
-        init.set_option("force-window", "yes")
+        init.set_option("vo", "gpu-next,gpu")
     })?;
     // Плеер живёт столько же, сколько приложение.
     Ok(Box::leak(Box::new(mpv)))
+}
+
+/// Окно mpv с видеопамятью нужно только во время просмотра. На других страницах его нет.
+pub fn show(mpv: &Mpv, visible: bool) -> libmpv2::Result<()> {
+    mpv.set_property("force-window", if visible { "yes" } else { "no" })
 }
 
 /// Окно уже передано mpv при создании, ждать нечего.
