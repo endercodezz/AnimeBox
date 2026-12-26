@@ -122,7 +122,7 @@ export type PlayerEvent =
   | { kind: 'time' | 'duration' | 'cached'; value: number }
   | { kind: 'pause' | 'buffering'; value: boolean }
   | { kind: 'tracks'; audio: Track[]; subtitles: Track[] }
-  | { kind: 'started' | 'ended' }
+  | { kind: 'started' | 'ended' | 'lost' }
   | { kind: 'error'; message: string }
 
 const inApp = '__TAURI_INTERNALS__' in globalThis

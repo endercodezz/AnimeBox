@@ -64,6 +64,8 @@ pub enum PlayerEvent {
     },
     Started,
     Ended,
+    /// Видео оборвалось посреди серии: пропала связь.
+    Lost,
     Error {
         message: String,
     },
@@ -262,23 +264,71 @@ fn language(code: &str) -> &str {
     }
 }
 
+/// mpv присылает время на каждый кадр. Интерфейсу столько не нужно, а каждое событие стоит памяти и процессора.
+struct Pace {
+    step: f64,
+    last: f64,
+}
+
+impl Pace {
+    fn new(step: f64) -> Self {
+        Self { step, last: f64::NEG_INFINITY }
+    }
+
+    fn passes(&mut self, value: f64) -> bool {
+        let passes = (value - self.last).abs() >= self.step;
+        if passes {
+            self.last = value;
+        }
+        passes
+    }
+}
+
+/// Без связи mpv тоже доходит до «конца» — там, где кончилось скачанное.
+/// Небольшой остаток не считаем: длительность в файле бывает неточной.
+fn end(time: f64, duration: f64) -> PlayerEvent {
+    if duration - time > (duration * 0.05).max(10.0) { PlayerEvent::Lost } else { PlayerEvent::Ended }
+}
+
 fn forward_events(mpv: &Mpv, emit: impl Fn(PlayerEvent) -> bool) {
+    let (mut time_pace, mut cache_pace) = (Pace::new(0.25), Pace::new(1.0));
+    let (mut time, mut duration) = (0.0, 0.0);
     loop {
         let event = match mpv.wait_event(-1.0) {
             None => continue,
             Some(Ok(Event::Shutdown)) => return,
             Some(Ok(Event::PropertyChange { name, change, .. })) => match (name, change) {
-                ("time-pos", PropertyData::Double(value)) => PlayerEvent::Time { value },
-                ("duration", PropertyData::Double(value)) => PlayerEvent::Duration { value },
-                ("demuxer-cache-time", PropertyData::Double(value)) => PlayerEvent::Cached { value },
+                ("time-pos", PropertyData::Double(value)) => {
+                    time = value;
+                    if !time_pace.passes(value) {
+                        continue;
+                    }
+                    PlayerEvent::Time { value }
+                }
+                ("duration", PropertyData::Double(value)) => {
+                    duration = value;
+                    PlayerEvent::Duration { value }
+                }
+                ("demuxer-cache-time", PropertyData::Double(value)) => {
+                    if !cache_pace.passes(value) {
+                        continue;
+                    }
+                    PlayerEvent::Cached { value }
+                }
                 ("pause", PropertyData::Flag(value)) => PlayerEvent::Pause { value },
                 ("paused-for-cache", PropertyData::Flag(value)) => PlayerEvent::Buffering { value },
                 ("track-list", PropertyData::Str(list)) => tracks(list),
-                ("eof-reached", PropertyData::Flag(true)) => PlayerEvent::Ended,
+                ("eof-reached", PropertyData::Flag(true)) => end(time, duration),
                 _ => continue,
             },
             // К этому моменту показан первый кадр: после открытия или после перемотки.
             Some(Ok(Event::PlaybackRestart)) => PlayerEvent::Started,
+            Some(Ok(Event::StartFile)) => {
+                // Первые значения нового файла нужны, даже если они близки к прошлым.
+                (time_pace, cache_pace) = (Pace::new(0.25), Pace::new(1.0));
+                (time, duration) = (0.0, 0.0);
+                continue;
+            }
             Some(Ok(_)) => continue,
             Some(Err(error)) => {
                 tracing::error!("mpv: {error}");
@@ -294,6 +344,23 @@ fn forward_events(mpv: &Mpv, emit: impl Fn(PlayerEvent) -> bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lost_connection_is_not_the_end() {
+        assert!(matches!(end(12.0, 60.0), PlayerEvent::Lost));
+        assert!(matches!(end(1300.0, 1440.0), PlayerEvent::Lost));
+        assert!(matches!(end(1439.9, 1440.0), PlayerEvent::Ended));
+        assert!(matches!(end(1400.0, 1440.0), PlayerEvent::Ended));
+        assert!(matches!(end(0.0, 0.0), PlayerEvent::Ended));
+    }
+
+    #[test]
+    fn time_is_sent_a_few_times_a_second() {
+        let mut pace = Pace::new(0.25);
+        let sent = (0..240).filter(|frame| pace.passes(f64::from(*frame) / 24.0)).count();
+        assert_eq!(sent, 40);
+        assert!(pace.passes(3.0), "перемотка назад видна сразу");
+    }
 
     #[test]
     fn track_names() {

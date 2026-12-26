@@ -35,20 +35,28 @@ impl Session {
     }
 
     /// Начинает новую просьбу и сохраняет место в том, что играло.
-    pub fn next_turn(&self, core: &Core) -> u64 {
+    /// `change` меняет плеер под той же блокировкой, чтобы просьбы не перемешались.
+    pub fn next_turn<T>(&self, core: &Core, change: impl FnOnce() -> T) -> (u64, T) {
         let mut state = self.lock();
         if let Some(playing) = state.playing.take() {
             playing.save(core);
         }
         state.turn += 1;
-        state.turn
+        (state.turn, change())
     }
 
-    /// `false`, если за время поиска ссылки попросили уже другое.
-    pub fn start(&self, turn: u64, id: &str, number: f64, voice: &str) -> bool {
+    /// `None`, если за время поиска ссылки попросили уже другое: тогда `open` не вызывается.
+    pub fn start<T>(
+        &self,
+        turn: u64,
+        id: &str,
+        number: f64,
+        voice: &str,
+        open: impl FnOnce() -> T,
+    ) -> Option<T> {
         let mut state = self.lock();
         if state.turn != turn {
-            return false;
+            return None;
         }
         state.playing = Some(Playing {
             id: id.to_owned(),
@@ -59,7 +67,7 @@ impl Session {
             saved: 0.0,
             started: false,
         });
-        true
+        Some(open())
     }
 
     pub fn on_event(&self, core: &Core, event: &PlayerEvent) {
@@ -77,7 +85,7 @@ impl Session {
                     playing.save(core);
                 }
             }
-            PlayerEvent::Pause { value: true } => playing.save(core),
+            PlayerEvent::Pause { value: true } | PlayerEvent::Lost => playing.save(core),
             PlayerEvent::Ended => {
                 playing.time = playing.duration;
                 playing.save(core);
@@ -111,10 +119,23 @@ mod tests {
         let paths = Paths { data: folder.clone(), library: folder.clone(), ffmpeg: "ffmpeg".into() };
         let core = Core::open(paths).unwrap();
         let session = Session::default();
-        let first = session.next_turn(&core);
-        let second = session.next_turn(&core);
-        assert!(!session.start(first, "a", 1.0, ""));
-        assert!(session.start(second, "b", 1.0, ""));
+        let (first, ()) = session.next_turn(&core, || ());
+        let (second, ()) = session.next_turn(&core, || ());
+        assert!(session.start(first, "a", 1.0, "", || panic!("старое видео открылось")).is_none());
+        assert!(session.start(second, "b", 1.0, "", || ()).is_some());
+
+        // Обрыв связи — не конец серии: место остаётся прежним.
+        let place = || {
+            let state = session.lock();
+            state.playing.as_ref().map(|playing| playing.time)
+        };
+        session.on_event(&core, &PlayerEvent::Started);
+        session.on_event(&core, &PlayerEvent::Duration { value: 1400.0 });
+        session.on_event(&core, &PlayerEvent::Time { value: 300.0 });
+        session.on_event(&core, &PlayerEvent::Lost);
+        assert_eq!(place(), Some(300.0));
+        session.on_event(&core, &PlayerEvent::Ended);
+        assert_eq!(place(), Some(1400.0));
         drop(core);
         let _ = std::fs::remove_dir_all(folder);
     }

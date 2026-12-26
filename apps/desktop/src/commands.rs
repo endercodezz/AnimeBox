@@ -53,18 +53,13 @@ pub async fn play(
     quality: Option<u32>,
     failed: Option<String>,
 ) -> Answer<Option<Playable>> {
-    let turn = session.next_turn(&core);
-    player.close().map_err(text)?;
-    player.show().map_err(text)?;
+    let (turn, cleared) = session.next_turn(&core, || player.close().and_then(|()| player.show()));
+    cleared.map_err(text)?;
     if let Some(host) = failed.filter(|host| !host.is_empty()) {
         core.report_failure(&host);
     }
     let found = core.play(&id, number, voice.as_deref(), quality).await.map_err(text)?;
-    if !session.start(turn, &id, number, &found.voice) {
-        return Ok(None);
-    }
     let settings = core.settings().map_err(text)?;
-    player.set_volume(settings.volume).map_err(text)?;
     let media = Media {
         url: found.url.clone(),
         headers: found.headers.clone(),
@@ -72,14 +67,16 @@ pub async fn play(
         // Другие виды прокси mpv не поддерживает.
         proxy: settings.proxy.filter(|proxy| !found.local && proxy.starts_with("http://")),
     };
-    player.open(media).map_err(text)?;
-    Ok(Some(found))
+    let open = || player.set_volume(settings.volume).and_then(|()| player.open(media));
+    match session.start(turn, &id, number, &found.voice, open) {
+        None => Ok(None),
+        Some(opened) => opened.map(|()| Some(found)).map_err(text),
+    }
 }
 
 #[tauri::command]
 pub fn stop(core: State<'_, Core>, player: State<'_, Player>, session: State<'_, Session>) -> Answer<()> {
-    session.next_turn(&core);
-    player.hide().map_err(text)
+    session.next_turn(&core, || player.hide()).1.map_err(text)
 }
 
 #[tauri::command]
@@ -123,7 +120,7 @@ pub async fn download(
     core.download(&id, &numbers, voice.as_deref()).await.map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn jobs(core: State<'_, Core>) -> Answer<Vec<Job>> {
     core.jobs().map_err(text)
 }
@@ -144,7 +141,7 @@ pub async fn remove_job(core: State<'_, Core>, job: i64) -> Answer<()> {
     core.remove_job(job).await.map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn library(core: State<'_, Core>) -> Answer<Vec<LibraryTitle>> {
     core.library().map_err(text)
 }
@@ -157,37 +154,37 @@ pub async fn rescan(app: AppHandle, core: State<'_, Core>) -> Answer<Rescanned> 
     done.map_err(text)?.map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_episode(core: State<'_, Core>, id: String, number: f64) -> Answer<()> {
     core.delete_episode(&id, number).map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn history(core: State<'_, Core>) -> Answer<Vec<HistoryItem>> {
     core.history().map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn forget(core: State<'_, Core>, id: String) -> Answer<()> {
     core.forget(&id).map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn lists(core: State<'_, Core>) -> Answer<Vec<ListedTitle>> {
     core.lists().map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_list(core: State<'_, Core>, id: String, list: Option<List>) -> Answer<()> {
     core.set_list(&id, list).map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mark_watched(core: State<'_, Core>, id: String, numbers: Vec<f64>, watched: bool) -> Answer<()> {
     core.mark_watched(&id, &numbers, watched).map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn settings(core: State<'_, Core>) -> Answer<Settings> {
     core.settings().map_err(text)
 }
@@ -199,7 +196,7 @@ pub async fn save_settings(app: AppHandle, core: State<'_, Core>, settings: Sett
     Ok(saved)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sources(core: State<'_, Core>) -> Answer<Vec<SourceInfo>> {
     core.sources().map_err(text)
 }

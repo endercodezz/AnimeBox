@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { api, message, onPlayer, toggleFullscreen, type Playable, type Settings, type Track, type Voice } from '../api'
+import { api, message, onPlayer, toggleFullscreen, type Playable, type PlayerEvent, type Settings, type Track, type Voice } from '../api'
 import { clock, useLoad } from '../lib'
 import { watchLink } from '../links'
 import { Button, Icon, IconButton, Select, Spinner, Tabs, type Option } from '../ui'
@@ -65,6 +65,8 @@ export function WatchPage() {
   const loud = useRef(100)
   const hide = useRef<ReturnType<typeof setTimeout>>(undefined)
   const attempt = useRef(0)
+  // Серия играла и оборвалась. Пока связи нет, повторы тоже не откроются.
+  const [lost, setLost] = useState(false)
   const current = useRef<Playable | null>(null)
 
   const numbers = info.data?.numbers ?? []
@@ -84,6 +86,9 @@ export function WatchPage() {
       clearTimeout(laterSeek.current)
       setDragged(null)
       setState('loading')
+      // События о паузе и ожидании приходят, пока ищется видео, и до экрана не доходят.
+      setPaused(false)
+      setWaiting(false)
       setVideo(null)
       setTime(0)
       setDuration(0)
@@ -107,6 +112,7 @@ export function WatchPage() {
 
   useEffect(() => {
     attempt.current = 0
+    setLost(false)
     void open(null)
   }, [open])
 
@@ -143,43 +149,54 @@ export function WatchPage() {
   }, [id, number])
 
   const autoplay = settings?.autoplay ?? true
-  useEffect(
-    () =>
-      onPlayer((event) => {
-        // События прошлого видео приходят, пока ищется новое.
-        const playing = current.current
-        if (!playing) return
-        switch (event.kind) {
-          case 'time':
-            // До конца перемотки mpv присылает старое время: ползунок прыгал бы назад.
-            if (jump.current && Date.now() < jump.current.until && Math.abs(event.value - jump.current.target) > 1.5) return
-            jump.current = null
-            return setTime(event.value)
-          case 'duration':
-            return setDuration(event.value)
-          case 'cached':
-            return setCached(event.value)
-          case 'pause':
-            return setPaused(event.value)
-          case 'buffering':
-            return setWaiting(event.value)
-          case 'tracks':
-            return setTracks(event)
-          case 'started':
-            return setState('playing')
-          case 'ended':
-            if (autoplay && next !== undefined) go(next)
-            return
-          case 'error':
-            attempt.current += 1
-            if (!playing.local && attempt.current < ATTEMPTS) return void open(playing.host)
-            current.current = null
-            setError(event.message)
-            setState('error')
+  // Подписка одна на весь просмотр: при переподписке терялись бы события, которые приходят один раз.
+  const onEvent = useRef<(event: PlayerEvent) => void>(() => {})
+  useEffect(() => {
+    onEvent.current = (event) => {
+      // События прошлого видео приходят, пока ищется новое.
+      const playing = current.current
+      if (!playing) return
+      switch (event.kind) {
+        case 'time':
+          // До конца перемотки mpv присылает старое время: ползунок прыгал бы назад.
+          if (jump.current && Date.now() < jump.current.until && Math.abs(event.value - jump.current.target) > 1.5) return
+          jump.current = null
+          // Полминуты играет — значит, прошлый сбой позади.
+          if (event.value > playing.position + 30) {
+            attempt.current = 0
+            setLost(false)
+          }
+          return setTime(event.value)
+        case 'duration':
+          return setDuration(event.value)
+        case 'cached':
+          return setCached(event.value)
+        case 'pause':
+          return setPaused(event.value)
+        case 'buffering':
+          return setWaiting(event.value)
+        case 'tracks':
+          return setTracks(event)
+        case 'started':
+          return setState('playing')
+        case 'ended':
+          if (autoplay && next !== undefined) go(next)
+          return
+        case 'lost':
+        case 'error': {
+          const offline = lost || event.kind === 'lost'
+          setLost(offline)
+          attempt.current += 1
+          // В обрыве связи плеер сайта не виноват.
+          if (!playing.local && attempt.current < ATTEMPTS) return void open(offline ? null : playing.host)
+          current.current = null
+          setError(event.kind === 'error' ? event.message : '')
+          setState('error')
         }
-      }),
-    [open, go, next, autoplay],
-  )
+      }
+    }
+  }, [open, go, next, autoplay, lost])
+  useEffect(() => onPlayer((event) => onEvent.current(event)), [])
 
   const seek = useCallback(
     (seconds: number) => {
@@ -296,9 +313,9 @@ export function WatchPage() {
       {(state === 'loading' || waiting) && <Spinner />}
       {state === 'error' && (
         <div className="veil watch-error">
-          <h2>Видео не открылось</h2>
-          <p className="first-up">{error}</p>
-          {voices.length > 0 && (
+          <h2>{lost ? 'Связь прервалась' : 'Видео не открылось'}</h2>
+          <p className="first-up">{lost ? 'Место в серии сохранено. Проверьте интернет и попробуйте ещё раз.' : error}</p>
+          {!lost && voices.length > 0 && (
             <div className="chips">
               {voices.map(({ name }) => (
                 <button key={name} type="button" className="chip" aria-pressed={name === voice} onClick={() => navigate(watchLink(id, number, name), { replace: true })}>

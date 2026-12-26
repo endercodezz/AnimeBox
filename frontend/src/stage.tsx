@@ -26,10 +26,15 @@ export function Stage({ children }: { children: ReactNode }) {
     return () => removeEventListener('pointermove', onMove)
   }, [])
   useEffect(() => {
-    if (!art) return
+    if (!art) {
+      // Панель уехала: картинка в памяти больше не нужна.
+      const timer = setTimeout(() => setLayers([]), 1000)
+      return () => clearTimeout(timer)
+    }
     count.current += 1
     const layer = { key: count.current, src: art }
-    setLayers((old) => (old.at(-1)?.src === art ? old : [...old, layer]))
+    // Больше двух не держим: если картинка не загрузилась, прежнюю убрать некому.
+    setLayers((old) => (old.at(-1)?.src === art ? old : [...old.slice(-1), layer]))
   }, [art])
   return (
     <Context.Provider value={setArt}>

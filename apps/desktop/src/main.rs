@@ -71,7 +71,7 @@ fn main() -> anyhow::Result<()> {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 let core = app.state::<Core>();
-                app.state::<Session>().next_turn(&core);
+                app.state::<Session>().next_turn(&core, || ());
                 app.state::<Player>().quit();
                 async_runtime::block_on(core.shutdown());
             }
