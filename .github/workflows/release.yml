@@ -5,7 +5,7 @@ name: Release
 on:
   workflow_dispatch:
   push:
-    branches: [rust-rewrite]
+    branches: [main]
     paths: ['apps/desktop/**', 'xtask/**', 'Cargo.lock', '.github/workflows/release.yml', '.github/actions/**']
     tags: ['v*']
 

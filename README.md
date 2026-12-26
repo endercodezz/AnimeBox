@@ -6,9 +6,6 @@
 Главный сценарий — скачать серии перед поездкой на ноутбук или Steam Deck. Аккаунты и облако не нужны: серии лежат на
 вашем диске обычными файлами.
 
-> В этой ветке версия 3.0: отдельное окно вместо вкладки браузера, переписана с Python на Rust. Она ещё не выпущена.
-> Последний выпуск — [2.0](https://github.com/endercodezz/AnimeBox/releases/tag/v2.0.0).
-
 ## Возможности
 
 - **Новинки** на главной: вышедшие серии, лучшее из текущего и новый сезон.
@@ -97,7 +94,7 @@ Windows может показать предупреждение SmartScreen: у
 - **Ubuntu 24.04:** `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev`.
 
 ```bash
-git clone -b rust-rewrite https://github.com/endercodezz/AnimeBox.git
+git clone https://github.com/endercodezz/AnimeBox.git
 cd AnimeBox/frontend
 npm ci
 cd ../apps/desktop
@@ -109,7 +106,7 @@ node ../../frontend/node_modules/@tauri-apps/cli/tauri.js dev
 
 Ядро работает и без окна: `cargo run -p animebox-cli -- --help`.
 
-Устройство проекта — [docs/RUST_REWRITE.md](docs/RUST_REWRITE.md), проверки — [docs/TESTING.md](docs/TESTING.md),
+Устройство проекта — [docs/RUST_REWRITE.md](docs/RUST_REWRITE.md),
 сервер совместного просмотра — [docs/SERVER.md](docs/SERVER.md), выпуск — [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Правовые сведения

@@ -6,9 +6,6 @@ A desktop app for anime with Russian voiceovers: find a title, pick a voiceover,
 them offline. The main use case is loading a laptop or Steam Deck before a trip. No account or cloud is needed: episodes
 are regular files on your disk. The interface is in Russian.
 
-> This branch is version 3.0: a real window instead of a browser tab, rewritten from Python to Rust. It is not released
-> yet. The latest release is [2.0](https://github.com/endercodezz/AnimeBox/releases/tag/v2.0.0).
-
 ## Features
 
 - **What's new** on the home screen: fresh episodes, the best of what is airing, and the new season.
@@ -97,7 +94,7 @@ You need [Rust](https://rustup.rs), Node.js 24, ffmpeg in `PATH`, and libmpv:
 - **Ubuntu 24.04:** `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev`.
 
 ```bash
-git clone -b rust-rewrite https://github.com/endercodezz/AnimeBox.git
+git clone https://github.com/endercodezz/AnimeBox.git
 cd AnimeBox/frontend
 npm ci
 cd ../apps/desktop
@@ -110,7 +107,7 @@ app is built without this setting.
 
 The core also runs without a window: `cargo run -p animebox-cli -- --help`.
 
-Developer documentation is in Russian: [design](docs/RUST_REWRITE.md), [testing](docs/TESTING.md), [watch-together server](docs/SERVER.md),
+Developer documentation is in Russian: [design](docs/RUST_REWRITE.md), [watch-together server](docs/SERVER.md),
 [releasing](docs/RELEASING.md).
 
 ## Legal notice

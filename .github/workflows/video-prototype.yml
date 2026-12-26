@@ -2,7 +2,7 @@ name: Video prototype
 
 on:
   push:
-    branches: [main, rust-rewrite]
+    branches: [main]
     paths: ['prototypes/video/**', '.github/workflows/video-prototype.yml', '.github/actions/**']
   pull_request:
     paths: ['prototypes/video/**', '.github/workflows/video-prototype.yml', '.github/actions/**']
