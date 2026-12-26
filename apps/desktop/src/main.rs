@@ -2,6 +2,7 @@
 
 mod commands;
 mod discord;
+mod drop;
 mod output;
 mod player;
 mod room;
@@ -39,6 +40,7 @@ fn main() -> anyhow::Result<()> {
                 tracing::info!("интерфейс загружен");
             }
         })
+        .on_window_event(drop::on_event)
         .setup(|app| Ok(setup(app)?))
         .invoke_handler(tauri::generate_handler![
             commands::search,

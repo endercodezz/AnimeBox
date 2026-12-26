@@ -1,5 +1,7 @@
 //! Команды для интерфейса. Логики здесь нет: только разбор аргументов и вызов ядра.
 
+use std::path::Path;
+
 use animebox_core::{
     Checked, Core, FreshShelf, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable,
     Rescanned, Settings, SourceInfo, SourceResult, TitlePage, Voice,
@@ -246,7 +248,9 @@ pub async fn save_settings(
     discord: State<'_, Discord>,
     settings: Settings,
 ) -> Answer<Settings> {
-    let saved = core.save_settings(settings).map_err(text)?;
+    // Пропуск меняет только `open_pass`: устаревшие настройки с экрана его не сотрут.
+    let room_pass = core.settings().map_err(text)?.room_pass;
+    let saved = core.save_settings(Settings { room_pass, ..settings }).map_err(text)?;
     discord.configure(&saved);
     allow_posters(&app, &saved);
     Ok(saved)
@@ -331,7 +335,10 @@ pub async fn pick_pass(app: AppHandle) -> Answer<Option<String>> {
         let _ = send.send(file);
     });
     let Some(file) = receive.await.map_err(text)? else { return Ok(None) };
-    let file = file.into_path().map_err(text)?;
+    read_pass(&file.into_path().map_err(text)?).await.map(Some)
+}
+
+pub async fn read_pass(file: &Path) -> Answer<String> {
     // Пропуск — одна строка. Большой файл выбрали по ошибке, целиком его не читаем.
     let read = async {
         let mut pass = Vec::new();
@@ -339,7 +346,7 @@ pub async fn pick_pass(app: AppHandle) -> Answer<Option<String>> {
         std::io::Result::Ok(pass)
     };
     let pass = read.await.map_err(|error| format!("файл не читается: {error}"))?;
-    Ok(Some(String::from_utf8_lossy(&pass).into_owned()))
+    Ok(String::from_utf8_lossy(&pass).into_owned())
 }
 
 #[tauri::command]

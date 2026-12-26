@@ -6,6 +6,7 @@ import { HashRouter, NavLink, Outlet, Route, Routes, useLocation, useNavigate } 
 import './style.css'
 import { JobsProvider, useJobs } from './jobs'
 import { startPresses, useDrop, useLens } from './liquid'
+import { PassDrop } from './pass'
 import { DownloadsPage } from './pages/Downloads'
 import { HomePage } from './pages/Home'
 import { LibraryPage, SavedTitlePage } from './pages/Library'
@@ -105,6 +106,7 @@ createRoot(document.getElementById('root')!).render(
         <HashRouter>
           <Presence />
           <RoomProvider>
+            <PassDrop />
             <Routes>
               <Route path="/watch/:id/:number" element={<WatchPage />} />
               <Route element={<Shell />}>
