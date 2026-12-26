@@ -1,8 +1,8 @@
 //! Команды для интерфейса. Логики здесь нет: только разбор аргументов и вызов ядра.
 
 use animebox_core::{
-    Checked, Core, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable, Rescanned,
-    Settings, SourceInfo, SourceResult, TitlePage, Voice,
+    Checked, Core, FreshShelf, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable,
+    Rescanned, Settings, SourceInfo, SourceResult, TitlePage, Voice,
 };
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -22,6 +22,11 @@ fn text(error: impl std::fmt::Display) -> String {
 #[tauri::command]
 pub async fn search(core: State<'_, Core>, query: String) -> Answer<Vec<SourceResult>> {
     Ok(core.search(&query).await)
+}
+
+#[tauri::command]
+pub async fn discover(core: State<'_, Core>) -> Answer<Vec<FreshShelf>> {
+    Ok(core.discover().await)
 }
 
 #[tauri::command]

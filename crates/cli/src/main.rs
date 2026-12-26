@@ -22,6 +22,8 @@ struct Args {
 enum Command {
     /// Найти тайтл во всех источниках.
     Search { query: String },
+    /// Подборки для главной.
+    Discover,
     /// Описание и серии.
     Title { id: String },
     /// Озвучки серии.
@@ -68,6 +70,16 @@ async fn main() -> Result<()> {
                 for found in source.hits.iter().take(5) {
                     let year = found.hit.year.map(|year| format!(" ({year})")).unwrap_or_default();
                     println!("  {}{year}  {}", found.hit.title, found.id);
+                }
+            }
+        }
+        Command::Discover => {
+            for shelf in core.discover().await {
+                println!("{} ({}): {}", shelf.name, shelf.source, shelf.items.len());
+                for found in shelf.items.iter().take(4) {
+                    let episode =
+                        found.item.episode.map(|number| format!(", серия {number}")).unwrap_or_default();
+                    println!("  {}{episode}  {}", found.item.hit.title, found.id);
                 }
             }
         }

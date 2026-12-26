@@ -35,6 +35,7 @@ fn main() -> anyhow::Result<()> {
         .setup(|app| Ok(setup(app)?))
         .invoke_handler(tauri::generate_handler![
             commands::search,
+            commands::discover,
             commands::title,
             commands::voices,
             commands::play,

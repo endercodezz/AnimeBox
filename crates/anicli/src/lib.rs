@@ -9,7 +9,7 @@ mod sources;
 
 pub use error::{Error, Result};
 pub use http::{Http, USER_AGENT, is_public_url, percent_decode};
-pub use model::{Episode, Hit, Link, Player, Segment, Source, Title, Video, VideoKind};
+pub use model::{Episode, Hit, Link, Player, Segment, Shelf, ShelfItem, Source, Title, Video, VideoKind};
 
 /// Всё общение с сайтами. Клонируется дёшево.
 #[derive(Clone)]
@@ -30,6 +30,11 @@ impl Client {
 
     pub async fn search(&self, source: Source, query: &str) -> Result<Vec<Hit>> {
         sources::search(&self.http, source, query).await
+    }
+
+    /// Новинки и лучшее. Есть не у всех источников.
+    pub async fn shelves(&self, source: Source) -> Result<Vec<Shelf>> {
+        sources::shelves(&self.http, source).await
     }
 
     /// Описание и список серий. `key` берётся из [`Hit::key`].

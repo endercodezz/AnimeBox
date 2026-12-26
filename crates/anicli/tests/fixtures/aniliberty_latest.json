@@ -1,0 +1,124 @@
+[
+ {
+  "id": 10317,
+  "type": {
+   "value": "TV",
+   "description": "ТВ"
+  },
+  "year": 2026,
+  "name": {
+   "main": "Свадьба светлячков",
+   "english": "Hotaru no Yomeiri",
+   "alternative": null
+  },
+  "poster": {
+   "src": "/storage/releases/posters/10317/zKR3eKAzJvHcMaMOvyILrDDmXlxP35YI.jpg",
+   "preview": "/storage/releases/posters/10317/zKR3eKAzJvHcMaMOvyILrDDmXlxP35YI.jpg",
+   "thumbnail": "/storage/releases/posters/10317/QSMtZGsPalDrklHAGyyqK46qwX020r3R.jpg",
+   "optimized": {
+    "src": "/storage/releases/posters/10317/0qYavnEZzb5i4Cs9ZU4D99aTPAq9rKXQ.webp",
+    "preview": "/storage/releases/posters/10317/0qYavnEZzb5i4Cs9ZU4D99aTPAq9rKXQ.webp",
+    "thumbnail": "/storage/releases/posters/10317/sJu2A5yLPExA3Bz9DytKBYOSZsYAcujQ.webp"
+   }
+  },
+  "description": "Со стороны может показаться, что жизнь Сатоко идёт как по маслу: она юна, красива и родилась в знатной семье. Но всё далеко не так радужно, ведь она смертельно больна, и её дни скоро будут сочтены. Напоследок девушка хочет только удачно выйти замуж, чтобы отец остался доволен.\r\nИ именно в этот момент она становится мишенью таинственного убийцы по имени Шинпэй! Чтобы спастись, Сатоко идёт на отчаянный шаг и предлагает ему… пожениться! Однако её суженый, похоже, воспринимает слова «пока смерть не разлучит нас» слишком серьёзно…",
+  "genres": [
+   {
+    "id": 26,
+    "name": "Исторический",
+    "image": {
+     "preview": "/storage/anime/genres/images/26/N2mHXpT821qICYDswGy1cBb3BMybQIId.jpg",
+     "thumbnail": "/storage/anime/genres/images/26/gSxzHqoURPmdgjdCS7uHD3WoByTD6pZA.jpg",
+     "optimized": {
+      "preview": "/storage/anime/genres/images/26/1yl8v4KfJ5YOHUBqsVkp6ZBzZNXBnn7Q.webp",
+      "thumbnail": "/storage/anime/genres/images/26/9TFEDaJNxOnKdtHaV3yzZRvNnZEsDfOu.webp"
+     }
+    },
+    "total_releases": 97
+   },
+   {
+    "id": 11,
+    "name": "Романтика",
+    "image": {
+     "preview": "/storage/anime/genres/images/11/ZWB3LtjtYI6EdLyQZWjnWTyInHWIPY0Z.jpg",
+     "thumbnail": "/storage/anime/genres/images/11/HobjKFE2to9435kPFL64K4shxZDjclp0.jpg",
+     "optimized": {
+      "preview": "/storage/anime/genres/images/11/FzjmzSHYvfZ1czjdIZ2f2S09n7QTzfte.webp",
+      "thumbnail": "/storage/anime/genres/images/11/gEAknFk5RqY1lsKcW3T7rcXPbqMqyQVq.webp"
+     }
+    },
+    "total_releases": 492
+   }
+  ],
+  "age_rating": {
+   "value": "R16_PLUS",
+   "label": "16+",
+   "is_adult": false,
+   "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+  },
+  "latest_episode": {
+   "ordinal": 12
+  }
+ },
+ {
+  "id": 10301,
+  "type": {
+   "value": "TV",
+   "description": "ТВ"
+  },
+  "year": 2026,
+  "name": {
+   "main": "Магия вернувшегося должна быть особенной 2",
+   "english": "Kikansha no Mahou wa Tokubetsu desu 2nd Season",
+   "alternative": null
+  },
+  "poster": {
+   "src": "/storage/releases/posters/10301/RogrDwrXWf7xm4Bf5WhoCqNjDmwatSnD.jpg",
+   "preview": "/storage/releases/posters/10301/RogrDwrXWf7xm4Bf5WhoCqNjDmwatSnD.jpg",
+   "thumbnail": "/storage/releases/posters/10301/SHIr0fgs3JjlZRDLEiAmttJwTOgntNWT.jpg",
+   "optimized": {
+    "src": "/storage/releases/posters/10301/LOGKC08tprtLfk8cuiIvqDlcO7ZP2idG.webp",
+    "preview": "/storage/releases/posters/10301/LOGKC08tprtLfk8cuiIvqDlcO7ZP2idG.webp",
+    "thumbnail": "/storage/releases/posters/10301/9fRLbK59RvUarZb7EHhuYbsF66K5Abjt.webp"
+   }
+  },
+  "description": "Когда-то давно шестеро последних героев смогли пройти теневой мир и сразиться с главным воплощением зла — Боромиром Наполитаном. Но, как бы яростно они не дрались, они в итоге потерпели сокрушительное поражение.\r\nОднако каким-то волшебным образом один из героев, Дезир Арман, перенёс своё сознание в прошлое, за 10 лет до появления теневого мира. И теперь, чтобы избежать ужасного будущего, что сулит всему миру, он намерен изменить ход истории и предотвратить все многочисленные жертвы.",
+  "genres": [
+   {
+    "id": 14,
+    "name": "Экшен",
+    "image": {
+     "preview": "/storage/anime/genres/images/14/J9ou9G24zn52rBT56xS97d6edBtCKuhk.jpg",
+     "thumbnail": "/storage/anime/genres/images/14/CTkgLBcRUdQpGmpWo83NzYDCNt2icSg7.jpg",
+     "optimized": {
+      "preview": "/storage/anime/genres/images/14/Go3wt8lgNzQ3kYpqqsvnUgEGdsPtg1aa.webp",
+      "thumbnail": "/storage/anime/genres/images/14/e4z8TrllSofFxu7urymxIJjgX4e5xP6D.webp"
+     }
+    },
+    "total_releases": 720
+   },
+   {
+    "id": 29,
+    "name": "Фэнтези",
+    "image": {
+     "preview": "/storage/anime/genres/images/29/vyOYB0L4jJwFb516b9quO2lEpy8KEtMC.jpg",
+     "thumbnail": "/storage/anime/genres/images/29/qNtG9jaiatt2p5h52BwLtVshcbZ1vNDz.jpg",
+     "optimized": {
+      "preview": "/storage/anime/genres/images/29/s5zVD6pLFle5lQUAtvj5wqh91W8Ru6jW.webp",
+      "thumbnail": "/storage/anime/genres/images/29/ovvC3ScNQCz2Dxf90cACkfCYxMMNBjaz.webp"
+     }
+    },
+    "total_releases": 646
+   }
+  ],
+  "age_rating": {
+   "value": "R16_PLUS",
+   "label": "16+",
+   "is_adult": false,
+   "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+  },
+  "latest_episode": {
+   "ordinal": 12
+  }
+ }
+]

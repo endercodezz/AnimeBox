@@ -52,6 +52,22 @@ impl Source {
     }
 }
 
+/// Подборка с главной страницы сайта.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shelf {
+    pub name: String,
+    pub items: Vec<ShelfItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShelfItem {
+    #[serde(flatten)]
+    pub hit: Hit,
+    /// Последняя вышедшая серия.
+    pub episode: Option<f64>,
+    pub description: Option<String>,
+}
+
 /// Строка в результатах поиска.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hit {

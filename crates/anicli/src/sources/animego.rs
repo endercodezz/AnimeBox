@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use super::{attribute, element_text, first, non_empty, number, plain_text, select};
 use crate::{
-    Episode, Error, Hit, Http, Link, Player, Result, Title,
+    Episode, Error, Hit, Http, Link, Player, Result, Shelf, ShelfItem, Title,
     http::{absolute, json, parse_json, text},
     players::host_label,
 };
@@ -15,6 +15,10 @@ const BASE: &str = "https://animego.me";
 pub async fn search(http: &Http, query: &str) -> Result<Vec<Hit>> {
     let page = text(http.get(&format!("{BASE}/search/anime")).query(&[("q", query)])).await?;
     parse_search(&page)
+}
+
+pub async fn shelves(http: &Http) -> Result<Vec<Shelf>> {
+    Ok(vec![parse_home(&text(http.get(&format!("{BASE}/"))).await?)?])
 }
 
 pub async fn title(http: &Http, key: &str) -> Result<Title> {
@@ -69,6 +73,30 @@ fn parse_search(page: &str) -> Result<Vec<Hit>> {
         });
     }
     Ok(hits)
+}
+
+/// Верхняя карусель главной страницы. Сезон в её названии сайт меняет сам.
+fn parse_home(page: &str) -> Result<Shelf> {
+    let html = Html::parse_document(page);
+    let mut items = Vec::new();
+    for item in html.select(&select(".scroll-snap-slider__homepage .ani-grid__item")) {
+        let link = first(item, ".ani-grid__item-title a").ok_or(Error::Parse("главная AnimeGO"))?;
+        let hit = Hit {
+            key: link.attr("href").ok_or(Error::Parse("главная AnimeGO"))?.replace(BASE, ""),
+            title: element_text(link).ok_or(Error::Parse("главная AnimeGO"))?,
+            original: first(item, ".ani-grid__item-body > .fw-lighter").and_then(element_text),
+            // Нужен исходный постер, а не уменьшенный: он идёт на всю высоту окна.
+            poster: attribute(item, ".image__img", "src").map(|url| url.replace("/v/250x350/", "/")),
+            year: None,
+            kind: None,
+        };
+        items.push(ShelfItem { hit, episode: None, description: None });
+    }
+    if items.is_empty() {
+        return Err(Error::Parse("главная AnimeGO"));
+    }
+    let name = first(html.root_element(), ".homepage-header__link").and_then(element_text);
+    Ok(Shelf { name: name.unwrap_or_else(|| "Новый сезон".into()), items })
 }
 
 #[derive(Default, Deserialize)]
@@ -151,6 +179,20 @@ fn parse_players(content: &str) -> Result<Vec<Player>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_page() {
+        let Shelf { name, items } =
+            parse_home(include_str!("../../tests/fixtures/animego_home.html")).unwrap();
+        assert_eq!(name, "Аниме зимнего сезона");
+        assert_eq!(items.len(), 2);
+        assert_eq!(
+            items[0].hit.key,
+            "/anime/magiya-i-muskuly-turnir-trekh-magii-final-nyi-yekzamen-na-zvaniye-vestnika-boga-4450"
+        );
+        assert!(items[0].hit.poster.as_ref().unwrap().starts_with("https://img.animego.me/anime/"));
+        assert!(parse_home("<html></html>").is_err());
+    }
 
     #[test]
     fn search_page() {

@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod check;
+mod discover;
 mod downloads;
 mod error;
 mod ffmpeg;
@@ -26,6 +27,7 @@ use tokio::{sync::broadcast, task::JoinSet, time::timeout};
 
 pub use anicli;
 pub use check::{Checked, LOG_FILE, SourceInfo};
+pub use discover::{FreshShelf, FreshTitle};
 pub use downloads::{Job, JobState};
 pub use error::{Error, Result};
 pub use import::Imported;
@@ -65,6 +67,7 @@ struct Inner {
     client: Mutex<Client>,
     titles: Cache<Title>,
     players: Cache<Vec<Player>>,
+    shelves: Cache<Vec<anicli::Shelf>>,
     failures: Mutex<HashMap<String, (u32, Instant)>>,
     queue: downloads::Queue,
     events: broadcast::Sender<Event>,
@@ -121,6 +124,7 @@ impl Core {
             paths,
             titles: Cache::new(TITLE_LIFETIME),
             players: Cache::new(PLAYERS_LIFETIME),
+            shelves: Cache::new(discover::LIFETIME),
             failures: Mutex::default(),
             queue: downloads::Queue::default(),
             events: broadcast::channel(256).0,

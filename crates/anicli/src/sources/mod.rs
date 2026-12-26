@@ -10,7 +10,7 @@ mod yummy;
 
 use scraper::{ElementRef, Selector};
 
-use crate::{Episode, Hit, Http, Player, Result, Source, Title};
+use crate::{Episode, Hit, Http, Player, Result, Shelf, Source, Title};
 
 pub async fn search(http: &Http, source: Source, query: &str) -> Result<Vec<Hit>> {
     match source {
@@ -21,6 +21,14 @@ pub async fn search(http: &Http, source: Source, query: &str) -> Result<Vec<Hit>
         Source::AniLib => anilib::search(http, query).await,
         Source::DreamCast => dreamcast::search(http, query).await,
         Source::SameBand => sameband::search(http, query).await,
+    }
+}
+
+pub async fn shelves(http: &Http, source: Source) -> Result<Vec<Shelf>> {
+    match source {
+        Source::AnimeGo => animego::shelves(http).await,
+        Source::AniLiberty => aniliberty::shelves(http).await,
+        _ => Ok(Vec::new()),
     }
 }
 
