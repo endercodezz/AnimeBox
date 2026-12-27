@@ -43,12 +43,15 @@
 |---|---|
 | Windows 10 и 11 | `…-Windows-x64-setup.exe` — установщик или `…-Windows-x64.zip` — без установки |
 | Linux, Steam Deck | `…-Linux-x64.AppImage`: разрешите запуск в свойствах файла и откройте его |
+| macOS 12 и новее, Apple Silicon | `…-macOS-arm64.dmg`: перетащите AnimeBox в «Программы» |
 
 Дальше AnimeBox обновляется сам: скачивает новую версию в фоне и ставит, когда вы закрываете программу. Отключить это
 можно в **Настройки → Приложение**.
 
 Windows может показать предупреждение SmartScreen: у пакетов нет сертификата. Проверить файл можно по `SHA256SUMS.txt`.
-Для macOS версии 3.0 нет, там остаётся 2.0.
+
+macOS не откроет программу с первого раза: сертификата Apple у неё нет. Попробуйте открыть, затем нажмите
+«Всё равно открыть» в **Системные настройки → Конфиденциальность и безопасность**. Для Mac на Intel остаётся 2.0.
 
 ## Переход с 1.x и 2.0
 
@@ -71,10 +74,10 @@ Windows может показать предупреждение SmartScreen: у
 
 ## Где лежат данные
 
-| | Windows | Linux |
-|---|---|---|
-| Серии (папку можно сменить) | `Видео\AnimeBox` | `~/Videos/AnimeBox` |
-| База и журнал | `%APPDATA%\io.github.endercodezz.animebox` | `~/.local/share/io.github.endercodezz.animebox` |
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Серии (папку можно сменить) | `Видео\AnimeBox` | `~/Videos/AnimeBox` | `~/Movies/AnimeBox` |
+| База и журнал | `%APPDATA%\io.github.endercodezz.animebox` | `~/.local/share/io.github.endercodezz.animebox` | `~/Library/Application Support/io.github.endercodezz.animebox` |
 
 ## Если что-то не работает
 

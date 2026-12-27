@@ -20,9 +20,10 @@
       "assetProtocol": { "enable": true, "scope": [] }
     }
   },
-  "bundle": { "active": true, "targets": ["nsis", "appimage"], "icon": ["icons/icon.png", "icons/icon.ico"],
+  "bundle": { "active": true, "targets": ["nsis", "appimage", "app", "dmg"], "icon": ["icons/icon.png", "icons/icon.ico"],
     "category": "Video", "shortDescription": "Аниме: поиск, просмотр и загрузка серий",
-    "windows": { "nsis": { "languages": ["Russian", "English"] } }
+    "windows": { "nsis": { "languages": ["Russian", "English"] } },
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-", "hardenedRuntime": false }
   },
   "plugins": {
     "updater": {

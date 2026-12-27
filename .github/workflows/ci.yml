@@ -71,3 +71,33 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Compression with a real ffmpeg
         run: cargo test -p animebox-core --locked -- --ignored
+
+  # Пакет для macOS собирается только при выпуске, а ошибки в коде видны уже здесь.
+  macos-code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CC_aarch64_apple_darwin: ${{ github.workspace }}/.github/no-cc.sh
+      CXX_aarch64_apple_darwin: ${{ github.workspace }}/.github/no-cc.sh
+      AR_aarch64_apple_darwin: ${{ github.workspace }}/.github/no-cc.sh
+      CRATE_CC_NO_DEFAULTS: '1'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --target aarch64-apple-darwin
+          rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-code-${{ hashFiles('Cargo.lock') }}
+
+      - name: Placeholder interface
+        run: mkdir -p frontend/dist
+
+      - run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings

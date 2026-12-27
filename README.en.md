@@ -43,12 +43,16 @@ Packages are on the [releases page](https://github.com/endercodezz/AnimeBox/rele
 |---|---|
 | Windows 10 and 11 | `…-Windows-x64-setup.exe` installer, or `…-Windows-x64.zip` without installation |
 | Linux, Steam Deck | `…-Linux-x64.AppImage`: allow it to run in the file properties, then open it |
+| macOS 12 or later, Apple Silicon | `…-macOS-arm64.dmg`: drag AnimeBox to Applications |
 
 After that AnimeBox updates itself: it downloads a new version in the background and installs it when you close the
 program. You can turn this off in **Настройки → Приложение** (Settings → App).
 
 Windows may show a SmartScreen warning because the packages have no certificate. Files can be checked against
-`SHA256SUMS.txt`. There is no 3.0 for macOS; 2.0 remains available there.
+`SHA256SUMS.txt`.
+
+macOS blocks the first launch because the app has no Apple certificate. Try to open it, then press "Open Anyway" in
+**System Settings → Privacy & Security**. Intel Macs stay on 2.0.
 
 ## Moving from 1.x and 2.0
 
@@ -71,10 +75,10 @@ and settings are imported. The old folder is not changed and the videos stay in 
 
 ## Where the data is
 
-| | Windows | Linux |
-|---|---|---|
-| Episodes (the folder can be changed) | `Videos\AnimeBox` | `~/Videos/AnimeBox` |
-| Database and log | `%APPDATA%\io.github.endercodezz.animebox` | `~/.local/share/io.github.endercodezz.animebox` |
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Episodes (the folder can be changed) | `Videos\AnimeBox` | `~/Videos/AnimeBox` | `~/Movies/AnimeBox` |
+| Database and log | `%APPDATA%\io.github.endercodezz.animebox` | `~/.local/share/io.github.endercodezz.animebox` | `~/Library/Application Support/io.github.endercodezz.animebox` |
 
 ## Troubleshooting
 

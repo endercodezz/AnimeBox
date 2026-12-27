@@ -121,10 +121,66 @@ jobs:
             target/dist/AnimeBox-*.AppImage
           if-no-files-found: error
 
+  # Только при выпуске и ручном запуске: на обычных коммитах код для macOS проверяет ci.yml.
+  macos:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      # Если ссылка умерла, возьми свежий выпуск для Apple Silicon с https://ffmpeg.martin-riedl.de и его SHA-256.
+      FFMPEG_URL: https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip
+      FFMPEG_SHA256: 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - uses: ./.github/actions/libmpv
+
+      - name: Download ffmpeg
+        run: |
+          curl --fail --location --retry 5 --retry-all-errors --max-time 600 --output ffmpeg.zip "$FFMPEG_URL"
+          echo "$FFMPEG_SHA256  ffmpeg.zip" | shasum -a 256 --check
+          mkdir -p ffmpeg/bin
+          unzip ffmpeg.zip -d ffmpeg/bin
+          chmod +x ffmpeg/bin/ffmpeg
+
+      - name: Interface dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build and verify packages
+        run: cargo xtask dist --ffmpeg ffmpeg
+
+      - name: Start the program from the disk image and from the update archive
+        run: |
+          mkdir image installed
+          hdiutil attach target/dist/AnimeBox-*.dmg -nobrowse -readonly -mountpoint image
+          codesign --verify --deep --strict image/AnimeBox.app
+          cargo xtask smoke image/AnimeBox.app/Contents/MacOS/animebox
+          hdiutil detach image
+          tar -xzf target/dist/AnimeBox-*.app.tar.gz -C installed
+          cargo xtask smoke installed/AnimeBox.app/Contents/MacOS/animebox
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macOS
+          path: |
+            target/dist/AnimeBox-*.dmg
+            target/dist/AnimeBox-*.app.tar.gz
+          if-no-files-found: error
+
   # Образ сервера: https://github.com/endercodezz/AnimeBox/pkgs/container/animebox-server
   server:
-    needs: [checks, build]
-    # Без тега checks пропускается, а собрать и проверить образ всё равно надо.
+    needs: [checks, build, macos]
+    # Без тега checks и macos пропускаются, а собрать и проверить образ всё равно надо.
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -163,7 +219,7 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [checks, build, server]
+    needs: [checks, build, macos, server]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -195,7 +251,7 @@ jobs:
         run: |
           version=$(cargo xtask version)
           test "$GITHUB_REF_NAME" = "v$version" || { echo "Тег $GITHUB_REF_NAME не совпадает с версией $version" >&2; exit 1; }
-          cargo xtask verify packages/AnimeBox-$version-{Windows-x64-setup.exe,Windows-x64.zip,Linux-x64.AppImage}
+          cargo xtask verify packages/AnimeBox-$version-{Windows-x64-setup.exe,Windows-x64.zip,Linux-x64.AppImage,macOS-arm64.dmg,macOS-arm64.app.tar.gz}
           cargo xtask release-notes > notes.md
           cargo xtask manifest packages
           (cd packages && sha256sum AnimeBox-* | tee SHA256SUMS.txt)

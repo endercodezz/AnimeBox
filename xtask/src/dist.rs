@@ -1,4 +1,4 @@
-//! Сборка: установщик и zip для Windows, AppImage для Linux.
+//! Сборка: установщик и zip для Windows, AppImage для Linux, образ диска для macOS.
 
 use std::{
     env, fs,
@@ -31,13 +31,23 @@ pub fn run(ffmpeg: &Path) -> Result<()> {
         .filter(|name| !name.starts_with("ffmpeg"))
         .map(|name| (format!("../../target/dist/parts/{name}"), json!(name)))
         .collect();
-    let config = json!({
+    let mut config = json!({
         "bundle": { "externalBin": ["../../target/dist/parts/ffmpeg"], "resources": resources }
     });
+    if cfg!(target_os = "macos") {
+        // Их Tauri кладёт в Contents/Frameworks, подписывает и сообщает программе, где искать.
+        config["bundle"]["macOS"] = json!({ "frameworks": libraries()? });
+    }
     let config_file = out.join("tauri.json");
     fs::write(&config_file, config.to_string())?;
 
-    let bundle = if cfg!(windows) { "nsis" } else { "appimage" };
+    let bundle = if cfg!(windows) {
+        "nsis"
+    } else if cfg!(target_os = "macos") {
+        "app,dmg"
+    } else {
+        "appimage"
+    };
     let cli = root().join("frontend/node_modules/@tauri-apps/cli/tauri.js");
     ensure!(cli.is_file(), "нет Tauri CLI: выполните `npm ci` в папке frontend");
     let status = Command::new("node")
@@ -59,6 +69,23 @@ pub fn run(ffmpeg: &Path) -> Result<()> {
         let archive = out.join(format!("AnimeBox-{version}-Windows-x64.zip"));
         portable(&archive, &release.join("animebox.exe"), &parts, &files)?;
         packages.extend([setup, archive]);
+    } else if cfg!(target_os = "macos") {
+        let image = out.join(format!("AnimeBox-{version}-macOS-arm64.dmg"));
+        fs::copy(built(&release.join("bundle/dmg"), version, "dmg")?, &image)?;
+        // Образ диска для установки, архив — для обновления: другого плагин не понимает.
+        let archive = out.join(format!("AnimeBox-{version}-macOS-arm64.app.tar.gz"));
+        let status = Command::new("tar")
+            .arg("-czf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(release.join("bundle/macos"))
+            .arg("AnimeBox.app")
+            // Иначе в архив попадут служебные файлы `._*`.
+            .env("COPYFILE_DISABLE", "1")
+            .status()
+            .context("не запустился tar")?;
+        ensure!(status.success(), "tar: {status}");
+        packages.extend([image, archive]);
     } else {
         let image = out.join(format!("AnimeBox-{version}-Linux-x64.AppImage"));
         fs::copy(built(&release.join("bundle/appimage"), version, "AppImage")?, &image)?;
@@ -80,19 +107,43 @@ fn collect(ffmpeg: &Path, parts: &Path) -> Result<Vec<String>> {
         ("bin/ffmpeg.exe", "ffmpeg-x86_64-pc-windows-msvc.exe")
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         ("bin/ffmpeg", "ffmpeg-x86_64-unknown-linux-gnu")
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        ("bin/ffmpeg", "ffmpeg-aarch64-apple-darwin")
     } else {
-        bail!("пакеты собираются только для Windows и Linux x64");
+        bail!("пакеты собираются только для Windows x64, Linux x64 и macOS на Apple Silicon");
     };
     add(ffmpeg.join(binary), bundled)?;
-    add(ffmpeg.join("LICENSE.txt"), "LICENSE-ffmpeg.txt")?;
-    add(root().join("xtask/licenses/LGPL-2.1.txt"), "LICENSE-libmpv.txt")?;
+    if cfg!(target_os = "macos") {
+        // В этих сборках текстов лицензий нет, а libmpv собрана с FFmpeg под LGPL-3.0.
+        add(root().join("xtask/licenses/GPL-3.0.txt"), "LICENSE-ffmpeg.txt")?;
+        add(root().join("xtask/licenses/LGPL-3.0.txt"), "LICENSE-libmpv.txt")?;
+    } else {
+        add(ffmpeg.join("LICENSE.txt"), "LICENSE-ffmpeg.txt")?;
+        add(root().join("xtask/licenses/LGPL-2.1.txt"), "LICENSE-libmpv.txt")?;
+    }
     add(root().join("LICENSE"), "LICENSE.txt")?;
     add(root().join("THIRD_PARTY.md"), "THIRD_PARTY.md")?;
     if cfg!(windows) {
-        let folder = env::var_os("LIBMPV_DIR").context("не задана LIBMPV_DIR: папка со сборкой libmpv")?;
-        add(Path::new(&folder).join(LIBMPV), LIBMPV)?;
+        add(libmpv_dir()?.join(LIBMPV), LIBMPV)?;
     }
     Ok(files)
+}
+
+fn libmpv_dir() -> Result<PathBuf> {
+    let folder = env::var_os("LIBMPV_DIR").context("не задана LIBMPV_DIR: папка со сборкой libmpv")?;
+    Ok(fs::canonicalize(folder)?)
+}
+
+/// libmpv для macOS и библиотеки, без которых она не загрузится.
+fn libraries() -> Result<Vec<PathBuf>> {
+    let mut libraries: Vec<_> = fs::read_dir(libmpv_dir()?)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "dylib"))
+        .collect();
+    libraries.sort();
+    ensure!(libraries.iter().any(|path| path.ends_with("libmpv.dylib")), "в LIBMPV_DIR нет libmpv.dylib");
+    Ok(libraries)
 }
 
 fn built(folder: &Path, version: &str, extension: &str) -> Result<PathBuf> {

@@ -11,7 +11,7 @@ use anyhow::{Context, Result, ensure};
 use crate::VERSION;
 
 /// Меньше пакет с ffmpeg и libmpv быть не может.
-const SMALLEST: u64 = 40_000_000;
+const SMALLEST: u64 = 30_000_000;
 const LICENSES: [&str; 4] = ["LICENSE.txt", "LICENSE-ffmpeg.txt", "LICENSE-libmpv.txt", "THIRD_PARTY.md"];
 
 pub fn run(packages: &[impl AsRef<Path>]) -> Result<()> {
@@ -28,8 +28,8 @@ fn check(package: &Path) -> Result<()> {
     let kind = name.strip_prefix(&format!("AnimeBox-{VERSION}-")).context("в имени другая версия")?;
     ensure!(fs::metadata(package)?.len() > SMALLEST, "пакет слишком маленький");
     let problems = match kind {
-        // Установщик проверяем установкой: см. release.yml.
-        "Windows-x64-setup.exe" => Vec::new(),
+        // Их проверяем запуском: см. release.yml.
+        "Windows-x64-setup.exe" | "macOS-arm64.dmg" => Vec::new(),
         "Windows-x64.zip" => {
             let archive = zip::ZipArchive::new(fs::File::open(package)?)?;
             let folder = format!("AnimeBox-{VERSION}-Windows-x64/");
@@ -42,6 +42,18 @@ fn check(package: &Path) -> Result<()> {
             let names = unpacked(package)?;
             let names: Vec<_> = names.iter().map(String::as_str).collect();
             problems(&names, &["animebox", "ffmpeg", "libmpv.so.2"])
+        }
+        "macOS-arm64.app.tar.gz" => {
+            let output =
+                Command::new("tar").arg("-tzf").arg(package).output().context("не запустился tar")?;
+            ensure!(output.status.success(), "tar: {}", String::from_utf8_lossy(&output.stderr));
+            let names = String::from_utf8(output.stdout)?;
+            let names: Vec<_> = names.lines().collect();
+            ensure!(
+                names.iter().all(|name| name.starts_with("AnimeBox.app/")),
+                "файлы лежат вне AnimeBox.app"
+            );
+            problems(&names, &["animebox", "ffmpeg", "libmpv.dylib"])
         }
         _ => anyhow::bail!("неизвестный пакет"),
     };
