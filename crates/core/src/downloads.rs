@@ -13,9 +13,15 @@ use serde::Serialize;
 use tokio::{io::AsyncWriteExt, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
-use crate::{Core, Error, Event, Result, ffmpeg, files, lock, store::NewFile};
+use crate::{Core, Error, Event, Result, ffmpeg, files, hls, lock, store::NewFile, streams::Stream};
 
-const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(3), Duration::from_secs(10)];
+/// Счёт начинается заново, если попытка что-то докачала.
+const RETRY_DELAYS: [Duration; 4] =
+    [Duration::from_secs(3), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
+/// Плееры не дали видео: долгое ожидание тут вряд ли поможет.
+const NO_STREAM_RETRIES: usize = 2;
+/// Папка с кусочками потока.
+const PIECES: &str = "pieces";
 /// Расширение недоделанного сжатого файла.
 const COMPRESSED: &str = "steamdeck.mkv";
 /// Меньше оставлять нельзя: на полном диске ломается вся система.
@@ -160,6 +166,7 @@ impl Core {
             for extension in ["mkv", "mp4", "etag", COMPRESSED] {
                 let _ = tokio::fs::remove_file(files::part(&folder, job.number, extension)).await;
             }
+            remove_pieces(&files::part(&folder, job.number, PIECES)).await;
             // Удалится, только если пустая.
             let _ = tokio::fs::remove_dir(&folder).await;
         }
@@ -208,7 +215,8 @@ impl Core {
             return Ok(());
         }
         for job in self.0.store.jobs()? {
-            if running.len() >= limit {
+            // Сжатие сеть не занимает, поэтому место в очереди загрузок освобождает.
+            if loading(&running) >= limit {
                 break;
             }
             if job.state != JobState::Queued || running.contains_key(&job.id) {
@@ -234,6 +242,7 @@ impl Core {
     async fn run(&self, job: Job, stop: CancellationToken) {
         self.emit_job(job.id);
         let mut attempt = 0;
+        let mut best = self.saved(&job).await;
         let error = loop {
             match self.fetch(&job, &stop).await {
                 Ok(()) => {
@@ -255,13 +264,17 @@ impl Core {
                 Err(Error::Stopped) => return,
                 Err(error) => {
                     tracing::warn!("{}, серия {}: {error}", job.title, job.number);
-                    let Some(delay) = RETRY_DELAYS.get(attempt).filter(|_| worth_retrying(&error)) else {
+                    let saved = self.saved(&job).await;
+                    if saved > best {
+                        (best, attempt) = (saved, 0);
+                    }
+                    let Some(delay) = retry_delay(&error, attempt) else {
                         break error;
                     };
                     attempt += 1;
                     tokio::select! {
                         () = stop.cancelled() => return,
-                        () = tokio::time::sleep(*delay) => {}
+                        () = tokio::time::sleep(delay) => {}
                     }
                 }
             }
@@ -286,13 +299,12 @@ impl Core {
         let mut meter = Meter::new(self, job.id);
         let direct = stream.video.kind == VideoKind::Mp4;
         let extension = if direct { "mp4" } else { "mkv" };
+        let pieces = files::part(&folder, job.number, PIECES);
         let part = files::part(&folder, job.number, extension);
         let fetched = if direct {
             self.fetch_file(&stream.video, &part, stop, &mut meter).await.map(|()| None)
         } else {
-            let proxy = self.settings()?.proxy;
-            let update = |share, bytes| meter.update(share, bytes);
-            ffmpeg::download(&self.0.paths.ffmpeg, &stream.video, proxy.as_deref(), &part, stop, update).await
+            self.fetch_stream(&stream, &pieces, &part, stop, &mut meter).await
         };
         let expected = match fetched {
             Ok(expected) => expected,
@@ -306,6 +318,8 @@ impl Core {
 
         if let Err(error) = verify(ffmpeg::probe(&self.0.paths.ffmpeg, &part).await?, expected) {
             let _ = tokio::fs::remove_file(&part).await;
+            // Среди кусочков есть испорченный, поэтому качаем все заново.
+            remove_pieces(&pieces).await;
             self.report_failure(&stream.player.host);
             return Err(error);
         }
@@ -315,6 +329,7 @@ impl Core {
             files::free_path(&folder, &files::episode_name(job.number), extension, previous.as_deref());
         tokio::fs::rename(&part, &target).await?;
         let _ = tokio::fs::remove_file(files::part(&folder, job.number, "etag")).await;
+        remove_pieces(&pieces).await;
         let size = tokio::fs::metadata(&target).await?.len();
         self.0.store.save_file(&NewFile {
             id: &job.title_id,
@@ -348,6 +363,7 @@ impl Core {
             (live.compressing, live.progress, live.bytes, live.speed) = (true, None, 0, 0);
         }
         self.emit_job(job.id);
+        self.pump();
         let _turn = tokio::select! {
             () = stop.cancelled() => return Err(Error::Stopped),
             turn = self.0.queue.compressor.lock() => turn,
@@ -391,6 +407,60 @@ impl Core {
         let result = work.await;
         let _ = tokio::fs::remove_file(&part).await;
         result
+    }
+
+    /// HLS качаем сами, чтобы продолжать с места остановки. DASH и необычные потоки качает ffmpeg.
+    /// Возвращает длительность, которая должна получиться.
+    async fn fetch_stream(
+        &self,
+        stream: &Stream,
+        folder: &Path,
+        part: &Path,
+        stop: &CancellationToken,
+        meter: &mut Meter<'_>,
+    ) -> Result<Option<f64>> {
+        let ffmpeg = &self.0.paths.ffmpeg;
+        if stream.video.kind == VideoKind::Hls {
+            let origin = format!("{} {} {}", stream.player.host, stream.player.voice, stream.video.quality);
+            let client = self.client();
+            let update = |share, bytes| meter.update(share, bytes);
+            let pieces = hls::download(client.http(), &stream.video, &origin, folder, stop, update).await?;
+            if let Some(pieces) = pieces {
+                // Пока серия собирается, на диске лежат и кусочки, и готовый файл.
+                check_space(folder, pieces.size)?;
+                let playlists: Vec<_> = pieces.playlists(folder).collect();
+                if let Err(error) = ffmpeg::join(ffmpeg, &playlists, part, stop).await {
+                    if matches!(error, Error::Download(_)) {
+                        remove_pieces(folder).await;
+                    }
+                    return Err(error);
+                }
+                return Ok(Some(pieces.duration));
+            }
+        }
+        let proxy = self.settings()?.proxy;
+        let update = |share, bytes| meter.update(share, bytes);
+        ffmpeg::download(ffmpeg, &stream.video, proxy.as_deref(), part, stop, update).await
+    }
+
+    /// Сколько байт переживёт новую попытку.
+    async fn saved(&self, job: &Job) -> u64 {
+        let Ok(folder) = self.folder(job) else {
+            return 0;
+        };
+        let part = |extension| files::part(&folder, job.number, extension);
+        let mut size = 0;
+        if part("etag").is_file() {
+            size += tokio::fs::metadata(part("mp4")).await.map_or(0, |meta| meta.len());
+        }
+        if let Ok(mut entries) = tokio::fs::read_dir(part(PIECES)).await {
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                if entry.path().extension().is_some_and(|extension| extension != "tmp") {
+                    size += entry.metadata().await.map_or(0, |meta| meta.len());
+                }
+            }
+        }
+        size
     }
 
     /// Обычный файл качаем сами, с продолжением с места остановки.
@@ -538,6 +608,19 @@ async fn remove_when_closed(path: &Path, stop: &CancellationToken) -> Result<()>
     }
 }
 
+fn loading(running: &HashMap<i64, Running>) -> usize {
+    running.values().filter(|running| !running.compressing).count()
+}
+
+async fn remove_pieces(folder: &Path) {
+    let _ = tokio::fs::remove_dir_all(folder).await;
+}
+
+fn retry_delay(error: &Error, attempt: usize) -> Option<Duration> {
+    let limit = if matches!(error, Error::NoStream(_)) { NO_STREAM_RETRIES } else { RETRY_DELAYS.len() };
+    RETRY_DELAYS[..limit].get(attempt).copied().filter(|_| worth_retrying(error))
+}
+
 fn worth_retrying(error: &Error) -> bool {
     !matches!(
         error,
@@ -630,6 +713,28 @@ mod tests {
         assert!(!worth_retrying(&Error::NoSpace));
         assert!(!worth_retrying(&anicli::Error::NotFound.into()));
         assert!(worth_retrying(&anicli::Error::Timeout.into()));
+    }
+
+    #[test]
+    fn retries_are_limited() {
+        let network = Error::Site(anicli::Error::Timeout);
+        assert!(retry_delay(&network, 3).is_some() && retry_delay(&network, 4).is_none());
+        let silent = Error::NoStream(String::new());
+        assert!(retry_delay(&silent, 1).is_some() && retry_delay(&silent, 2).is_none());
+        assert!(retry_delay(&Error::NoSpace, 0).is_none());
+    }
+
+    #[test]
+    fn compression_does_not_hold_the_queue() {
+        let job = |compressing| Running {
+            stop: CancellationToken::new(),
+            task: None,
+            progress: None,
+            bytes: 0,
+            speed: 0,
+            compressing,
+        };
+        assert_eq!(loading(&HashMap::from([(1, job(true)), (2, job(false)), (3, job(true))])), 1);
     }
 
     /// Сервер с одним файлом: первый ответ обрывает на середине, потом понимает Range.

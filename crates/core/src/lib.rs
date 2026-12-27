@@ -7,6 +7,7 @@ mod downloads;
 mod error;
 mod ffmpeg;
 mod files;
+mod hls;
 mod import;
 mod library;
 mod lists;
