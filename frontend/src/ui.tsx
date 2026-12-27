@@ -254,13 +254,21 @@ export function Select<T extends string | number>({ label, value, options, onCha
   )
 }
 
+// Те же отступы, что у .shelf в style.css, и наименьшая ширина карточки.
+const SHELF_PAD = 10
+const SHELF_GAP = 16
+const SHELF_CARD = 138
+
 /** Полка постеров. Колесо мыши листает страницу, поэтому вбок ведут стрелки. */
 export function Shelf({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState({ start: true, end: true })
   const look = useCallback(() => {
     const box = row.current
-    if (box) setEdge({ start: box.scrollLeft < 4, end: box.scrollLeft + box.clientWidth > box.scrollWidth - 4 })
+    if (!box) return
+    // Карточки чуть растягиваем, чтобы на полку вставало целое число и крайняя не обрезалась.
+    box.style.setProperty('--fit', String(Math.max(1, Math.floor((box.clientWidth - SHELF_PAD * 2 + SHELF_GAP) / (SHELF_CARD + SHELF_GAP)))))
+    setEdge({ start: box.scrollLeft < 4, end: box.scrollLeft + box.clientWidth > box.scrollWidth - 4 })
   }, [])
   useEffect(() => {
     look()
@@ -268,7 +276,7 @@ export function Shelf({ title, aside, children }: { title: string; aside?: React
     if (row.current) sizes.observe(row.current)
     return () => sizes.disconnect()
   }, [look, children])
-  const turn = (side: number) => row.current?.scrollBy({ left: side * row.current.clientWidth * 0.8, behavior: 'smooth' })
+  const turn = (side: number) => row.current?.scrollBy({ left: side * (row.current.clientWidth - SHELF_PAD * 2 + SHELF_GAP), behavior: 'smooth' })
   return (
     <section>
       <div className="shelf-top">

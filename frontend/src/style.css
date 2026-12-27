@@ -179,8 +179,8 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .shelf-top { display: flex; align-items: center; gap: 16px; min-height: 46px; }
 .shelf-turn { display: flex; margin-left: auto; }
 .flip svg { rotate: 180deg; }
-.shelf { display: flex; gap: 16px; margin: 6px -10px 0; padding: 10px; overflow-x: auto; scrollbar-width: none; }
-.shelf .card { flex: none; width: 138px; }
+.shelf { display: flex; gap: 16px; margin: 6px -10px 0; padding: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding: 10px; }
+.shelf .card { flex: none; width: calc((100% - (var(--fit, 4) - 1) * 16px) / var(--fit, 4)); scroll-snap-align: start; }
 
 .poster { display: block; width: 100%; aspect-ratio: 5 / 7; object-fit: cover; border-radius: 22px; background: var(--fill); }
 .poster-empty { display: grid; place-items: center; font: 700 44px var(--display); color: var(--muted); }
