@@ -4,7 +4,7 @@ members = ["crates/*", "apps/*", "xtask"]
 exclude = ["prototypes", ".references"]
 
 [workspace.package]
-version = "3.1.1"
+version = "3.1.2"
 edition = "2024"
 license = "MIT"
 publish = false

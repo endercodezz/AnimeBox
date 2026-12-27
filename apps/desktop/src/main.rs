@@ -97,6 +97,7 @@ fn main() -> anyhow::Result<()> {
             commands::updated,
             commands::news_seen,
             commands::restart_to_update,
+            commands::open_page,
         ])
         .build(tauri::generate_context!())?
         .run(|app, event| match event {

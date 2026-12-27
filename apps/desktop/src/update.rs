@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use animebox_core::{Core, Settings};
+use animebox_core::{Core, Error, Settings};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Url, async_runtime};
@@ -38,7 +38,10 @@ pub enum State {
     Ready {
         version: String,
     },
-    Failed,
+    Failed {
+        /// Что мешает на этом компьютере. `None` — скорее всего, сеть.
+        reason: Option<String>,
+    },
 }
 
 /// Как программа попала на компьютер: от этого зависит, какой пакет ей нужен.
@@ -147,7 +150,13 @@ impl Updates {
             tracing::warn!("обновление: {error:#}");
             // Уже скачанное обновление остаётся в силе.
             let ready = lock(&self.ready).as_ref().map(|(update, _)| update.version.clone());
-            self.set(app, ready.map_or(State::Failed, |version| State::Ready { version }));
+            self.set(
+                app,
+                ready.map_or_else(
+                    || State::Failed { reason: reason(&error) },
+                    |version| State::Ready { version },
+                ),
+            );
         }
         self.working.store(false, Ordering::Release);
     }
@@ -166,6 +175,7 @@ impl Updates {
             None => builder.no_proxy(),
         };
         let Some(update) = builder.build()?.check().await? else {
+            lock(&self.ready).take();
             // Установщик Windows завершает нас раньше, чем мы уберём пакет за собой.
             let folder = self.folder.clone();
             let _ = async_runtime::spawn_blocking(move || fs::remove_dir_all(folder)).await;
@@ -191,31 +201,56 @@ impl Updates {
             self.download(app, &update, &file).await?;
         }
         tracing::info!("обновление {version} готово");
-        *lock(&self.ready) = Some((update, file));
+        *lock(&self.ready) = Some((update, file.clone()));
         self.set(app, State::Ready { version });
+        // Прошлый пакет был нужен, пока новый не готов.
+        let folder = self.folder.clone();
+        async_runtime::spawn_blocking(move || clear(&folder, &[file])).await?;
         Ok(())
     }
 
+    /// Пакет пишем на диск по ходу загрузки: если программу закрыть, в следующий раз он докачается.
     async fn download(&self, app: &AppHandle, update: &Update, file: &Path) -> Result<()> {
         let version = &update.version;
         tracing::info!("скачиваем обновление {version}");
         self.set(app, State::Loading { version: version.clone(), percent: 0 });
-        let mut loaded = 0;
-        let progress = |chunk: usize, total: Option<u64>| {
-            loaded += chunk as u64;
-            let percent = total.filter(|total| *total > 0).map_or(0, |total| (loaded * 100 / total).min(100));
+        let part = file.with_extension("part");
+        let mut keep = vec![part.clone(), part.with_extension("etag")];
+        // Пока новый пакет не скачан, при выходе встанет прошлый.
+        keep.extend(lock(&self.ready).as_ref().map(|(_, ready)| ready.clone()));
+        let (folder, package, whole, target) =
+            (self.folder.clone(), update.clone(), part.clone(), file.to_owned());
+        let start = move || -> Result<bool> {
+            fs::create_dir_all(&folder)?;
+            clear(&folder, &keep);
+            // Скачать успели, а проверить нет.
+            let done = fs::read(&whole).is_ok_and(|bytes| package.verify(&bytes).is_ok());
+            if done {
+                fs::rename(&whole, &target)?;
+            }
+            Ok(done)
+        };
+        if async_runtime::spawn_blocking(start).await?? {
+            return Ok(());
+        }
+
+        let progress = |share: Option<f64>| {
+            let percent = (share.unwrap_or(0.0) * 100.0) as u64;
             self.set(app, State::Loading { version: version.clone(), percent });
         };
-        // Подпись `download` проверяет сам.
-        let bytes = update.download(progress, || ()).await?;
-        let (folder, file) = (self.folder.clone(), file.to_owned());
-        let save = move || {
-            // Пакеты прошлых версий больше не нужны.
-            let _ = fs::remove_dir_all(&folder);
-            fs::create_dir_all(&folder)?;
-            fs::write(file, bytes)
+        app.state::<Core>().fetch_package(update.download_url.as_str(), &part, progress).await?;
+
+        let (update, file) = (update.clone(), file.to_owned());
+        let check = move || -> Result<()> {
+            if let Err(error) = update.verify(&fs::read(&part)?) {
+                // Продолжать испорченный пакет нельзя: в следующий раз начнём сначала.
+                fs::remove_file(&part)?;
+                return Err(error.into());
+            }
+            fs::rename(&part, &file)?;
+            Ok(())
         };
-        async_runtime::spawn_blocking(save).await?.context("пакет не сохранился")
+        async_runtime::spawn_blocking(check).await?.context("пакет не сохранился")
     }
 
     /// Закрывает программу, ставит обновление и открывает новую версию.
@@ -262,6 +297,28 @@ impl Updates {
     }
 }
 
+/// Убирает из папки всё, кроме `keep`. Занятый файл обновлению не мешает: уберём в другой раз.
+fn clear(folder: &Path, keep: &[PathBuf]) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if keep.contains(&path) {
+            continue;
+        }
+        let removed = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
+        if let Err(error) = removed {
+            tracing::warn!("старый пакет не удалился: {error}");
+        }
+    }
+}
+
+/// Причина, которую исправит только сам человек.
+fn reason(error: &anyhow::Error) -> Option<String> {
+    match error.downcast_ref::<Error>() {
+        Some(error @ (Error::NoSpace | Error::File(_))) => Some(error.to_string()),
+        _ => error.downcast_ref::<std::io::Error>().map(|error| format!("ошибка файла: {error}")),
+    }
+}
+
 /// Проверяет сразу при запуске и потом каждые несколько часов. Без автообновления только сообщает о новой версии.
 pub fn watch(app: AppHandle) {
     async_runtime::spawn(async move {
@@ -298,6 +355,50 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn names(folder: &Path) -> Vec<String> {
+        let entries = fs::read_dir(folder).unwrap();
+        let mut names: Vec<_> =
+            entries.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn cleaning_keeps_the_ready_and_the_unfinished_package() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path();
+        for name in ["3.1.0.package", "3.1.1.package", "3.1.1.etag", "3.1.2.part", "3.1.2.etag"] {
+            fs::write(folder.join(name), name).unwrap();
+        }
+        fs::create_dir(folder.join("чужая папка")).unwrap();
+        let keep = ["3.1.1.package", "3.1.2.part", "3.1.2.etag"];
+        clear(folder, &keep.map(|name| folder.join(name)));
+        assert_eq!(names(folder), ["3.1.1.package", "3.1.2.etag", "3.1.2.part"]);
+        clear(&folder.join("такой нет"), &[]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn busy_file_does_not_stop_cleaning() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let home = tempfile::tempdir().unwrap();
+        for name in ["1.package", "2.package", "3.package"] {
+            fs::write(home.path().join(name), name).unwrap();
+        }
+        // Файл открыт без права удаления.
+        let _open =
+            fs::OpenOptions::new().read(true).share_mode(1).open(home.path().join("1.package")).unwrap();
+        clear(home.path(), &[]);
+        assert_eq!(names(home.path()), ["1.package"]);
+    }
+
+    #[test]
+    fn full_disk_is_not_blamed_on_the_network() {
+        assert_eq!(reason(&Error::NoSpace.into()).as_deref(), Some("не хватает места на диске"));
+        assert!(reason(&std::io::Error::other("занят").into()).is_some());
+        assert_eq!(reason(&Error::Download("сервер ответил 502".into()).into()), None);
+    }
 
     #[test]
     fn mac_app_updates_only_where_it_can_be_replaced() {

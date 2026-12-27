@@ -49,7 +49,7 @@ Packages are on the [releases page](https://github.com/endercodezz/AnimeBox/rele
 | macOS 13.3 or later, Apple Silicon | `…-macOS-arm64.dmg`: drag AnimeBox to Applications |
 
 After that AnimeBox updates itself: it looks for a new version at launch, downloads it in the background and installs it
-when you close the program. You can turn this off in **Настройки → Приложение** (Settings → App): AnimeBox will then only
+when you close the program. You can turn this off in **Настройки → Обновления** (Settings → Updates): AnimeBox will then only
 tell you that a new version is out. On NixOS the system updates it instead.
 
 Windows may show a SmartScreen warning because the packages have no certificate. Files can be checked against

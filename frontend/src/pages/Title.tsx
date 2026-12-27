@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, message, type Episode, type List, type Title } from '../api'
 import { useJobs } from '../jobs'
-import { clock, episodes, finished, listNames, nextEpisode, useLoad } from '../lib'
+import { clock, episodes, finished, isWaiting, listNames, nextEpisode, useLoad } from '../lib'
 import { watchLink } from '../links'
 import { showPlace } from '../presence'
 import { useArt } from '../stage'
@@ -79,7 +79,7 @@ function Details({ title, reload }: { title: Title; reload: () => void }) {
   }
 
   const jobOf = (episode: Episode) =>
-    jobs.find((job) => job.title_id === title.id && job.number === episode.number && job.state !== 'done')
+    jobs.find((job) => job.title_id === title.id && job.number === episode.number && isWaiting(job))
   const anySaved = title.episodes.some((episode) => episode.downloaded)
   const anyQueued = title.episodes.some((episode) => !episode.downloaded && jobOf(episode))
   const hint = pointed && [

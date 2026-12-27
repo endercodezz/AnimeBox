@@ -44,6 +44,7 @@
 | [axum](https://github.com/tokio-rs/axum), [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | Комнаты для совместного просмотра |
 | [RustCrypto](https://github.com/RustCrypto) argon2, hmac, sha2 и chacha20poly1305, [getrandom](https://github.com/rust-random/getrandom) | MIT или Apache-2.0 | Ключ сервера и шифрование комнат |
 | [zip](https://github.com/zip-rs/zip2), [minisign-verify](https://github.com/jedisct1/rust-minisign-verify) | MIT | Обновление и проверка его подписи |
+| [open](https://github.com/Byron/open-rs) | MIT | Страницы AnimeBox в браузере |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | MIT | Статус в Discord |
 | [objc2](https://github.com/madsmtm/objc2) и его крейты для библиотек Apple | MIT; часть — Zlib или Apache-2.0 | Вывод видео в macOS |
 | [WebKitGTK](https://webkitgtk.org) и GTK | LGPL-2.1-or-later и BSD | Интерфейс в Linux, лежат внутри AppImage |
