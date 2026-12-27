@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Как открыть AnimeBox на Mac</title>
+<style>
+  body { max-width: 40rem; margin: 3rem auto; padding: 0 1.5rem; background: #15161a; color: #f4f4f2; font: 17px/1.55 -apple-system, sans-serif; }
+  h1 { font-size: 2rem; line-height: 1.2; }
+  h2 { margin-top: 2.5rem; font-size: 1.3rem; }
+  li { margin: 0.5rem 0; }
+  code { padding: 0.15em 0.4em; border-radius: 6px; background: #2a2c33; font-size: 0.9em; user-select: all; }
+  pre { padding: 1rem; border-radius: 12px; background: #2a2c33; white-space: pre-wrap; user-select: all; }
+  pre code { padding: 0; }
+  p.note { color: #a9abb3; }
+</style>
+<h1>Как открыть AnimeBox на Mac</h1>
+<p>Сначала перетащите AnimeBox в папку «Программы».</p>
+<p>При первом запуске macOS скажет, что не может проверить программу. Так бывает со всеми программами без платного
+сертификата Apple. Разрешить запуск нужно один раз, любым из двух способов.</p>
+
+<h2>Способ 1. Через настройки</h2>
+<ol>
+  <li>Откройте AnimeBox и закройте предупреждение. В корзину программу не отправляйте.</li>
+  <li>Откройте «Системные настройки» → «Конфиденциальность и безопасность».</li>
+  <li>Прокрутите вниз до строки про AnimeBox и нажмите «Всё равно открыть».</li>
+</ol>
+
+<h2>Способ 2. Скриптом</h2>
+<ol>
+  <li>Откройте программу «Терминал».</li>
+  <li>Наберите <code>bash</code> и поставьте пробел.</li>
+  <li>Перетащите в окно Терминала файл «Снять блокировку.sh» и нажмите Enter.</li>
+</ol>
+<p>Двойным щелчком скрипт не запускается, нужен именно Терминал.</p>
+<p>Вместо скрипта можно вставить в Терминал одну команду:</p>
+<pre><code>xattr -dr com.apple.quarantine /Applications/AnimeBox.app</code></pre>
+<p class="note">Скрипт и команда снимают отметку «скачано из интернета» только с AnimeBox. Защита macOS остаётся включённой
+для всех остальных программ. Делайте так, только если скачали AnimeBox со страницы релизов
+<a href="https://github.com/endercodezz/AnimeBox/releases" style="color: inherit">github.com/endercodezz/AnimeBox</a>.</p>
+</html>

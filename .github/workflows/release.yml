@@ -175,6 +175,17 @@ jobs:
           hdiutil attach target/dist/AnimeBox-*.dmg -nobrowse -readonly -mountpoint image
           codesign --verify --deep --strict image/AnimeBox.app
           cargo xtask smoke image/AnimeBox.app/Contents/MacOS/animebox
+          test -L image/Applications
+          test -f image/*.html
+          # Скрипт из образа: ставит программу, если её нет, и снимает карантин, как после скачивания.
+          app=/Applications/AnimeBox.app
+          bash image/*.sh
+          codesign --verify --deep --strict "$app"
+          xattr -w com.apple.quarantine '0081;00000000;Safari;' "$app"
+          xattr -w com.apple.quarantine '0081;00000000;Safari;' "$app/Contents/MacOS/animebox"
+          bash image/*.sh
+          if xattr -lr "$app" | grep com.apple.quarantine; then exit 1; fi
+          rm -r "$app"
           hdiutil detach image
           tar -xzf target/dist/AnimeBox-*.app.tar.gz -C installed
           cargo xtask smoke installed/AnimeBox.app/Contents/MacOS/animebox

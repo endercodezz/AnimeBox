@@ -44,7 +44,7 @@ pub fn run(ffmpeg: &Path) -> Result<()> {
     let bundle = if cfg!(windows) {
         "nsis"
     } else if cfg!(target_os = "macos") {
-        "app,dmg"
+        "app"
     } else {
         "appimage"
     };
@@ -71,20 +71,19 @@ pub fn run(ffmpeg: &Path) -> Result<()> {
         packages.extend([setup, archive]);
     } else if cfg!(target_os = "macos") {
         let image = out.join(format!("AnimeBox-{version}-macOS-arm64.dmg"));
-        fs::copy(built(&release.join("bundle/dmg"), version, "dmg")?, &image)?;
+        disk_image(&image, &release.join("bundle/macos/AnimeBox.app"), &out.join("image"))?;
         // Образ диска для установки, архив — для обновления: другого плагин не понимает.
         let archive = out.join(format!("AnimeBox-{version}-macOS-arm64.app.tar.gz"));
-        let status = Command::new("tar")
-            .arg("-czf")
-            .arg(&archive)
-            .arg("-C")
-            .arg(release.join("bundle/macos"))
-            .arg("AnimeBox.app")
-            // Иначе в архив попадут служебные файлы `._*`.
-            .env("COPYFILE_DISABLE", "1")
-            .status()
-            .context("не запустился tar")?;
-        ensure!(status.success(), "tar: {status}");
+        run_tool(
+            Command::new("tar")
+                .arg("-czf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(release.join("bundle/macos"))
+                .arg("AnimeBox.app")
+                // Иначе в архив попадут служебные файлы `._*`.
+                .env("COPYFILE_DISABLE", "1"),
+        )?;
         packages.extend([image, archive]);
     } else {
         let image = out.join(format!("AnimeBox-{version}-Linux-x64.AppImage"));
@@ -92,6 +91,30 @@ pub fn run(ffmpeg: &Path) -> Result<()> {
         packages.push(image);
     }
     verify::run(&packages)
+}
+
+/// Образ диска собираем сами: Tauri не умеет класть рядом с программой инструкцию и скрипт.
+fn disk_image(image: &Path, program: &Path, folder: &Path) -> Result<()> {
+    fs::create_dir_all(folder)?;
+    run_tool(Command::new("ditto").arg(program).arg(folder.join("AnimeBox.app")))?;
+    run_tool(Command::new("ln").args(["-s", "/Applications"]).arg(folder.join("Applications")))?;
+    for entry in fs::read_dir(root().join("xtask/macos"))? {
+        let entry = entry?;
+        fs::copy(entry.path(), folder.join(entry.file_name()))?;
+    }
+    run_tool(
+        Command::new("hdiutil")
+            .args(["create", "-volname", "AnimeBox", "-format", "UDZO", "-srcfolder"])
+            .arg(folder)
+            .arg(image),
+    )?;
+    Ok(fs::remove_dir_all(folder)?)
+}
+
+fn run_tool(command: &mut Command) -> Result<()> {
+    let status = command.status().with_context(|| format!("не запустилась {command:?}"))?;
+    ensure!(status.success(), "{command:?}: {status}");
+    Ok(())
 }
 
 /// Складывает в одну папку всё, что кладём рядом с программой. Возвращает имена файлов.

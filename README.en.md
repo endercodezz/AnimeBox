@@ -53,7 +53,8 @@ Windows may show a SmartScreen warning because the packages have no certificate.
 `SHA256SUMS.txt`.
 
 macOS blocks the first launch because the app has no Apple certificate. Try to open it, then press "Open Anyway" in
-**System Settings → Privacy & Security**. Intel Macs stay on 2.0.
+**System Settings → Privacy & Security**. The disk image also has a guide (in Russian) and a script that unblocks only
+AnimeBox: type `bash ` in Terminal, drag the `.sh` file there and press Enter. Intel Macs stay on 2.0.
 
 ## Moving from 1.x and 2.0
 
