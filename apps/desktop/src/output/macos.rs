@@ -6,7 +6,10 @@ use std::{
     cell::{Cell, RefCell},
     ffi::{CString, c_void},
     ptr::{self, NonNull},
-    sync::OnceLock,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anyhow::{Context, ensure};
@@ -22,6 +25,7 @@ use objc2::{
 };
 use objc2_app_kit::{NSAutoresizingMaskOptions, NSResponder, NSView, NSWindowOrderingMode};
 use objc2_core_foundation::CFTimeInterval;
+use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_core_video::CVTimeStamp;
 use objc2_foundation::NSRect;
 use objc2_open_gl::{
@@ -35,6 +39,13 @@ use crate::player::common_options;
 
 const GL_VIEWPORT: u32 = 0x0BA2;
 const GL_DRAW_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
+const GL_COLOR_BUFFER_BIT: u32 = 0x4000;
+
+/// Фон интерфейса, `--base` в `frontend/src/style.css`.
+const BACKGROUND: [f32; 3] = [0x15 as f32 / 255.0, 0x16 as f32 / 255.0, 0x1A as f32 / 255.0];
+
+/// Открыт ли плеер.
+static WATCHING: AtomicBool = AtomicBool::new(false);
 
 pub fn create(_window: &WebviewWindow) -> anyhow::Result<&'static Mpv> {
     let mpv = Mpv::with_initializer(|init| {
@@ -45,9 +56,21 @@ pub fn create(_window: &WebviewWindow) -> anyhow::Result<&'static Mpv> {
     Ok(Box::leak(Box::new(mpv)))
 }
 
-/// Слой живёт вместе с окном: без видео mpv рисует в нём чёрный фон.
-pub fn show(_mpv: &Mpv, _visible: bool) -> libmpv2::Result<()> {
+/// Слой живёт вместе с окном и виден из-под интерфейса, когда страница пружинит у края или не успевает
+/// за размером окна. Поэтому без плеера он закрашен фоном интерфейса, а не чёрным.
+pub fn show(_mpv: &Mpv, visible: bool) -> libmpv2::Result<()> {
+    WATCHING.store(visible, Ordering::Relaxed);
+    redraw();
     Ok(())
+}
+
+/// Перерисовку слоя можно просить только в главном потоке.
+fn redraw() {
+    DispatchQueue::main().exec_async(|| {
+        if let (Some(main), Some(layer)) = (MainThreadMarker::new(), LAYER.get()) {
+            layer.get(main).setNeedsDisplay();
+        }
+    });
 }
 
 /// `on_ready` вызывается, когда mpv получил контекст OpenGL. Файл, открытый раньше,
@@ -84,14 +107,8 @@ fn place_under(webview: *mut c_void, mpv: &'static Mpv) -> anyhow::Result<()> {
             ctx: (),
         }),
     ])?;
-    // Из этого вызова нельзя обращаться к mpv, а перерисовку слоя можно просить только в главном потоке.
-    context.set_update_callback(|| {
-        DispatchQueue::main().exec_async(|| {
-            if let (Some(main), Some(layer)) = (MainThreadMarker::new(), LAYER.get()) {
-                layer.get(main).setNeedsDisplay();
-            }
-        });
-    });
+    // Из этого вызова нельзя обращаться к mpv.
+    context.set_update_callback(redraw);
 
     let layer = VideoLayer::new(gl, context);
     let view = VideoView::new(main, parent.bounds());
@@ -210,6 +227,9 @@ impl VideoLayer {
         let layer: Retained<Self> = unsafe { msg_send![super(layer), init] };
         layer.setNeedsDisplayOnBoundsChange(true);
         layer.setOpaque(true);
+        // Иначе на экранах с широким охватом цвета фон и видео ярче, чем нужно.
+        // SAFETY: системная константа, она есть всегда.
+        layer.setColorspace(CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB })).as_deref());
         layer
     }
 }
@@ -224,7 +244,11 @@ impl Video {
             self.framebuffer.set(framebuffer[0]);
         }
         let [_, _, width, height] = viewport;
-        if let Err(error) = self.context.borrow().render::<()>(self.framebuffer.get(), width, height, true) {
+        if !WATCHING.load(Ordering::Relaxed) {
+            fill_background();
+        } else if let Err(error) =
+            self.context.borrow().render::<()>(self.framebuffer.get(), width, height, true)
+        {
             tracing::error!("кадр не нарисован: {error}");
         }
         if let Some(flush) = NonNull::new(gl_function("glFlush")) {
@@ -269,6 +293,22 @@ fn gl_integers(name: u32, values: &mut [i32]) {
             let get: unsafe extern "C" fn(u32, *mut i32) = std::mem::transmute(get);
             get(name, values.as_mut_ptr());
         }
+    }
+}
+
+fn fill_background() {
+    let (Some(color), Some(clear)) =
+        (NonNull::new(gl_function("glClearColor")), NonNull::new(gl_function("glClear")))
+    else {
+        return;
+    };
+    let [red, green, blue] = BACKGROUND;
+    // SAFETY: подписи из заголовков OpenGL, контекст и буфер выбрала система.
+    unsafe {
+        let color: unsafe extern "C" fn(f32, f32, f32, f32) = std::mem::transmute(color);
+        let clear: unsafe extern "C" fn(u32) = std::mem::transmute(clear);
+        color(red, green, blue, 1.0);
+        clear(GL_COLOR_BUFFER_BIT);
     }
 }
 
