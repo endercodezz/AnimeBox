@@ -1,8 +1,18 @@
-<img src="apps/desktop/icons/icon.png" width="128" alt="A cat girl in a box, the AnimeBox icon">
+<div align="center">
+
+<img src="apps/desktop/icons/icon.png" width="160" alt="A cat girl in a box, the AnimeBox icon">
 
 # AnimeBox
 
+Anime with Russian voiceovers: watch online or take episodes with you
+
+**[Download](https://github.com/endercodezz/AnimeBox/releases/latest)** · [Install](#install) · [Features](#features) · [What's new (in Russian)](CHANGELOG.md)
+
+Windows · Linux · Steam Deck · macOS
+
 [Русский](README.md) | **English**
+
+</div>
 
 A desktop app for anime with Russian voiceovers: find a title, pick a voiceover, watch it, or download episodes and watch
 them offline. The main use case is loading a laptop or Steam Deck before a trip. No account or cloud is needed: episodes
