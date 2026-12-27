@@ -274,3 +274,26 @@ jobs:
           prerelease: ${{ contains(steps.meta.outputs.version, '-') }}
           fail_on_unmatched_files: true
           files: packages/*
+
+      # Ветка nix — готовый flake: описание пакета из папки nix/ и сумма AppImage этого релиза.
+      - name: Update the Nix branch
+        if: ${{ !contains(steps.meta.outputs.version, '-') }}
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if git fetch --depth 1 origin nix; then
+            git worktree add -B nix flake FETCH_HEAD
+            git -C flake rm -rq .
+          else
+            git worktree add --orphan -b nix flake
+          fi
+          cp nix/* flake/
+          sum=$(sha256sum "packages/AnimeBox-$VERSION-Linux-x64.AppImage" | cut -d ' ' -f 1)
+          echo "{ \"version\": \"$VERSION\", \"sha256\": \"$sum\" }" > flake/release.json
+          cd flake
+          git add --all
+          # При повторном запуске менять нечего.
+          git diff --cached --quiet && exit
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --message "AnimeBox $VERSION"
+          git push origin nix

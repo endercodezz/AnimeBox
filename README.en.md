@@ -43,6 +43,7 @@ Packages are on the [releases page](https://github.com/endercodezz/AnimeBox/rele
 |---|---|
 | Windows 10 and 11 | `…-Windows-x64-setup.exe` installer, or `…-Windows-x64.zip` without installation |
 | Linux, Steam Deck | `…-Linux-x64.AppImage`: allow it to run in the file properties, then open it |
+| NixOS | `nix run github:endercodezz/AnimeBox/nix`, see [docs/NIXOS.md](docs/NIXOS.md) (in Russian) |
 | macOS 12 or later, Apple Silicon | `…-macOS-arm64.dmg`: drag AnimeBox to Applications |
 
 After that AnimeBox updates itself: it downloads a new version in the background and installs it when you close the

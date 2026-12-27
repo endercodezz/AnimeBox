@@ -56,7 +56,8 @@ impl Place {
             return None;
         }
         if cfg!(target_os = "linux") {
-            return env::var_os("APPIMAGE").map(|_| Self::AppImage);
+            // В NixOS переменная бывает пустой: там пакет распакован, и обновляет его система.
+            return env::var_os("APPIMAGE").filter(|path| Path::new(path).is_file()).map(|_| Self::AppImage);
         }
         let program = env::current_exe().ok()?;
         if cfg!(target_os = "macos") {

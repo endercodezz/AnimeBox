@@ -43,6 +43,7 @@
 |---|---|
 | Windows 10 и 11 | `…-Windows-x64-setup.exe` — установщик или `…-Windows-x64.zip` — без установки |
 | Linux, Steam Deck | `…-Linux-x64.AppImage`: разрешите запуск в свойствах файла и откройте его |
+| NixOS | `nix run github:endercodezz/AnimeBox/nix`, подробнее в [docs/NIXOS.md](docs/NIXOS.md) |
 | macOS 12 и новее, Apple Silicon | `…-macOS-arm64.dmg`: перетащите AnimeBox в «Программы» |
 
 Дальше AnimeBox обновляется сам: скачивает новую версию в фоне и ставит, когда вы закрываете программу. Отключить это
