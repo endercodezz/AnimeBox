@@ -95,6 +95,10 @@ const DRAG = 4
 /** Сколько секунд капля ещё пролетела бы после броска. */
 const THROW = 0.12
 const FASTEST = 2500
+/** На сколько пикселей капля сплющивается, когда её давят в стенку. */
+const SQUEEZE = 16
+/** Насколько хвост может отстать, в долях ширины капли. */
+const STRETCH = 0.75
 
 type Grip = {
   pointer: number
@@ -105,6 +109,8 @@ type Grip = {
   center: number
   speed: number
   time: number
+  /** Насколько капля вжата в стенку: справа больше нуля, слева меньше. */
+  squeeze: number
   /** Хвост догоняет середину на пружине: от этого капля тянется и покачивается. */
   tail: Spring
   swinging: boolean
@@ -117,19 +123,27 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
 
   const items = () => [...area.querySelectorAll<HTMLElement>('.tab')]
   const active = () => area.querySelector<HTMLElement>('[aria-current="page"], [aria-pressed="true"]')
-  const walls = (): [number, number] => {
-    const all = items()
-    const last = all[all.length - 1]
-    return [all[0].offsetLeft, last.offsetLeft + last.offsetWidth]
+  /** Стенки и середины пунктов. Меряем один раз на движение: замер на каждом кадре заставляет браузер заново раскладывать страницу. */
+  const measure = () => {
+    const spots = items().map((item) => ({ item, left: item.offsetLeft, right: item.offsetLeft + item.offsetWidth }))
+    return {
+      start: spots[0]?.left ?? 0,
+      end: spots[spots.length - 1]?.right ?? 0,
+      items: spots.map((spot) => spot.item),
+      centers: spots.map((spot) => (spot.left + spot.right) / 2),
+      shift: area.scrollLeft - area.getBoundingClientRect().left,
+    }
   }
+  let room = measure()
 
   const draw = (left: number, right: number, rest: number) => {
-    const [start, end] = walls()
-    const [from, to] = within(left, right, start, end)
+    const [from, to] = within(left, right, room.start, room.end)
     const width = Math.max(8, to - from)
-    const thin = Math.max(0.72, Math.min(1.08, 1 - (width - rest) / 420))
-    blob.style.width = `${width}px`
-    blob.style.transform = `translateX(${from}px) scaleY(${thin})`
+    const extra = width - rest
+    // Объём сохраняется: вытянутая капля тоньше, сжатая — выше.
+    const thin = Math.max(0.72, Math.min(1.08, 1 - extra / (extra < 0 ? 220 : 420)))
+    blob.style.width = `${width.toFixed(2)}px`
+    blob.style.transform = `translateX(${from.toFixed(2)}px) scaleY(${thin.toFixed(4)})`
   }
 
   const settle = (smooth: boolean, target = active()) => {
@@ -142,6 +156,7 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     }
     const [left, right] = [target.offsetLeft, target.offsetLeft + target.offsetWidth]
     const rest = right - left
+    room = measure()
     if (!edges || !smooth || calm.matches) {
       edges = { left: spring(left), right: spring(right) }
       draw(left, right, rest)
@@ -161,32 +176,39 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     })
   }
 
-  const pointer = (event: PointerEvent) => event.clientX - area.getBoundingClientRect().left + area.scrollLeft
+  const pointer = (event: PointerEvent) => event.clientX + room.shift
   const down = (event: PointerEvent) => {
     const target = active()
     if (event.button !== 0 || grip || !target || !(event.target instanceof Node) || !target.contains(event.target)) return
     // Список, который не поместился, листают пальцем: там каплю не таскаем.
     if (area.scrollWidth > area.clientWidth + 1) return
+    room = measure()
     const width = target.offsetWidth
     const center = target.offsetLeft + width / 2
-    grip = { pointer: event.pointerId, from: event.clientX, offset: pointer(event) - center, width, center, speed: 0, time: event.timeStamp, tail: spring(center), swinging: false }
+    grip = { pointer: event.pointerId, from: event.clientX, offset: pointer(event) - center, width, center, speed: 0, time: event.timeStamp, squeeze: 0, tail: spring(center), swinging: false }
   }
   const held = () => area.dataset.held === 'true'
+  const near = (center: number): HTMLElement | undefined => room.items[nearest(room.centers, center)]
   /** Пункт под каплей. Его надпись темнеет: белая на белом не видна. */
-  const near = (center: number) => {
-    const all = items()
-    return all[nearest(all.map((item) => item.offsetLeft + item.offsetWidth / 2), center)]
+  let under: HTMLElement | undefined
+  const cover = (item?: HTMLElement) => {
+    if (item === under) return
+    under?.removeAttribute('data-under')
+    item?.setAttribute('data-under', '')
+    under = item
   }
-  /** Края капли в руке: один под пальцем, другой тянется за ним, но не дальше ширины капли. */
-  const stretched = ({ center, tail, width }: Grip): [number, number] => {
-    const behind = center + width * Math.tanh((tail.at - center) / width)
-    return [Math.min(center, behind) - width / 2, Math.max(center, behind) + width / 2]
+  /** Края капли в руке: один под пальцем, другой тянется за ним, но не дальше `STRETCH`. */
+  const stretched = ({ center, tail, width, squeeze }: Grip): [number, number] => {
+    const most = width * STRETCH
+    const behind = center + most * Math.tanh((tail.at - center) / most)
+    return [Math.min(center, behind) - width / 2 + Math.max(0, squeeze), Math.max(center, behind) + width / 2 + Math.min(0, squeeze)]
   }
+  /** Рисует раз в кадр, сколько бы событий мыши ни пришло. */
   const swing = (now: Grip) => {
-    if (now.swinging || calm.matches) return
+    if (now.swinging) return
     now.swinging = true
     stop = animate((seconds) => {
-      now.swinging = step(now.tail, 260, 17, seconds, 0.05)
+      now.swinging = !calm.matches && step(now.tail, 320, 20, seconds, 0.05)
       draw(...stretched(now), now.width)
       return now.swinging
     })
@@ -198,23 +220,24 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
       if (Math.abs(event.clientX - grip.from) < DRAG) return
       area.setPointerCapture(event.pointerId)
       stop()
+      // Каплю поймали на лету: хвост начинает оттуда, где она была.
+      if (edges) grip.tail = { ...spring((edges.left.at + edges.right.at) / 2), speed: (edges.left.speed + edges.right.speed) / 2 }
       area.dataset.held = 'true'
     }
     // Сама капля едет точно под пальцем, пружинит только хвост.
-    const [start, end] = walls()
-    const center = Math.min(end - width / 2, Math.max(start + width / 2, pointer(event) - offset))
+    const aim = pointer(event) - offset
+    const center = Math.min(room.end - width / 2, Math.max(room.start + width / 2, aim))
     const seconds = (event.timeStamp - grip.time) / 1000
     if (seconds > 0) {
       grip.speed += ((center - grip.center) / seconds - grip.speed) * Math.min(1, seconds / 0.03)
       grip.time = event.timeStamp
     }
     grip.center = center
+    grip.squeeze = calm.matches ? 0 : SQUEEZE * Math.tanh((aim - center) / 90)
     grip.tail.to = center
     if (calm.matches) grip.tail = spring(center)
-    draw(...stretched(grip), width)
     swing(grip)
-    const under = near(grip.center)
-    for (const item of items()) item.toggleAttribute('data-under', item === under)
+    cover(near(center))
   }
   const up = (event: PointerEvent) => {
     if (!grip || event.pointerId !== grip.pointer) return
@@ -222,7 +245,7 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     grip = null
     if (!held()) return
     delete area.dataset.held
-    for (const item of items()) item.removeAttribute('data-under')
+    cover()
     stop()
     // Палец замер перед отпусканием — броска нет.
     const still = calm.matches || event.timeStamp - now.time > 60
@@ -237,7 +260,7 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     }
     addEventListener('click', swallow, true)
     setTimeout(() => removeEventListener('click', swallow, true))
-    const chosen = event.type === 'pointerup' ? near(now.center + speed * THROW) : null
+    const chosen = event.type === 'pointerup' ? near(now.center + speed * THROW) : undefined
     if (chosen && chosen !== active()) chosen.click()
     // Раздел сменится чуть позже. Летим сразу к нему, чтобы не терять инерцию.
     settle(true, chosen ?? active())
@@ -253,7 +276,8 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
   let first = true
   const sizes = new ResizeObserver(() => {
     area.style.touchAction = area.scrollWidth > area.clientWidth + 1 ? '' : 'pan-y'
-    if (!first) settle(false)
+    if (grip) room = measure()
+    else if (!first) settle(false)
     first = false
   })
   sizes.observe(area)

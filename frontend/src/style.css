@@ -86,7 +86,7 @@ main > *, .beside > *, .title > * { animation: rise 0.55s var(--glide) backwards
 .tab small { opacity: 0.65; }
 .dock .tab small { opacity: 1; }
 .tab.active, .tab[aria-pressed='true'] { color: var(--ink); }
-.drop { position: absolute; left: 0; top: 0; height: 100%; padding: 0; border-radius: 28px; background: var(--text); background-clip: content-box; pointer-events: none; transition: opacity 0.2s; }
+.drop { position: absolute; left: 0; top: 0; height: 100%; padding: 0; border-radius: 28px; background: var(--text); background-clip: content-box; pointer-events: none; transition: opacity 0.2s; contain: strict; will-change: transform; }
 [data-held='true'], [data-held='true'] .tab { cursor: grabbing; }
 [data-held='true'] .tab { color: var(--text); transition-duration: 0.1s; }
 [data-held='true'] .tab[data-under] { color: var(--ink); }
