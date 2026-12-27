@@ -19,6 +19,7 @@ import { TogetherPage } from './pages/Together'
 import { WatchPage } from './pages/Watch'
 import { Presence } from './presence'
 import { RoomProvider } from './room'
+import { startTheme } from './theme'
 import { Icon, IconButton, ToastProvider, type IconName } from './ui'
 
 const sections: { to: string; name: string; icon: IconName }[] = [
@@ -87,6 +88,7 @@ function Shell() {
 }
 
 startPresses()
+startTheme()
 document.documentElement.dataset.solid = localStorage.getItem('solid') ?? 'false'
 
 createRoot(document.getElementById('root')!).render(

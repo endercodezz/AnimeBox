@@ -167,7 +167,7 @@ export type PlayerEvent =
   | { kind: 'started' | 'ended' | 'lost' }
   | { kind: 'error'; message: string }
 
-const inApp = '__TAURI_INTERNALS__' in globalThis
+export const inApp = '__TAURI_INTERNALS__' in globalThis
 
 async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!inApp) {

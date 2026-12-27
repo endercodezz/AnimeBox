@@ -4,6 +4,7 @@ import { licenses } from '../about'
 import { api, message, type Checked, type Imported, type Settings } from '../api'
 import { episodes, useLoad } from '../lib'
 import { Blocks, Notes, notesOf } from '../news'
+import { savedTheme, setTheme } from '../theme'
 import { updateNote, useUpdate } from '../update'
 import { Button, Dialog, Failure, Icon, Line, Select, Spinner, Tabs, Top, useToast, type IconName } from '../ui'
 
@@ -139,9 +140,25 @@ function Sources({ saved, save }: { saved: Settings; save: Save }) {
 
 function Appearance({ saved, save }: { saved: Settings; save: Save }) {
   const { data: discord } = useLoad(api.discordAvailable, 'discord')
+  const [theme, choose] = useState(savedTheme)
   const [solid, setSolid] = useState(localStorage.getItem('solid') === 'true')
   return (
     <Group icon="settings" title="Приложение">
+      <Line title="Тема" note="Плеер всегда тёмный">
+        <Select
+          label="Тема"
+          value={theme}
+          onChange={(value) => {
+            choose(value)
+            setTheme(value)
+          }}
+          options={[
+            { value: 'system', name: 'Как в системе' },
+            { value: 'light', name: 'Светлая' },
+            { value: 'dark', name: 'Тёмная' },
+          ]}
+        />
+      </Line>
       <Toggle
         title="Стеклянная панель внизу"
         note="Со сплошной легче видеокарте и батарее"
