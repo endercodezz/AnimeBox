@@ -355,6 +355,12 @@ pub fn leave_room(rooms: State<'_, Rooms>, discord: State<'_, Discord>) {
     discord.company(0);
 }
 
+/// Лобби включило другую серию, а мы её не открываем: выбираем аниме.
+#[tauri::command]
+pub fn skip_media(rooms: State<'_, Rooms>) {
+    rooms.skip();
+}
+
 #[tauri::command]
 pub fn say(rooms: State<'_, Rooms>, text: String) {
     rooms.say(&text);

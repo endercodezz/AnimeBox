@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, onRoom, type RoomView } from './api'
 import { newsOf, sameMedia, type Line } from './lib'
-import { watchLink } from './links'
+import { chooseLink, watchLink } from './links'
 import { Icon, IconButton, useToast } from './ui'
 
 const KEEP = 200
@@ -38,6 +38,8 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     const { media, by } = view.playback
     // Свою серию мы уже открыли сами.
     if (!media || sameMedia(media, old?.playback.media) || by === view.me) return
+    // Выбирает другое аниме: из выбора не выдёргиваем, а остальных не держим.
+    if (pathname + search === chooseLink) return void api.skipMedia()
     const link = watchLink(media.id, media.number, media.voice)
     if (link !== pathname + search) navigate(link, { replace: pathname.startsWith('/watch/') })
   }

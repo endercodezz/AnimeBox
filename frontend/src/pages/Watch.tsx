@@ -18,8 +18,9 @@ function Choice<T extends string | number>({ name, ...rest }: { name: string; va
   )
 }
 
-/** Название и серии. Без сети берём их из библиотеки. */
 const short = (episode: { number: number; position: number; duration: number; watched: boolean }) => ({ number: episode.number, watched: finished(episode) })
+
+/** Название и серии. Без сети берём их из библиотеки. */
 async function about(id: string): Promise<{ title: string; episodes: { number: number; watched: boolean }[] }> {
   try {
     const title = await api.title(id)
@@ -468,7 +469,11 @@ export function WatchPage() {
               </span>
             )}
             {(list.length > 1 || room) && (
-              <IconButton icon="episodes" label="Серии" aria-expanded={panel === 'episodes'} onClick={() => setPanel(panel === 'episodes' ? null : 'episodes')} />
+              <IconButton icon="episodes" label="Серии" aria-expanded={panel === 'episodes'} onClick={() => {
+                setPanel(panel === 'episodes' ? null : 'episodes')
+                // Пока смотрели, отметки могли измениться.
+                info.reload()
+              }} />
             )}
             <IconButton icon="settings" label="Качество, скорость и дорожки" aria-expanded={panel === 'tuning'} onClick={() => setPanel(panel === 'tuning' ? null : 'tuning')} />
             <IconButton icon="fullscreen" label="Во весь экран" title="Во весь экран (F)" onClick={() => toggleFullscreen()} />

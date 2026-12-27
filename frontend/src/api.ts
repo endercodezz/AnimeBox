@@ -218,6 +218,7 @@ export const api = {
   joinRoom: (name: string, code: string | null, title: string) => call<RoomView>('join_room', { name, code, title }),
   gather: () => call<boolean>('gather'),
   leaveRoom: () => call<void>('leave_room'),
+  skipMedia: () => call<void>('skip_media'),
   say: (text: string) => call<void>('say', { text }),
   pickFolder: () => call<string | null>('pick_folder'),
   program: () => call<{ version: string; update: UpdateState | null }>('update_state'),

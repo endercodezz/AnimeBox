@@ -79,6 +79,7 @@ fn main() -> anyhow::Result<()> {
             commands::open_pass,
             commands::join_room,
             commands::leave_room,
+            commands::skip_media,
             commands::say,
             commands::sources,
             commands::check_source,

@@ -309,6 +309,15 @@ impl Rooms {
         }
     }
 
+    /// Новую серию открывать не будем: пусть остальные начинают без нас.
+    pub fn skip(&self) {
+        let state = self.lock();
+        if let State { room: Some(room), loaded: None, .. } = &*state {
+            room.send(FromMember::Ready { turn: room.view.playback.turn });
+            room.send(FromMember::Away);
+        }
+    }
+
     /// Серия нашлась и сейчас откроется. Возвращает место, с которого её открыть на паузе.
     /// `None` — смотрим не в комнате.
     ///
