@@ -35,7 +35,7 @@ export function updateNote(state: UpdateState | null, automatic: boolean): strin
     case 'latest':
       return 'Это последняя версия'
     case 'failed':
-      return 'Не удалось обновить. Проверьте сеть и попробуйте ещё раз'
+      return state.reason ? `Не удалось обновить: ${state.reason}` : 'Не удалось обновить. Проверьте сеть и попробуйте ещё раз'
     case 'available':
       return `Вышла версия ${state.version}`
     case 'loading':

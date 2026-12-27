@@ -215,6 +215,8 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
   }
   const move = (event: PointerEvent) => {
     if (!grip || event.pointerId !== grip.pointer) return
+    // Кнопку отпустили там, где мы этого не увидели.
+    if (!event.buttons) return release()
     const { width, offset } = grip
     if (!held()) {
       if (Math.abs(event.clientX - grip.from) < DRAG) return
@@ -239,16 +241,18 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     swing(grip)
     cover(near(center))
   }
-  const up = (event: PointerEvent) => {
-    if (!grip || event.pointerId !== grip.pointer) return
+  /** `idle` — сколько миллисекунд палец не двигался перед отпусканием. Без него капля возвращается на место. */
+  const release = (idle?: number) => {
+    if (!grip) return
     const now = grip
     grip = null
-    if (!held()) return
+    // Пока держали, раздел или размер окна могли смениться.
+    if (!held()) return settle(true)
     delete area.dataset.held
     cover()
     stop()
     // Палец замер перед отпусканием — броска нет.
-    const still = calm.matches || event.timeStamp - now.time > 60
+    const still = calm.matches || idle === undefined || idle > 60
     const speed = still ? 0 : Math.max(-FASTEST, Math.min(FASTEST, now.speed))
     const [left, right] = stretched(now)
     edges = { left: { ...spring(left), speed }, right: { ...spring(right), speed } }
@@ -260,18 +264,27 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     }
     addEventListener('click', swallow, true)
     setTimeout(() => removeEventListener('click', swallow, true))
-    const chosen = event.type === 'pointerup' ? near(now.center + speed * THROW) : undefined
+    const chosen = idle !== undefined ? near(now.center + speed * THROW) : undefined
     if (chosen && chosen !== active()) chosen.click()
     // Раздел сменится чуть позже. Летим сразу к нему, чтобы не терять инерцию.
     settle(true, chosen ?? active())
     // Если раздел не сменился, капля вернётся.
     setTimeout(() => settle(true), 150)
   }
+  const up = (event: PointerEvent) => {
+    if (grip?.pointer === event.pointerId) release(event.timeStamp - grip.time)
+  }
+  const cancel = (event: PointerEvent) => {
+    if (grip?.pointer === event.pointerId) release()
+  }
+  const blur = () => release()
 
   area.addEventListener('pointerdown', down)
   area.addEventListener('pointermove', move)
   addEventListener('pointerup', up)
-  addEventListener('pointercancel', up)
+  addEventListener('pointercancel', cancel)
+  area.addEventListener('lostpointercapture', cancel)
+  addEventListener('blur', blur)
   // Первый вызов приходит сразу и не должен обрывать движение.
   let first = true
   const sizes = new ResizeObserver(() => {
@@ -289,7 +302,9 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
       area.removeEventListener('pointerdown', down)
       area.removeEventListener('pointermove', move)
       removeEventListener('pointerup', up)
-      removeEventListener('pointercancel', up)
+      removeEventListener('pointercancel', cancel)
+      area.removeEventListener('lostpointercapture', cancel)
+      removeEventListener('blur', blur)
     },
   }
 }

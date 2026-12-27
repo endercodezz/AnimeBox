@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { message, type Hit, type List, type RoomView, type SourceResult } from './api'
+import { message, type Hit, type JobState, type List, type RoomView, type SourceResult } from './api'
 
 const places = ['search', 'lists', 'together', 'library', 'downloads', 'settings'] as const
 
@@ -141,3 +141,6 @@ export const within = (left: number, right: number, start: number, end: number):
 /** Номер ближайшей к `at` точки. */
 export const nearest = (points: number[], at: number): number =>
   points.reduce((best, point, index) => (Math.abs(point - at) < Math.abs(points[best] - at) ? index : best), 0)
+
+/** Серия ещё в загрузках. Неудавшуюся можно поставить снова, например с другой озвучкой. */
+export const isWaiting = ({ state }: { state: JobState }) => state !== 'done' && state !== 'failed'

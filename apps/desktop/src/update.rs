@@ -10,16 +10,13 @@ use std::{
     time::Duration,
 };
 
-use animebox_core::{Core, Settings};
+use animebox_core::{Core, Error, Settings};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Url, async_runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const NEXT_CHECK: Duration = Duration::from_secs(6 * 60 * 60);
-/// Паузы между попытками. После удачного куска отсчёт начинается заново.
-const RETRIES: [Duration; 4] =
-    [Duration::from_secs(3), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -41,7 +38,10 @@ pub enum State {
     Ready {
         version: String,
     },
-    Failed,
+    Failed {
+        /// Что мешает на этом компьютере. `None` — скорее всего, сеть.
+        reason: Option<String>,
+    },
 }
 
 /// Как программа попала на компьютер: от этого зависит, какой пакет ей нужен.
@@ -150,7 +150,13 @@ impl Updates {
             tracing::warn!("обновление: {error:#}");
             // Уже скачанное обновление остаётся в силе.
             let ready = lock(&self.ready).as_ref().map(|(update, _)| update.version.clone());
-            self.set(app, ready.map_or(State::Failed, |version| State::Ready { version }));
+            self.set(
+                app,
+                ready.map_or_else(
+                    || State::Failed { reason: reason(&error) },
+                    |version| State::Ready { version },
+                ),
+            );
         }
         self.working.store(false, Ordering::Release);
     }
@@ -169,6 +175,7 @@ impl Updates {
             None => builder.no_proxy(),
         };
         let Some(update) = builder.build()?.check().await? else {
+            lock(&self.ready).take();
             // Установщик Windows завершает нас раньше, чем мы уберём пакет за собой.
             let folder = self.folder.clone();
             let _ = async_runtime::spawn_blocking(move || fs::remove_dir_all(folder)).await;
@@ -194,8 +201,11 @@ impl Updates {
             self.download(app, &update, &file).await?;
         }
         tracing::info!("обновление {version} готово");
-        *lock(&self.ready) = Some((update, file));
+        *lock(&self.ready) = Some((update, file.clone()));
         self.set(app, State::Ready { version });
+        // Прошлый пакет был нужен, пока новый не готов.
+        let folder = self.folder.clone();
+        async_runtime::spawn_blocking(move || clear(&folder, &[file])).await?;
         Ok(())
     }
 
@@ -205,29 +215,30 @@ impl Updates {
         tracing::info!("скачиваем обновление {version}");
         self.set(app, State::Loading { version: version.clone(), percent: 0 });
         let part = file.with_extension("part");
-        let (folder, keep) = (self.folder.clone(), part.clone());
-        async_runtime::spawn_blocking(move || clear(&folder, &keep)).await??;
-
-        let core = app.state::<Core>();
-        let mut failures = 0;
-        loop {
-            let mut moved = false;
-            let progress = |share: Option<f64>| {
-                moved = true;
-                let percent = (share.unwrap_or(0.0) * 100.0) as u64;
-                self.set(app, State::Loading { version: version.clone(), percent });
-            };
-            let Err(error) = core.fetch_package(update.download_url.as_str(), &part, progress).await else {
-                break;
-            };
-            if moved {
-                failures = 0;
+        let mut keep = vec![part.clone(), part.with_extension("etag")];
+        // Пока новый пакет не скачан, при выходе встанет прошлый.
+        keep.extend(lock(&self.ready).as_ref().map(|(_, ready)| ready.clone()));
+        let (folder, package, whole, target) =
+            (self.folder.clone(), update.clone(), part.clone(), file.to_owned());
+        let start = move || -> Result<bool> {
+            fs::create_dir_all(&folder)?;
+            clear(&folder, &keep);
+            // Скачать успели, а проверить нет.
+            let done = fs::read(&whole).is_ok_and(|bytes| package.verify(&bytes).is_ok());
+            if done {
+                fs::rename(&whole, &target)?;
             }
-            let Some(pause) = RETRIES.get(failures) else { return Err(error.into()) };
-            failures += 1;
-            tracing::warn!("обновление прервалось: {error}");
-            tokio::time::sleep(*pause).await;
+            Ok(done)
+        };
+        if async_runtime::spawn_blocking(start).await?? {
+            return Ok(());
         }
+
+        let progress = |share: Option<f64>| {
+            let percent = (share.unwrap_or(0.0) * 100.0) as u64;
+            self.set(app, State::Loading { version: version.clone(), percent });
+        };
+        app.state::<Core>().fetch_package(update.download_url.as_str(), &part, progress).await?;
 
         let (update, file) = (update.clone(), file.to_owned());
         let check = move || -> Result<()> {
@@ -286,16 +297,26 @@ impl Updates {
     }
 }
 
-/// Убирает пакеты прошлых версий, а начатый `part` и его метку оставляет.
-fn clear(folder: &Path, part: &Path) -> Result<()> {
-    fs::create_dir_all(folder)?;
-    for entry in fs::read_dir(folder)? {
-        let path = entry?.path();
-        if path != part && path != part.with_extension("etag") {
-            fs::remove_file(path)?;
+/// Убирает из папки всё, кроме `keep`. Занятый файл обновлению не мешает: уберём в другой раз.
+fn clear(folder: &Path, keep: &[PathBuf]) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if keep.contains(&path) {
+            continue;
+        }
+        let removed = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
+        if let Err(error) = removed {
+            tracing::warn!("старый пакет не удалился: {error}");
         }
     }
-    Ok(())
+}
+
+/// Причина, которую исправит только сам человек.
+fn reason(error: &anyhow::Error) -> Option<String> {
+    match error.downcast_ref::<Error>() {
+        Some(error @ (Error::NoSpace | Error::File(_))) => Some(error.to_string()),
+        _ => error.downcast_ref::<std::io::Error>().map(|error| format!("ошибка файла: {error}")),
+    }
 }
 
 /// Проверяет сразу при запуске и потом каждые несколько часов. Без автообновления только сообщает о новой версии.
@@ -335,20 +356,48 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 mod tests {
     use super::*;
 
+    fn names(folder: &Path) -> Vec<String> {
+        let entries = fs::read_dir(folder).unwrap();
+        let mut names: Vec<_> =
+            entries.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+
     #[test]
-    fn unfinished_package_survives_cleaning() {
+    fn cleaning_keeps_the_ready_and_the_unfinished_package() {
         let home = tempfile::tempdir().unwrap();
-        let folder = home.path().join("update");
-        let part = folder.join("3.1.2.package").with_extension("part");
-        clear(&folder, &part).unwrap();
-        for name in ["3.1.1.package", "3.1.1.part", "3.1.1.etag", "3.1.2.part", "3.1.2.etag"] {
+        let folder = home.path();
+        for name in ["3.1.0.package", "3.1.1.package", "3.1.1.etag", "3.1.2.part", "3.1.2.etag"] {
             fs::write(folder.join(name), name).unwrap();
         }
-        clear(&folder, &part).unwrap();
-        let mut left: Vec<_> =
-            fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name()).collect();
-        left.sort();
-        assert_eq!(left, ["3.1.2.etag", "3.1.2.part"]);
+        fs::create_dir(folder.join("чужая папка")).unwrap();
+        let keep = ["3.1.1.package", "3.1.2.part", "3.1.2.etag"];
+        clear(folder, &keep.map(|name| folder.join(name)));
+        assert_eq!(names(folder), ["3.1.1.package", "3.1.2.etag", "3.1.2.part"]);
+        clear(&folder.join("такой нет"), &[]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn busy_file_does_not_stop_cleaning() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let home = tempfile::tempdir().unwrap();
+        for name in ["1.package", "2.package", "3.package"] {
+            fs::write(home.path().join(name), name).unwrap();
+        }
+        // Файл открыт без права удаления.
+        let _open =
+            fs::OpenOptions::new().read(true).share_mode(1).open(home.path().join("1.package")).unwrap();
+        clear(home.path(), &[]);
+        assert_eq!(names(home.path()), ["1.package"]);
+    }
+
+    #[test]
+    fn full_disk_is_not_blamed_on_the_network() {
+        assert_eq!(reason(&Error::NoSpace.into()).as_deref(), Some("не хватает места на диске"));
+        assert!(reason(&std::io::Error::other("занят").into()).is_some());
+        assert_eq!(reason(&Error::Download("сервер ответил 502".into()).into()), None);
     }
 
     #[test]

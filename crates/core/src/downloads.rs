@@ -480,9 +480,35 @@ impl Core {
         part: &Path,
         progress: impl FnMut(Option<f64>),
     ) -> Result<()> {
-        let mut progress = progress;
+        self.fetch_patiently(url, part, &RETRY_DELAYS, progress).await
+    }
+
+    async fn fetch_patiently(
+        &self,
+        url: &str,
+        part: &Path,
+        delays: &[Duration],
+        mut progress: impl FnMut(Option<f64>),
+    ) -> Result<()> {
         let video = Video { url: url.into(), kind: VideoKind::Mp4, quality: 0, headers: Vec::new() };
-        self.fetch_file(&video, part, &CancellationToken::new(), |share, _| progress(share)).await
+        let stop = CancellationToken::new();
+        let saved = async || tokio::fs::metadata(part).await.map_or(0, |meta| meta.len());
+        let (mut attempt, mut best) = (0, saved().await);
+        loop {
+            let load = self.fetch_file(&video, part, &stop, |share, _| progress(share));
+            let Err(error) = load.await else { return Ok(()) };
+            // Сервер без докачки каждый раз шлёт файл с начала: это не продвижение.
+            let now = saved().await;
+            if now > best {
+                (best, attempt) = (now, 0);
+            }
+            let Some(delay) = delays.get(attempt).filter(|_| worth_retrying(&error)) else {
+                return Err(error);
+            };
+            attempt += 1;
+            tracing::warn!("загрузка пакета прервалась: {error}");
+            tokio::time::sleep(*delay).await;
+        }
     }
 
     /// Обычный файл качаем сами, с продолжением с места остановки.
@@ -525,15 +551,17 @@ impl Core {
         let headers = response.headers();
         let strong =
             headers.get("etag").and_then(|tag| tag.to_str().ok()).filter(|tag| !tag.starts_with("W/"));
-        match strong.or_else(|| headers.get("last-modified").and_then(|date| date.to_str().ok())) {
-            Some(tag) => tokio::fs::write(&tag_file, tag).await?,
-            None => _ = tokio::fs::remove_file(&tag_file).await,
-        }
+        let tag = strong.or_else(|| headers.get("last-modified").and_then(|date| date.to_str().ok()));
         let mut options = tokio::fs::OpenOptions::new();
+        // Сначала убираем старое содержимое, потом меняем метку: иначе после сбоя к нему приклеился бы новый файл.
         let mut file = match done {
             0 => options.write(true).create(true).truncate(true).open(part).await?,
             _ => options.append(true).open(part).await?,
         };
+        match tag {
+            Some(tag) => tokio::fs::write(&tag_file, tag).await?,
+            None => _ = tokio::fs::remove_file(&tag_file).await,
+        }
         let mut body = response.bytes_stream();
         loop {
             let chunk = tokio::select! {
@@ -784,14 +812,58 @@ mod tests {
         format!("http://{address}/video.mp4")
     }
 
+    fn open_core(folder: &Path) -> Core {
+        let paths =
+            crate::Paths { data: folder.join("data"), library: folder.into(), ffmpeg: "ffmpeg".into() };
+        Core::open(paths).unwrap()
+    }
+
+    #[tokio::test]
+    async fn server_without_ranges_is_not_asked_forever() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use tokio::io::AsyncReadExt;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/package", listener.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::Relaxed);
+                let _ = socket.read(&mut [0; 4096]).await;
+                let half = b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n0123456789";
+                let _ = socket.write_all(half).await;
+            }
+        });
+        let folder = tempfile::tempdir().unwrap();
+        let core = open_core(folder.path());
+        let part = folder.path().join("9.0.0.part");
+        let delays = [Duration::from_millis(1); 3];
+        let load = core.fetch_patiently(&url, &part, &delays, |_| ());
+        assert!(tokio::time::timeout(Duration::from_secs(20), load).await.unwrap().is_err());
+        // Первая попытка продвинулась, остальные три — нет.
+        assert_eq!(asked.load(Ordering::Relaxed), 4);
+    }
+
+    #[tokio::test]
+    async fn old_part_is_emptied_before_the_new_tag() {
+        let folder = tempfile::tempdir().unwrap();
+        let core = open_core(folder.path());
+        let url = flaky_server(b"0123456789abcdefghij", ["\"new\"", "\"new\""]).await;
+        let video = Video { url, kind: VideoKind::Mp4, quality: 480, headers: Vec::new() };
+        let part = folder.path().join("Episode 01.part.mp4");
+        std::fs::write(&part, "старая серия").unwrap();
+        // На месте метки папка: записать её не выйдет, как при сбое в этот момент.
+        std::fs::create_dir(part.with_extension("etag")).unwrap();
+        assert!(core.fetch_file(&video, &part, &CancellationToken::new(), |_, _| ()).await.is_err());
+        assert_eq!(std::fs::metadata(&part).unwrap().len(), 0);
+    }
+
     async fn download_twice(etags: [&'static str; 2]) -> Vec<u8> {
         let folder = tempfile::tempdir().unwrap();
-        let paths = crate::Paths {
-            data: folder.path().join("data"),
-            library: folder.path().into(),
-            ffmpeg: "ffmpeg".into(),
-        };
-        let core = Core::open(paths).unwrap();
+        let core = open_core(folder.path());
         let url = flaky_server(b"0123456789abcdefghij", etags).await;
         let video = Video { url, kind: VideoKind::Mp4, quality: 480, headers: Vec::new() };
         let part = folder.path().join("Episode 01.part.mp4");

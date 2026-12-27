@@ -124,7 +124,8 @@ export type Place =
   | { kind: 'downloads'; active: number }
   | { kind: 'title'; title: string; poster: string | null }
 export type UpdateState =
-  | { kind: 'unknown' | 'checking' | 'latest' | 'failed' }
+  | { kind: 'unknown' | 'checking' | 'latest' }
+  | { kind: 'failed'; reason: string | null }
   | { kind: 'available' | 'ready'; version: string }
   | { kind: 'loading'; version: string; percent: number }
 export type RoomView = {
