@@ -338,14 +338,15 @@ function Form({ start }: { start: Settings }) {
               <Line title="Прокси" note="http:// или socks5://. Видео через socks5 не пойдёт">
                 <input value={proxy} placeholder="Не используется" onChange={(e) => setProxy(e.target.value)} onBlur={() => save({ proxy: proxy.trim() || null })} />
               </Line>
-              <Line title="Сплошные панели вместо стекла" note="Для слабой видеокарты и экономии батареи">
+              <Line title="Стекло у нижней панели" note="Без него панель и кнопка «Назад» сплошные. Так легче видеокарте и батарее">
                 <input
                   type="checkbox"
-                  checked={solid}
+                  checked={!solid}
                   onChange={(e) => {
-                    setSolid(e.target.checked)
-                    localStorage.setItem('solid', String(e.target.checked))
-                    document.documentElement.dataset.solid = String(e.target.checked)
+                    const next = !e.target.checked
+                    setSolid(next)
+                    localStorage.setItem('solid', String(next))
+                    document.documentElement.dataset.solid = String(next)
                   }}
                 />
               </Line>

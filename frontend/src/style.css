@@ -55,7 +55,7 @@ small { font-size: 14px; }
     inset 0 0 0 1px rgb(255 255 255 / 0.09),
     0 14px 36px rgb(0 0 0 / 0.42);
 }
-html[data-solid='true'] .glass { background: var(--fill); backdrop-filter: none; }
+html[data-solid='true'] .glass { background: var(--panel); backdrop-filter: none; box-shadow: 0 14px 36px rgb(0 0 0 / 0.42); }
 
 /* Арт */
 .stage { position: fixed; z-index: -1; inset: 0 0 0 auto; width: var(--art); overflow: hidden; border-radius: 40px 0 0 40px; background: var(--panel); translate: 104% 0; transition: translate 0.6s var(--glide); }
