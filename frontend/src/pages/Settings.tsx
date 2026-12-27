@@ -1,15 +1,19 @@
 import { useState } from 'react'
+import { licenses } from '../about'
 import { api, message, type Checked, type Imported, type Settings } from '../api'
 import { episodes, useLoad } from '../lib'
+import { Blocks, Notes, notesOf } from '../news'
 import { updateNote, useUpdate } from '../update'
 import { Button, Failure, Line, Select, Spinner, Tabs, useToast } from '../ui'
 
-type Section = 'watch' | 'downloads' | 'sources' | 'app'
+type Section = 'watch' | 'downloads' | 'sources' | 'app' | 'updates' | 'about'
 const parts: { value: Section; name: string }[] = [
   { value: 'watch', name: 'Просмотр' },
   { value: 'downloads', name: 'Загрузки' },
   { value: 'sources', name: 'Источники' },
   { value: 'app', name: 'Приложение' },
+  { value: 'updates', name: 'Обновления' },
+  { value: 'about', name: 'О программе' },
 ]
 const heights = (list: number[]) => list.map((value) => ({ value, name: `${value}p` }))
 
@@ -81,33 +85,121 @@ function Discord({ saved, save }: { saved: Settings; save: (change: Partial<Sett
 
 function Update({ automatic, save }: { automatic: boolean; save: (change: Partial<Settings>) => void }) {
   const { version, state } = useUpdate()
+  const { data: notes } = useLoad(() => notesOf(version), version)
   const toast = useToast()
   const run = (action: () => Promise<void>) => () => void action().catch((error) => toast(message(error)))
   return (
-    <section>
-      <div className="setting">
-        <span role="status">
-          <b>AnimeBox {version}</b>
-          <small className="muted">{updateNote(state, automatic)}</small>
-        </span>
-        {state?.kind === 'ready' ? (
-          <Button onClick={run(api.restartToUpdate)}>Перезапустить</Button>
-        ) : state?.kind === 'available' ? (
-          <Button onClick={run(() => api.checkUpdate(true))}>Обновить</Button>
-        ) : (
-          state && (
-            <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(() => api.checkUpdate(automatic))}>
-              Проверить
-            </Button>
-          )
+    <>
+      <section>
+        <div className="setting">
+          <span role="status">
+            <b>AnimeBox {version}</b>
+            <small className="muted">{updateNote(state, automatic)}</small>
+          </span>
+          {state?.kind === 'ready' ? (
+            <Button onClick={run(api.restartToUpdate)}>Перезапустить</Button>
+          ) : state?.kind === 'available' ? (
+            <Button onClick={run(() => api.checkUpdate(true))}>Обновить</Button>
+          ) : (
+            state && (
+              <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(() => api.checkUpdate(automatic))}>
+                Проверить
+              </Button>
+            )
+          )}
+        </div>
+        {state && (
+          <Line title="Обновляться автоматически" note="Новая версия скачается в фоне. Если выключить, программа только скажет о ней">
+            <input type="checkbox" checked={automatic} onChange={(e) => save({ auto_update: e.target.checked })} />
+          </Line>
         )}
-      </div>
-      {state && (
-        <Line title="Обновляться автоматически" note="Новая версия скачается в фоне. Если выключить, программа только скажет о ней">
-          <input type="checkbox" checked={automatic} onChange={(e) => save({ auto_update: e.target.checked })} />
-        </Line>
+      </section>
+      {notes && notes.length > 0 && (
+        <section>
+          <h2>Что нового</h2>
+          <div className="notes">
+            <Notes releases={notes} />
+          </div>
+        </section>
       )}
-    </section>
+    </>
+  )
+}
+
+function About() {
+  const { version } = useUpdate()
+  const { data, error } = useLoad(licenses, 'licenses')
+  const [shown, setShown] = useState<'own' | 'others' | null>(null)
+  const toast = useToast()
+  const open = (page: Parameters<typeof api.openPage>[0]) => () => void api.openPage(page).catch((error) => toast(message(error)))
+  const toggle = (part: 'own' | 'others') => (
+    <Button aria-expanded={shown === part} disabled={!data} onClick={() => setShown(shown === part ? null : part)}>
+      {shown === part ? 'Скрыть' : 'Показать'}
+    </Button>
+  )
+  return (
+    <>
+      <section>
+        <div className="setting">
+          <span>
+            <b>AnimeBox {version}</b>
+            <small className="muted">Бесплатная программа с открытым кодом: github.com/endercodezz/AnimeBox</small>
+          </span>
+          <Button onClick={open('repository')}>Открыть GitHub</Button>
+        </div>
+        <div className="setting">
+          <span>
+            <b>Автор — enderlit</b>
+            <small className="muted">На GitHub — endercodezz</small>
+          </span>
+          <Button onClick={open('author')}>Профиль</Button>
+        </div>
+        <div className="setting">
+          <span>
+            <b>Нашли ошибку?</b>
+            <small className="muted">Расскажите о ней на GitHub. Сведения для сообщения — в разделе «Приложение»</small>
+          </span>
+          <Button onClick={open('issues')}>Сообщить</Button>
+        </div>
+      </section>
+      <section>
+        <h2>Лицензии</h2>
+        <div className="setting">
+          <span>
+            <b>AnimeBox — MIT</b>
+            <small className="muted">{error ?? 'Можно использовать, менять и распространять, сохранив имя автора'}</small>
+          </span>
+          {toggle('own')}
+        </div>
+        {shown === 'own' && data && (
+          <pre className="report" tabIndex={0}>
+            {data.own}
+          </pre>
+        )}
+        <div className="setting">
+          <span>
+            <b>Сторонние проекты</b>
+            <small className="muted">anicli-api, mpv, FFmpeg, Tauri, React и другие</small>
+          </span>
+          {toggle('others')}
+        </div>
+        {shown === 'others' && data && (
+          <div className="notes">
+            {data.projects.map(({ name, blocks }) => (
+              <section key={name}>
+                <h3>{name}</h3>
+                <Blocks blocks={blocks} />
+                {name === 'anicli-api' && (
+                  <pre className="report" tabIndex={0}>
+                    {data.anicli}
+                  </pre>
+                )}
+              </section>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
   )
 }
 
@@ -238,21 +330,23 @@ function Form({ start }: { start: Settings }) {
           </section>
         )}
         {part === 'sources' && <Sources disabled={saved.disabled} change={(disabled) => save({ disabled })} />}
+        {part === 'updates' && <Update automatic={saved.auto_update} save={save} />}
+        {part === 'about' && <About />}
         {part === 'app' && (
           <>
-            <Update automatic={saved.auto_update} save={save} />
             <section>
               <Line title="Прокси" note="http:// или socks5://. Видео через socks5 не пойдёт">
                 <input value={proxy} placeholder="Не используется" onChange={(e) => setProxy(e.target.value)} onBlur={() => save({ proxy: proxy.trim() || null })} />
               </Line>
-              <Line title="Сплошные панели вместо стекла" note="Для слабой видеокарты и экономии батареи">
+              <Line title="Стекло у нижней панели" note="Без него панель и кнопка «Назад» сплошные. Так легче видеокарте и батарее">
                 <input
                   type="checkbox"
-                  checked={solid}
+                  checked={!solid}
                   onChange={(e) => {
-                    setSolid(e.target.checked)
-                    localStorage.setItem('solid', String(e.target.checked))
-                    document.documentElement.dataset.solid = String(e.target.checked)
+                    const next = !e.target.checked
+                    setSolid(next)
+                    localStorage.setItem('solid', String(next))
+                    document.documentElement.dataset.solid = String(next)
                   }}
                 />
               </Line>

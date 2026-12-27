@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest'
 import changelog from '../../CHANGELOG.md?raw'
-import { releasesSince } from './update'
+import { releasesSince, updateNote } from './update'
+
+test('причина сбоя обновления', () => {
+  expect(updateNote({ kind: 'failed', reason: 'не хватает места на диске' }, true)).toBe('Не удалось обновить: не хватает места на диске')
+  expect(updateNote({ kind: 'failed', reason: null }, true)).toContain('Проверьте сеть')
+})
 
 const text = `# История
 

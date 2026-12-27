@@ -1,6 +1,6 @@
 import '@fontsource-variable/onest/wght.css'
 import '@fontsource-variable/geologica/wght.css'
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './style.css'
@@ -36,19 +36,22 @@ function Dock() {
   const { pathname } = useLocation()
   const { jobs } = useJobs()
   const active = jobs.filter((job) => job.state === 'running' || job.state === 'queued').length
-  const { box, drop } = useDrop<HTMLElement>(`${pathname} ${active}`)
-  useLens(box)
+  const { box, drop } = useDrop<HTMLDivElement>(`${pathname} ${active}`)
+  const glass = useRef<HTMLElement>(null)
+  useLens(glass)
   return (
     <div className="dock-place">
-      <nav ref={box} className="dock glass" aria-label="Разделы">
-        <i ref={drop} className="drop" />
-        {sections.map(({ to, name, icon }) => (
-          <NavLink key={to} to={to} end={to === '/'} className="tab" draggable={false}>
-            <Icon name={icon} size={22} />
-            <span>{name}</span>
-            {to === '/downloads' && active > 0 && <small>{active}</small>}
-          </NavLink>
-        ))}
+      <nav ref={glass} className="dock glass" aria-label="Разделы">
+        <div ref={box} className="slots">
+          <i ref={drop} className="drop" />
+          {sections.map(({ to, name, icon }) => (
+            <NavLink key={to} to={to} end={to === '/'} className="tab" draggable={false}>
+              <Icon name={icon} size={22} />
+              <span>{name}</span>
+              {to === '/downloads' && active > 0 && <small>{active}</small>}
+            </NavLink>
+          ))}
+        </div>
       </nav>
     </div>
   )

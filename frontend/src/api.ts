@@ -124,7 +124,8 @@ export type Place =
   | { kind: 'downloads'; active: number }
   | { kind: 'title'; title: string; poster: string | null }
 export type UpdateState =
-  | { kind: 'unknown' | 'checking' | 'latest' | 'failed' }
+  | { kind: 'unknown' | 'checking' | 'latest' }
+  | { kind: 'failed'; reason: string | null }
   | { kind: 'available' | 'ready'; version: string }
   | { kind: 'loading'; version: string; percent: number }
 export type RoomView = {
@@ -234,6 +235,8 @@ export const api = {
   /** Программу обновили, а «Что нового» ещё не закрывали. `from: null` — прошлая версия неизвестна. */
   updated: () => call<{ from: string | null } | null>('updated'),
   newsSeen: () => call<void>('news_seen'),
+  /** Адреса знает сама программа: другой сайт отсюда не открыть. */
+  openPage: (page: 'repository' | 'author' | 'issues') => call<void>('open_page', { page }),
   importOld: (folder: string) => call<Imported>('import_old', { folder }),
 }
 
