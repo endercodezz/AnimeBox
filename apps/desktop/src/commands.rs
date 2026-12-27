@@ -449,6 +449,30 @@ pub fn restart_to_update(app: AppHandle, updates: State<'_, Updates>) {
     updates.restart(&app);
 }
 
+/// Страницы, которые программа открывает в браузере. Адрес интерфейс не передаёт: чужой так не открыть.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Page {
+    Repository,
+    Author,
+    Issues,
+}
+
+impl Page {
+    fn address(&self) -> &'static str {
+        match self {
+            Self::Repository => "https://github.com/endercodezz/AnimeBox",
+            Self::Author => "https://github.com/endercodezz",
+            Self::Issues => "https://github.com/endercodezz/AnimeBox/issues",
+        }
+    }
+}
+
+#[tauri::command(async)]
+pub fn open_page(page: Page) -> Answer<()> {
+    open::that_detached(page.address()).map_err(|error| format!("браузер не открылся: {error}"))
+}
+
 /// Перенесённые серии могут лежать вне выбранной папки: открываем только сами постеры.
 pub fn allow_saved_posters(app: &AppHandle, core: &Core) {
     for title in core.library().unwrap_or_default() {

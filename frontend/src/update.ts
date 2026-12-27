@@ -45,7 +45,8 @@ export function updateNote(state: UpdateState | null, automatic: boolean): strin
   }
 }
 
-export type Release = { version: string; blocks: { kind: 'heading' | 'item' | 'text'; text: string }[] }
+export type Block = { kind: 'heading' | 'item' | 'text'; text: string }
+export type Release = { version: string; blocks: Block[] }
 
 /**
  * Разделы CHANGELOG.md для «Что нового»: от `current` до `from`, о которой человек уже читал.
@@ -61,7 +62,12 @@ export function releasesSince(changelog: string, current: string, from: string |
 
 function release(section: string): Release {
   const [heading, ...lines] = section.split('\n')
-  const blocks: Release['blocks'] = []
+  return { version: /^\[(.+?)\]/.exec(heading)?.[1] ?? '', blocks: blocksOf(lines) }
+}
+
+/** Заголовки, пункты и абзацы. Больше в наших файлах ничего нет, а строки таблиц разбирает `about.ts`. */
+export function blocksOf(lines: string[]): Block[] {
+  const blocks: Block[] = []
   let open = false
   for (const raw of lines) {
     const line = plain(raw.trim())
@@ -77,8 +83,8 @@ function release(section: string): Release {
       open = true
     }
   }
-  return { version: /^\[(.+?)\]/.exec(heading)?.[1] ?? '', blocks }
+  return blocks
 }
 
-/** Сайты программа не открывает: ссылки становятся словами, а строка из одной ссылки не нужна. */
+/** Чужие сайты программа не открывает: ссылки становятся словами, а строка из одной ссылки не нужна. */
 const plain = (line: string) => line.replace(/^\[[^\]]+\]\([^)]+\)\.?$/, '').replace(/\[(.+?)\]\(.+?\)/g, '$1').replace(/\*\*|`/g, '')

@@ -121,6 +121,8 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
   let grip: Grip | null = null
   let stop = () => {}
 
+  /** Список шире своей рамки, его прокручивают. */
+  const overflows = () => area.offsetWidth > (area.parentElement?.clientWidth ?? Infinity)
   const items = () => [...area.querySelectorAll<HTMLElement>('.tab')]
   const active = () => area.querySelector<HTMLElement>('[aria-current="page"], [aria-pressed="true"]')
   /** Стенки и середины пунктов. Меряем один раз на движение: замер на каждом кадре заставляет браузер заново раскладывать страницу. */
@@ -131,7 +133,7 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
       end: spots[spots.length - 1]?.right ?? 0,
       items: spots.map((spot) => spot.item),
       centers: spots.map((spot) => (spot.left + spot.right) / 2),
-      shift: area.scrollLeft - area.getBoundingClientRect().left,
+      shift: -area.getBoundingClientRect().left,
     }
   }
   let room = measure()
@@ -181,7 +183,7 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     const target = active()
     if (event.button !== 0 || grip || !target || !(event.target instanceof Node) || !target.contains(event.target)) return
     // Список, который не поместился, листают пальцем: там каплю не таскаем.
-    if (area.scrollWidth > area.clientWidth + 1) return
+    if (overflows()) return
     room = measure()
     const width = target.offsetWidth
     const center = target.offsetLeft + width / 2
@@ -189,14 +191,6 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
   }
   const held = () => area.dataset.held === 'true'
   const near = (center: number): HTMLElement | undefined => room.items[nearest(room.centers, center)]
-  /** Пункт под каплей. Его надпись темнеет: белая на белом не видна. */
-  let under: HTMLElement | undefined
-  const cover = (item?: HTMLElement) => {
-    if (item === under) return
-    under?.removeAttribute('data-under')
-    item?.setAttribute('data-under', '')
-    under = item
-  }
   /** Края капли в руке: один под пальцем, другой тянется за ним, но не дальше `STRETCH`. */
   const stretched = ({ center, tail, width, squeeze }: Grip): [number, number] => {
     const most = width * STRETCH
@@ -239,7 +233,6 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     grip.tail.to = center
     if (calm.matches) grip.tail = spring(center)
     swing(grip)
-    cover(near(center))
   }
   /** `idle` — сколько миллисекунд палец не двигался перед отпусканием. Без него капля возвращается на место. */
   const release = (idle?: number) => {
@@ -249,7 +242,6 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
     // Пока держали, раздел или размер окна могли смениться.
     if (!held()) return settle(true)
     delete area.dataset.held
-    cover()
     stop()
     // Палец замер перед отпусканием — броска нет.
     const still = calm.matches || idle === undefined || idle > 60
@@ -288,12 +280,13 @@ function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; deta
   // Первый вызов приходит сразу и не должен обрывать движение.
   let first = true
   const sizes = new ResizeObserver(() => {
-    area.style.touchAction = area.scrollWidth > area.clientWidth + 1 ? '' : 'pan-y'
+    area.style.touchAction = overflows() ? '' : 'pan-y'
     if (grip) room = measure()
     else if (!first) settle(false)
     first = false
   })
   sizes.observe(area)
+  if (area.parentElement) sizes.observe(area.parentElement)
   return {
     place: () => settle(true),
     detach: () => {

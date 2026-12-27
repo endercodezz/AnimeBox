@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, message } from './api'
 import { Button, useToast } from './ui'
-import { releasesSince, updateNote, useUpdate, type Release } from './update'
+import { releasesSince, updateNote, useUpdate, type Block, type Release } from './update'
 
 /** Версии, для которых нажали «Позже». До следующего запуска о них не напоминаем. */
 const postponed = new Set<string>()
@@ -59,11 +59,14 @@ export const Notes = ({ releases }: { releases: Release[] }) =>
   releases.map(({ version, blocks }) => (
     <section key={version}>
       <p className="muted">AnimeBox {version}</p>
-      {blocks.map(({ kind, text }, index) =>
-        kind === 'heading' ? <h3 key={index}>{text}</h3> : <p key={index} data-item={kind === 'item'}>{text}</p>,
-      )}
+      <Blocks blocks={blocks} />
     </section>
   ))
+
+export const Blocks = ({ blocks }: { blocks: Block[] }) =>
+  blocks.map(({ kind, text }, index) =>
+    kind === 'heading' ? <h3 key={index}>{text}</h3> : <p key={index} data-item={kind === 'item'}>{text}</p>,
+  )
 
 async function unread(): Promise<Release[]> {
   const updated = await api.updated()

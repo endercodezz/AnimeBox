@@ -156,14 +156,16 @@ export type Option<T> = { value: T; name: string; count?: number }
 export function Tabs<T extends string | number | null>({ label, value, options, onChange }: { label: string; value: T; options: Option<T>[]; onChange: (value: T) => void }) {
   const { box, drop } = useDrop<HTMLDivElement>(value)
   return (
-    <div ref={box} className="tabs" role="group" aria-label={label}>
-      <i ref={drop} className="drop" />
-      {options.map((option) => (
-        <button key={String(option.value)} type="button" className="tab" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
-          {option.name}
-          {option.count !== undefined && <small>{option.count}</small>}
-        </button>
-      ))}
+    <div className="tabs" role="group" aria-label={label}>
+      <div ref={box} className="slots">
+        <i ref={drop} className="drop" />
+        {options.map((option) => (
+          <button key={String(option.value)} type="button" className="tab" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
+            {option.name}
+            {option.count !== undefined && <small>{option.count}</small>}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

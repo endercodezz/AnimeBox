@@ -235,6 +235,8 @@ export const api = {
   /** Программу обновили, а «Что нового» ещё не закрывали. `from: null` — прошлая версия неизвестна. */
   updated: () => call<{ from: string | null } | null>('updated'),
   newsSeen: () => call<void>('news_seen'),
+  /** Адреса знает сама программа: другой сайт отсюда не открыть. */
+  openPage: (page: 'repository' | 'author' | 'issues') => call<void>('open_page', { page }),
   importOld: (folder: string) => call<Imported>('import_old', { folder }),
 }
 

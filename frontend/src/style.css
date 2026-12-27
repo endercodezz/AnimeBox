@@ -79,20 +79,17 @@ main > *, .beside > *, .title > * { animation: rise 0.55s var(--glide) backwards
 @keyframes dock { from { translate: 0 110px; } }
 .dock .tab { flex-direction: column; gap: 2px; width: 92px; height: 56px; border-radius: 28px; font-size: 12.5px; }
 .dock .tab small { position: absolute; top: 4px; left: 54%; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--text); color: var(--ink); font: 700 12px/19px 'Onest Variable', sans-serif; text-align: center; animation: pop 0.5s var(--spring); }
-.dock .tab.active small { background: var(--ink); color: var(--text); }
 .tab { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 17px; border-radius: 20px; font-weight: 600; white-space: nowrap; transition: color 0.22s; }
 .tab svg { transition: scale 0.5s var(--spring); }
 .tab:hover svg { scale: 1.14; }
 .tab small { opacity: 0.65; }
 .dock .tab small { opacity: 1; }
-.tab.active, .tab[aria-pressed='true'] { color: var(--ink); }
-.drop { position: absolute; left: 0; top: 0; height: 100%; padding: 0; border-radius: 28px; background: var(--text); background-clip: content-box; pointer-events: none; transition: opacity 0.2s; contain: strict; will-change: transform; }
+/* Капля лежит поверх надписей и вычитается из них: темнеет ровно то, что под ней. Отдельный слой не даёт вычесть и фон. */
+.slots { position: relative; display: flex; flex: none; isolation: isolate; }
+.drop { position: absolute; z-index: 1; left: 0; top: 0; height: 100%; border-radius: 28px; background: var(--text); mix-blend-mode: difference; pointer-events: none; transition: opacity 0.2s; contain: strict; will-change: transform; }
 [data-held='true'], [data-held='true'] .tab { cursor: grabbing; }
-[data-held='true'] .tab { color: var(--text); transition-duration: 0.1s; }
-[data-held='true'] .tab[data-under] { color: var(--ink); }
-.dock > .drop { top: 6px; height: 56px; background-clip: border-box; }
 .tabs { position: relative; display: flex; align-self: flex-start; max-width: 100%; padding: 5px; border-radius: 25px; background: var(--panel); overflow-x: auto; scrollbar-width: none; }
-.tabs > .drop { top: 5px; height: 40px; border-radius: 20px; background-clip: border-box; }
+.tabs .drop { border-radius: 20px; }
 .back { position: fixed; z-index: 10; left: var(--side); top: 28px; width: 50px; height: 50px; animation: pop 0.6s var(--spring) backwards; }
 
 /* Кнопки. Нажатие и отскок считает liquid.ts через scale, поэтому здесь его не трогаем. */
