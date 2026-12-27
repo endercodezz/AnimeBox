@@ -178,7 +178,12 @@ async function call<T>(command: string, args: Record<string, unknown> = {}): Pro
 }
 
 export const api = {
-  search: (query: string) => call<SourceResult[]>('search', { query }),
+  /** `each` получает ответ каждого сайта сразу, не дожидаясь остальных. */
+  search: async (query: string, each: (result: SourceResult) => void = () => {}) => {
+    if (!inApp) return call<SourceResult[]>('search')
+    const { Channel } = await import('@tauri-apps/api/core')
+    return call<SourceResult[]>('search', { query, found: new Channel<SourceResult>(each) })
+  },
   discover: () => call<FreshShelf[]>('discover'),
   title: (id: string) => call<Title>('title', { id }),
   voices: (id: string, number: number) => call<Voice[]>('voices', { id, number }),

@@ -152,54 +152,56 @@ impl Core {
 
     pub fn save_settings(&self, settings: Settings) -> Result<Settings> {
         let settings = settings.checked()?;
-        let client = Client::new(settings.proxy.as_deref())?;
+        // Новый клиент открывает соединения заново, поэтому без нужды прежний не меняем.
+        let client = (self.settings()?.proxy != settings.proxy)
+            .then(|| Client::new(settings.proxy.as_deref()))
+            .transpose()?;
         std::fs::create_dir_all(&settings.library)?;
         self.0.store.save_settings(&settings)?;
-        *lock(&self.0.client) = client;
+        if let Some(client) = client {
+            *lock(&self.0.client) = client;
+        }
         self.pump();
         Ok(settings)
     }
 
     /// Ищет сразу везде. Сбой одного сайта не мешает остальным: у каждого свой результат.
-    pub async fn search(&self, query: &str) -> Vec<SourceResult> {
+    /// `found` получает ответы по мере готовности: медленный сайт не задерживает быстрые.
+    pub async fn search(&self, query: &str, mut found: impl FnMut(&SourceResult)) -> Vec<SourceResult> {
         let query = query.trim().to_owned();
         if query.is_empty() {
             return Vec::new();
         }
-        let mut tasks = JoinSet::new();
         let disabled = self.settings().map(|settings| settings.disabled).unwrap_or_default();
-        let enabled =
-            || Source::ALL.into_iter().filter(|source| !disabled.iter().any(|id| id == source.id()));
-        for source in enabled() {
+        let sources: Vec<_> =
+            Source::ALL.into_iter().filter(|source| !disabled.iter().any(|id| id == source.id())).collect();
+        let mut tasks = JoinSet::new();
+        for source in sources.clone() {
             let (client, query) = (self.client(), query.clone());
             tasks.spawn(async move {
                 let answer = timeout(SEARCH_TIMEOUT, client.search(source, &query)).await;
                 (source, answer.unwrap_or(Err(anicli::Error::Timeout)))
             });
         }
-        let mut answers = HashMap::new();
+        let mut results = Vec::new();
         while let Some(answer) = tasks.join_next().await {
             match answer {
                 Ok((source, answer)) => {
-                    answers.insert(source, answer);
+                    let result = search_result(source, answer);
+                    found(&result);
+                    results.push((source, result));
                 }
                 Err(error) => tracing::error!("поиск прерван: {error}"),
             }
         }
-        enabled()
-            .map(|source| {
-                let answer = answers.remove(&source).unwrap_or(Err(anicli::Error::Parse("поиск")));
-                let (hits, error) = match answer {
-                    Ok(hits) => (hits, None),
-                    Err(error) => {
-                        tracing::warn!("{}: {error}", source.label());
-                        (Vec::new(), Some(error.to_string()))
-                    }
-                };
-                let hits = hits.into_iter().map(|hit| FoundTitle { id: title_id(source, &hit.key), hit });
-                SourceResult { source: source.id(), label: source.label(), hits: hits.collect(), error }
-            })
-            .collect()
+        let mut in_order = |source| {
+            let place = results.iter().position(|(found, _)| *found == source);
+            place.map_or_else(
+                || search_result(source, Err(anicli::Error::Parse("поиск"))),
+                |place| results.swap_remove(place).1,
+            )
+        };
+        sources.into_iter().map(&mut in_order).collect()
     }
 
     pub async fn title(&self, id: &str) -> Result<TitlePage> {
@@ -285,6 +287,18 @@ impl Core {
         }
         Ok(())
     }
+}
+
+fn search_result(source: Source, answer: anicli::Result<Vec<Hit>>) -> SourceResult {
+    let (hits, error) = match answer {
+        Ok(hits) => (hits, None),
+        Err(error) => {
+            tracing::warn!("{}: {error}", source.label());
+            (Vec::new(), Some(error.to_string()))
+        }
+    };
+    let hits = hits.into_iter().map(|hit| FoundTitle { id: title_id(source, &hit.key), hit });
+    SourceResult { source: source.id(), label: source.label(), hits: hits.collect(), error }
 }
 
 /// `animego:/anime/keyon-2512` — на этом держатся история и библиотека.

@@ -61,7 +61,7 @@ async fn main() -> Result<()> {
         Core::open(Paths { data: home.join("data"), library: home.join("library"), ffmpeg: args.ffmpeg })?;
     match args.command {
         Command::Search { query } => {
-            for source in core.search(&query).await {
+            for source in core.search(&query, |_| ()).await {
                 println!(
                     "{}: {}",
                     source.label,

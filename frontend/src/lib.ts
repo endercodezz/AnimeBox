@@ -64,16 +64,22 @@ export type Card = Hit & { sources: { label: string; id: string }[] }
 export function mergeResults(results: SourceResult[]): Card[] {
   const cards: Card[] = []
   const clean = (text: string) => text.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}!]/gu, '')
+  const named = new Map<string, Card[]>()
   for (const { label, hits } of results) {
     for (const hit of hits) {
-      const same = cards.find(
+      const name = clean(hit.title)
+      const namesakes = named.get(name) ?? []
+      const same = namesakes.find(
         (card) =>
-          clean(card.title) === clean(hit.title) &&
           (card.year === hit.year || !card.year || !hit.year) &&
           !card.sources.some((source) => source.label === label),
       )
       if (same) same.sources.push({ label, id: hit.id })
-      else cards.push({ ...hit, sources: [{ label, id: hit.id }] })
+      else {
+        const card = { ...hit, sources: [{ label, id: hit.id }] }
+        cards.push(card)
+        named.set(name, [...namesakes, card])
+      }
     }
   }
   return cards

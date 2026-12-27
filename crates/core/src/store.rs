@@ -391,6 +391,8 @@ impl Store {
         let mut query = connection.prepare("SELECT number, path FROM file WHERE title_id = ?1")?;
         let rows = query.query_map([id], |row| Ok((row.get::<_, f64>(0)?, row.get::<_, String>(1)?)))?;
         let rows: Vec<_> = rows.collect::<rusqlite::Result<_>>()?;
+        drop(query);
+        drop(connection);
         Ok(rows.into_iter().filter(|(_, path)| Path::new(path).is_file()).map(|(number, _)| number).collect())
     }
 
@@ -405,9 +407,10 @@ impl Store {
         )?;
         let mut rows = query.query([])?;
         let mut titles: Vec<LibraryTitle> = Vec::new();
+        let mut paths = Vec::new();
         while let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
-            let path = PathBuf::from(row.get::<_, String>(9)?);
+            paths.push(PathBuf::from(row.get::<_, String>(9)?));
             let episode = LibraryEpisode {
                 number: row.get(5)?,
                 voice: row.get(6)?,
@@ -416,7 +419,7 @@ impl Store {
                 position: row.get(10)?,
                 duration: row.get(11)?,
                 watched: row.get(12)?,
-                available: path.is_file(),
+                available: false,
             };
             if titles.last().is_none_or(|title| title.id != id) {
                 titles.push(LibraryTitle {
@@ -425,7 +428,7 @@ impl Store {
                     poster: row.get(2)?,
                     year: row.get(3)?,
                     description: row.get(4)?,
-                    poster_file: path.parent().and_then(files::poster),
+                    poster_file: None,
                     size: 0,
                     episodes: Vec::new(),
                 });
@@ -433,6 +436,19 @@ impl Store {
             if let Some(title) = titles.last_mut() {
                 title.size += episode.size;
                 title.episodes.push(episode);
+            }
+        }
+        // Диск может спать или быть сетевым: базу на это время не занимаем.
+        drop(rows);
+        drop(query);
+        drop(connection);
+        let mut paths = paths.into_iter();
+        for title in &mut titles {
+            for (index, (episode, path)) in title.episodes.iter_mut().zip(&mut paths).enumerate() {
+                episode.available = path.is_file();
+                if index == 0 {
+                    title.poster_file = path.parent().and_then(files::poster);
+                }
             }
         }
         Ok(titles)
