@@ -248,11 +248,6 @@ pub fn set_list(core: State<'_, Core>, id: String, list: Option<List>) -> Answer
     core.set_list(&id, list).map_err(text)
 }
 
-#[tauri::command]
-pub fn set_score(core: State<'_, Core>, id: String, score: Option<u8>) -> Answer<()> {
-    core.set_score(&id, score).map_err(text)
-}
-
 #[tauri::command(async)]
 pub fn mark_watched(core: State<'_, Core>, id: String, numbers: Vec<f64>, watched: bool) -> Answer<()> {
     core.mark_watched(&id, &numbers, watched).map_err(text)

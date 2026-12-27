@@ -5,7 +5,6 @@ import { useJobs } from '../jobs'
 import { clock, episodes, finished, isWaiting, listNames, nextEpisode, useLoad } from '../lib'
 import { watchLink } from '../links'
 import { showPlace } from '../presence'
-import { Rate } from '../rate'
 import { Button, Covered, Empty, Failure, Icon, LargePoster, Name, Select, Spinner, useToast } from '../ui'
 
 export function TitlePage() {
@@ -32,13 +31,6 @@ function Details({ title, reload }: { title: Title; reload: () => void }) {
   // Серии выбирают, чтобы скачать или чтобы отметить.
   const [marking, setMarking] = useState(false)
   const [list, setList] = useState(title.list)
-  const [rating, setRating] = useState(false)
-  // После оценки аниме само попадает в список.
-  const [loaded, setLoaded] = useState(title)
-  if (loaded !== title) {
-    setLoaded(title)
-    setList(title.list)
-  }
   const { jobs } = useJobs()
   const toast = useToast()
   useEffect(() => showPlace({ kind: 'title', title: title.title, poster: title.poster }), [title.title, title.poster])
@@ -120,10 +112,6 @@ function Details({ title, reload }: { title: Title; reload: () => void }) {
             ...(list ? [{ value: '' as const, name: 'Убрать из списка' }] : []),
           ]}
         />
-        <Button onClick={() => setRating(true)}>
-          <Icon name="star" size={18} /> {title.score === null ? 'Оценить' : `Оценка ${title.score}`}
-        </Button>
-        {rating && <Rate item={{ ...title, list }} close={() => setRating(false)} saved={reload} />}
       </div>
 
       {next && (

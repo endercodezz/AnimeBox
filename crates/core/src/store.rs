@@ -51,14 +51,6 @@ const LISTS: &str = "
     PRAGMA user_version = 2;
 ";
 
-/// Оценки от 0 до 100. Отдельно от списков: убрали из списка — оценка осталась.
-const SCORES: &str = "
-    CREATE TABLE score (
-        title_id TEXT PRIMARY KEY REFERENCES title(id), score INTEGER NOT NULL CHECK (score BETWEEN 0 AND 100)
-    ) STRICT;
-    PRAGMA user_version = 3;
-";
-
 pub struct Store(Mutex<Connection>);
 
 /// Программу обновили с прошлого раза.
@@ -149,9 +141,7 @@ impl Store {
         )?;
         let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         let transaction = connection.transaction()?;
-        for (_, step) in
-            [(0, SCHEMA), (1, LISTS), (2, SCORES)].into_iter().filter(|(from, _)| *from >= version)
-        {
+        for (_, step) in [(0, SCHEMA), (1, LISTS)].into_iter().filter(|(from, _)| *from >= version) {
             transaction.execute_batch(step)?;
         }
         transaction.commit()?;
@@ -669,23 +659,7 @@ pub mod tests {
         let store = Store::prepare(connection).unwrap();
         let watched: Vec<_> = store.positions("a:1").unwrap().iter().map(|p| p.watched).collect();
         assert_eq!(watched, [true, false]);
-        assert_eq!(store.connection().query_row("PRAGMA user_version", [], |row| row.get(0)), Ok(3));
-    }
-
-    #[test]
-    fn lists_of_3_1_survive_the_upgrade() {
-        let connection = Connection::open_in_memory().unwrap();
-        connection.execute_batch(SCHEMA).unwrap();
-        connection.execute_batch(LISTS).unwrap();
-        connection
-            .execute_batch(
-                "INSERT INTO title VALUES ('a:1', 'Первый', NULL, NULL, NULL, '', 12);
-                 INSERT INTO listed VALUES ('a:1', 'paused', 1);",
-            )
-            .unwrap();
-        let store = Store::prepare(connection).unwrap();
-        assert_eq!(store.list_of("a:1").unwrap(), Some(crate::List::Paused));
-        assert_eq!(store.score_of("a:1").unwrap(), None);
+        assert_eq!(store.connection().query_row("PRAGMA user_version", [], |row| row.get(0)), Ok(2));
     }
 
     #[test]

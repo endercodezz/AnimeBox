@@ -32,8 +32,7 @@ const hits = names.map((title, i) => ({
 }))
 
 const kinds: List[] = ['watching', 'planned', 'completed', 'watching', 'paused', 'dropped']
-let lists: ListedTitle[] = hits.map((hit, i) => ({ ...hit, list: kinds[i], score: [87, null, 96, null, 74, null][i], watched: [8, 0, 24, 1, 5, 2][i], total: [12, 28, 24, 1, 13, 26][i] }))
-const scores = new Map(lists.map((item) => [item.id, item.score]))
+let lists: ListedTitle[] = hits.map((hit, i) => ({ ...hit, list: kinds[i], watched: [8, 0, 24, 1, 5, 2][i], total: [12, 28, 24, 1, 13, 26][i] }))
 const marks = new Set([0, 1, 2])
 
 const title = (id: string): Title => {
@@ -46,7 +45,6 @@ const title = (id: string): Title => {
       'Судьба непопулярных школьных клубов всегда одинакова. Сначала не находится необходимое количество новичков для замены выпускников, затем клуб закрывают. Непутёвая и весёлая Рицу решает, что клуб лёгкой музыки этого не заслужил.',
     genres: ['Комедия', 'Музыка', 'Школа'],
     list: lists.find((item) => item.id === id)?.list ?? null,
-    score: scores.get(id) ?? null,
     episodes: Array.from({ length: 28 }, (_, i) => ({
       number: i === 12 ? 12.5 : i > 12 ? i : i + 1,
       name: i % 3 === 0 ? 'Отъезд' : null,
@@ -154,15 +152,10 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
       return [1, 0, 4, 5].map((n) => hits[n]).map((hit, i) => ({ ...hit, number: i + 3, voice: 'AniLibria', position: 300 + i * 260, duration: 1420 }))
     case 'lists':
       return lists
-    case 'set_score':
-      scores.set(String(args.id), args.score as number | null)
-      lists = lists.map((item) => (item.id === args.id ? { ...item, score: args.score as number | null } : item))
-      if (args.score !== null && !lists.some((item) => item.id === args.id)) return fake('set_list', { id: args.id, list: 'completed' })
-      return undefined
     case 'set_list': {
       const known = hits.find((hit) => hit.id === args.id)
       lists = lists.filter((item) => item.id !== args.id)
-      if (args.list && known) lists = [{ ...known, list: args.list as List, score: scores.get(known.id) ?? null, watched: marks.size, total: 28 }, ...lists]
+      if (args.list && known) lists = [{ ...known, list: args.list as List, watched: marks.size, total: 28 }, ...lists]
       return undefined
     }
     case 'mark_watched':

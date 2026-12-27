@@ -104,7 +104,6 @@ pub struct TitlePage {
     pub description: String,
     pub genres: Vec<String>,
     pub list: Option<List>,
-    pub score: Option<u8>,
     pub episodes: Vec<EpisodeItem>,
 }
 
@@ -231,7 +230,6 @@ impl Core {
             id: id.to_owned(),
             source: source.label(),
             list: self.0.store.list_of(id)?,
-            score: self.0.store.score_of(id)?,
             episodes: title
                 .episodes
                 .iter()
