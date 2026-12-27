@@ -120,14 +120,17 @@ function Connect({ dropped, cancel, connected }: { dropped: string; cancel?: () 
 function Server({ settings, change }: { settings: Settings; change: () => void }) {
   const { join } = useRoom()
   const toast = useToast()
-  const { data, error, reload } = useLoad(api.lobbies, settings.room_pass)
+  const [answers, setAnswers] = useState(0)
+  const { data, error, reload } = useLoad(() => api.lobbies().finally(() => setAnswers((count) => count + 1)), settings.room_pass)
   const [name, setName] = useState(settings.room_name)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    const timer = setInterval(reload, REFRESH)
-    return () => clearInterval(timer)
-  }, [reload])
+    // Ждём ответа: новый запрос отменил бы прежний, и на медленной сети список не появился бы никогда.
+    if (!answers) return
+    const timer = setTimeout(reload, REFRESH)
+    return () => clearTimeout(timer)
+  }, [answers, reload])
 
   async function enter(code: string | null) {
     setBusy(true)

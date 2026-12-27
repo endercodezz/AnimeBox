@@ -352,6 +352,10 @@ impl Store {
         let known = note.episodes.iter().find(|episode| {
             episode.number == number && episode.file.rsplit(['/', '\\']).next() == Some(&*name)
         });
+        // Библиотеку перенесли: запись есть, но ведёт на прежнее место.
+        if self.file(&note.id, number)?.is_some_and(|saved| !saved.is_file()) {
+            self.remove_file(&note.id, number)?;
+        }
         let connection = lock(&self.0);
         connection.execute(
             "INSERT INTO title (id, title, poster, year, description) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
@@ -487,6 +491,15 @@ impl Store {
         Ok(())
     }
 
+    /// Забирает задачу из очереди. `false`, если её успели остановить или убрать.
+    pub fn claim_job(&self, id: i64) -> Result<bool> {
+        let claimed = lock(&self.0).execute(
+            "UPDATE job SET state = 'running', error = NULL WHERE id = ?1 AND state = 'queued'",
+            [id],
+        )?;
+        Ok(claimed > 0)
+    }
+
     pub fn remove_job(&self, id: i64) -> Result<()> {
         lock(&self.0).execute("DELETE FROM job WHERE id = ?1", [id])?;
         Ok(())
@@ -577,6 +590,17 @@ pub mod tests {
         assert_eq!(store.last_voice("a:1").unwrap().as_deref(), Some("AniLibria"));
         store.forget("a:1").unwrap();
         assert_eq!(store.history().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn paused_job_is_not_claimed() {
+        let store = store();
+        let job = store.add_job("a:1", 1.0, None, 720).unwrap().unwrap();
+        store.set_job(job, JobState::Paused, None).unwrap();
+        assert!(!store.claim_job(job).unwrap());
+        assert_eq!(store.job(job).unwrap().unwrap().state, JobState::Paused);
+        store.set_job(job, JobState::Queued, None).unwrap();
+        assert!(store.claim_job(job).unwrap() && !store.claim_job(job).unwrap());
     }
 
     #[test]

@@ -227,6 +227,8 @@ export function WatchPage() {
 
   const seek = useCallback(
     (seconds: number) => {
+      // Пока длина неизвестна, перемотка увела бы в начало и стёрла место остановки.
+      if (!duration) return
       const target = Math.min(Math.max(0, seconds), Math.max(0, duration - 1))
       setTime(target)
       jump.current = { target, until: Date.now() + 4000 }
@@ -273,6 +275,23 @@ export function WatchPage() {
     return () => clearTimeout(timer)
   }, [volume, settings])
 
+  // Вышли раньше, чем громкость успела сохраниться.
+  const unsaved = useRef<number | null>(null)
+  unsaved.current = settings && settings.volume !== volume ? volume : null
+  useEffect(
+    () => () => {
+      const last = unsaved.current
+      if (last !== null) api.settings().then((fresh) => api.saveSettings({ ...fresh, volume: last })).catch(() => {})
+    },
+    [],
+  )
+
+  const togglePause = useCallback(() => {
+    // Серия кончилась, следующей нет: смотрим её с начала.
+    if (paused && duration > 0 && time >= duration - 1) seek(0)
+    void api.pause(!paused)
+  }, [paused, duration, time, seek])
+
   const leave = useCallback(() => navigate(-1), [navigate])
 
   useEffect(() => {
@@ -284,8 +303,8 @@ export function WatchPage() {
         return
       }
       const actions: Record<string, () => unknown> = {
-        Space: () => api.pause(!paused),
-        KeyK: () => api.pause(!paused),
+        Space: togglePause,
+        KeyK: togglePause,
         ArrowLeft: () => seek(time - 5),
         ArrowRight: () => seek(time + 5),
         KeyJ: () => seek(time - 85),
@@ -311,7 +330,7 @@ export function WatchPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [paused, time, volume, next, panel, chatting, seek, changeVolume, toggleSound, go, leave, wake])
+  }, [togglePause, time, volume, next, panel, chatting, seek, changeVolume, toggleSound, go, leave, wake])
 
   const shown = visible || paused || panel !== null || dragged !== null || state !== 'playing'
   const inside = (segment: Playable['opening']) => segment && time >= segment.start && time < segment.end - 2
@@ -327,7 +346,7 @@ export function WatchPage() {
           clearTimeout(click.current)
           if (event.detail > 1) return
           if (panel) return setPanel(null)
-          click.current = setTimeout(() => void api.pause(!paused), 230)
+          click.current = setTimeout(togglePause, 230)
         }}
         onDoubleClick={() => toggleFullscreen()}
       />
@@ -450,7 +469,7 @@ export function WatchPage() {
           </div>
           <div className="row">
             <IconButton icon="previous" label="Предыдущая серия" disabled={previous === undefined} onClick={() => go(previous!)} />
-            <IconButton className="play" icon={paused ? 'play' : 'pause'} label={paused ? 'Смотреть' : 'Пауза'} title={paused ? 'Смотреть (пробел)' : 'Пауза (пробел)'} onClick={() => api.pause(!paused)} />
+            <IconButton className="play" icon={paused ? 'play' : 'pause'} label={paused ? 'Смотреть' : 'Пауза'} title={paused ? 'Смотреть (пробел)' : 'Пауза (пробел)'} onClick={togglePause} />
             <IconButton icon="next" label="Следующая серия" title="Следующая серия (N)" disabled={next === undefined} onClick={() => go(next!)} />
           </div>
           <div className="row">

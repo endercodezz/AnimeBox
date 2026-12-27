@@ -1,6 +1,9 @@
 //! Выбор озвучки, плеера и качества.
 
-use std::time::{Duration, Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use anicli::{Link, Player, Segment, Video};
 use serde::Serialize;
@@ -67,25 +70,36 @@ impl Core {
         let position =
             position.map(|p| (p.position, p.duration)).filter(|(p, d)| p / d < 0.95).map_or(0.0, |(p, _)| p);
 
-        if let Some((path, saved, quality)) = self.0.store.file_details(id, number)?
-            && path.is_file()
-            && voice.is_none_or(|voice| voice_key(voice) == voice_key(&saved))
-        {
-            return Ok(Playable {
-                url: path.to_string_lossy().into_owned(),
-                headers: Vec::new(),
-                local: true,
-                voice: saved,
-                host: String::new(),
-                quality,
-                qualities: vec![quality],
-                position,
-                opening: None,
-                ending: None,
-            });
+        let file = self.0.store.file_details(id, number)?.filter(|(path, ..)| path.is_file());
+        let local = |(path, voice, quality): (PathBuf, String, u32)| Playable {
+            url: path.to_string_lossy().into_owned(),
+            headers: Vec::new(),
+            local: true,
+            voice,
+            host: String::new(),
+            quality,
+            qualities: vec![quality],
+            position,
+            opening: None,
+            ending: None,
+        };
+        let (file, other) = match file {
+            Some(file) if voice.is_none_or(|voice| voice_key(voice) == voice_key(&file.1)) => {
+                (Some(file), None)
+            }
+            other => (None, other),
+        };
+        if let Some(file) = file {
+            return Ok(local(file));
         }
         let quality = quality.unwrap_or(self.settings()?.quality);
-        let stream = self.resolve(id, number, voice, quality).await?;
+        let stream = match (self.resolve(id, number, voice, quality).await, other) {
+            // Без сети лучше скачанная серия в другой озвучке, чем никакая.
+            (Err(Error::Site(anicli::Error::Network(_) | anicli::Error::Timeout)), Some(other)) => {
+                return Ok(local(other));
+            }
+            (stream, _) => stream?,
+        };
         Ok(Playable {
             url: stream.video.url,
             headers: stream.video.headers,
@@ -260,6 +274,30 @@ mod tests {
         assert_eq!(voice_order(&players, Some("Shiza"), true), ["SHIZA", "Субтитры", "AniDUB", "AniLibria"]);
         assert_eq!(voice_order(&players, None, true), ["Субтитры", "AniDUB", "AniLibria", "SHIZA"]);
         assert_eq!(voice_order(&players[1..3], None, true), ["AniDUB", "AniLibria"]);
+    }
+
+    #[tokio::test]
+    async fn without_network_another_voice_plays_from_disk() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = crate::Paths {
+            data: root.path().join("data"),
+            library: root.path().join("library"),
+            ffmpeg: "ffmpeg".into(),
+        };
+        let core = Core::open(paths).unwrap();
+        // Такой прокси не отвечает, как и сеть в поезде.
+        let settings = core.settings().unwrap();
+        core.save_settings(crate::Settings { proxy: Some("http://127.0.0.1:1".into()), ..settings }).unwrap();
+        let id = "animego:/anime/keyon-1";
+        core.0.store.save_title(id, &anicli::Title::default()).unwrap();
+        let path = root.path().join("library/Episode 01.mkv");
+        std::fs::write(&path, "видео").unwrap();
+        let file =
+            crate::store::NewFile { id, number: 1.0, voice: "AniDUB", quality: 720, path: &path, size: 1 };
+        core.0.store.save_file(&file).unwrap();
+        let found = core.play(id, 1.0, Some("AniLibria"), None).await.unwrap();
+        assert!(found.local && found.voice == "AniDUB");
+        assert!(core.play(id, 2.0, Some("AniLibria"), None).await.is_err());
     }
 
     #[test]

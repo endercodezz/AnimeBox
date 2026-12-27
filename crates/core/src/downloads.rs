@@ -223,7 +223,10 @@ impl Core {
                 continue;
             }
             let stop = self.0.queue.closed.child_token();
-            self.0.store.set_job(job.id, JobState::Running, None)?;
+            // Пока смотрели список, её могли поставить на паузу.
+            if !self.0.store.claim_job(job.id)? {
+                continue;
+            }
             let (core, id, token) = (self.clone(), job.id, stop.clone());
             let task = tokio::spawn(async move {
                 core.run(job, token).await;
@@ -244,7 +247,9 @@ impl Core {
         let mut attempt = 0;
         let mut best = self.saved(&job).await;
         let error = loop {
-            match self.fetch(&job, &stop).await {
+            // От другого плеера кусочки не подойдут, поэтому, пока есть что докачивать, держимся за этот.
+            let blame = best == 0 || attempt >= 2;
+            match self.fetch(&job, &stop, blame).await {
                 Ok(()) => {
                     self.emit(Event::LibraryChanged);
                     let note = match self.compress(&job, &stop).await {
@@ -282,7 +287,8 @@ impl Core {
         self.set_state(job.id, JobState::Failed, Some(&error.to_string()));
     }
 
-    async fn fetch(&self, job: &Job, stop: &CancellationToken) -> Result<()> {
+    /// `blame` — запомнить сбой плеера, чтобы в следующий раз взять другой.
+    async fn fetch(&self, job: &Job, stop: &CancellationToken, blame: bool) -> Result<()> {
         // Остановили во время сжатия: качать заново незачем.
         if self.0.store.file(&job.title_id, job.number)?.is_some_and(|path| path.is_file()) {
             return Ok(());
@@ -309,7 +315,9 @@ impl Core {
         let expected = match fetched {
             Ok(expected) => expected,
             Err(error) => {
-                if !matches!(error, Error::Stopped | Error::NoSpace | Error::NoFfmpeg | Error::File(_)) {
+                if blame
+                    && !matches!(error, Error::Stopped | Error::NoSpace | Error::NoFfmpeg | Error::File(_))
+                {
                     self.report_failure(&stream.player.host);
                 }
                 return Err(error);
