@@ -193,9 +193,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: packages-macOS
-          path: |
-            target/dist/AnimeBox-*.dmg
-            target/dist/AnimeBox-*.app.tar.gz
+          path: target/dist/AnimeBox-*.dmg
+          if-no-files-found: error
+
+      # Отдельно, чтобы его не принимали за установку: инструкции в нём нет.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macOS-update
+          path: target/dist/AnimeBox-*.app.tar.gz
           if-no-files-found: error
 
   # Образ сервера: https://github.com/endercodezz/AnimeBox/pkgs/container/animebox-server
