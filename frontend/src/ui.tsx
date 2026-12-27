@@ -1,8 +1,9 @@
-import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type FreshShelf } from './api'
 import { titleLink } from './links'
 import { useDrop } from './liquid'
+import { drawSharp } from './sharp'
 
 const paths = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 4 4',
@@ -77,8 +78,32 @@ export function IconButton({ icon, label, className = '', ...rest }: ButtonProps
 
 export function Poster({ src, title }: { src: string | null; title: string }) {
   const [broken, setBroken] = useState<string | null>(null)
+  const [image, setImage] = useState<HTMLImageElement | null>(null)
   if (!src || broken === src) return <div className="poster poster-empty">{title.slice(0, 1)}</div>
-  return <img className="poster" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(src)} />
+  if (image?.dataset.of === src) return <SharpImage image={image} />
+  return <img key={src} className="poster" src={src} data-of={src} alt="" loading="lazy" referrerPolicy="no-referrer" onLoad={(event) => setImage(event.currentTarget)} onError={() => setBroken(src)} />
+}
+
+function SharpImage({ image }: { image: HTMLImageElement }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    delete canvas.dataset.drawn
+    drawSharp(image, canvas)
+    // Пока окно тянут за край, картинку растягивает браузер, перерисовываем в конце.
+    let timer = 0
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => drawSharp(image, canvas), 120)
+    })
+    observer.observe(canvas)
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
+    }
+  }, [image])
+  return <canvas ref={ref} className="poster" aria-hidden />
 }
 
 const arts = new Map<string, string>()
