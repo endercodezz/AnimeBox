@@ -1,5 +1,6 @@
 /** Физика стекла: пружины для нажатий, капля под активным пунктом и преломление того, что лежит под стеклом. */
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { nearest, within } from './lib'
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -72,66 +73,201 @@ export function startPresses(): void {
 
 /**
  * Капля под активным пунктом. Передний край бежит быстрее заднего, поэтому по дороге она вытягивается.
+ * Каплю можно схватить и перетащить: она тянется за пальцем, а отпущенная долетает до ближайшего пункта.
  * `turn` меняется вместе с активным пунктом.
  */
 export function useDrop<Box extends HTMLElement>(turn: unknown): { box: RefObject<Box | null>; drop: RefObject<HTMLElement | null> } {
   const box = useRef<Box>(null)
   const drop = useRef<HTMLElement>(null)
-  const edges = useRef<{ left: Spring; right: Spring } | null>(null)
-
+  const place = useRef<() => void>(() => {})
   useLayoutEffect(() => {
-    const [area, blob] = [box.current, drop.current]
-    if (!area || !blob) return
-    let stop = () => {}
+    if (!box.current || !drop.current) return
+    const attached = attach(box.current, drop.current)
+    place.current = attached.place
+    return attached.detach
+  }, [])
+  useLayoutEffect(() => place.current(), [turn])
+  return { box, drop }
+}
 
-    const draw = (left: number, right: number, rest: number) => {
-      const width = Math.max(8, right - left)
-      const thin = Math.max(0.72, Math.min(1.08, 1 - (width - rest) / 420))
-      blob.style.width = `${width}px`
-      blob.style.transform = `translateX(${left}px) scaleY(${thin})`
+/** С какого сдвига нажатие становится перетаскиванием. */
+const DRAG = 4
+/** Сколько секунд капля ещё пролетела бы после броска. */
+const THROW = 0.12
+const FASTEST = 2500
+
+type Grip = {
+  pointer: number
+  from: number
+  offset: number
+  width: number
+  /** Середина капли под пальцем и её скорость, px/с. */
+  center: number
+  speed: number
+  time: number
+  /** Хвост догоняет середину на пружине: от этого капля тянется и покачивается. */
+  tail: Spring
+  swinging: boolean
+}
+
+function attach(area: HTMLElement, blob: HTMLElement): { place: () => void; detach: () => void } {
+  let edges: { left: Spring; right: Spring } | null = null
+  let grip: Grip | null = null
+  let stop = () => {}
+
+  const items = () => [...area.querySelectorAll<HTMLElement>('.tab')]
+  const active = () => area.querySelector<HTMLElement>('[aria-current="page"], [aria-pressed="true"]')
+  const walls = (): [number, number] => {
+    const all = items()
+    const last = all[all.length - 1]
+    return [all[0].offsetLeft, last.offsetLeft + last.offsetWidth]
+  }
+
+  const draw = (left: number, right: number, rest: number) => {
+    const [start, end] = walls()
+    const [from, to] = within(left, right, start, end)
+    const width = Math.max(8, to - from)
+    const thin = Math.max(0.72, Math.min(1.08, 1 - (width - rest) / 420))
+    blob.style.width = `${width}px`
+    blob.style.transform = `translateX(${from}px) scaleY(${thin})`
+  }
+
+  const settle = (smooth: boolean, target = active()) => {
+    if (grip) return
+    blob.style.opacity = target ? '1' : '0'
+    stop()
+    if (!target) {
+      edges = null
+      return
     }
-    const place = (smooth: boolean) => {
-      const target = area.querySelector<HTMLElement>('[aria-current="page"], [aria-pressed="true"]')
-      blob.style.opacity = target ? '1' : '0'
-      if (!target) {
-        edges.current = null
-        return
-      }
-      const [left, right] = [target.offsetLeft, target.offsetLeft + target.offsetWidth]
-      const rest = right - left
-      stop()
-      const now = edges.current
-      if (!now || !smooth || calm.matches) {
-        edges.current = { left: spring(left), right: spring(right) }
-        draw(left, right, rest)
-        return
-      }
-      const forward = left > now.left.at
-      now.left.to = left
-      now.right.to = right
-      stop = animate((seconds) => {
-        const moving = [
-          step(now.left, forward ? 170 : 420, forward ? 20 : 27, seconds, 0.05),
-          step(now.right, forward ? 420 : 170, forward ? 27 : 20, seconds, 0.05),
-        ].some(Boolean)
-        draw(now.left.at, now.right.at, rest)
-        return moving
-      })
+    const [left, right] = [target.offsetLeft, target.offsetLeft + target.offsetWidth]
+    const rest = right - left
+    if (!edges || !smooth || calm.matches) {
+      edges = { left: spring(left), right: spring(right) }
+      draw(left, right, rest)
+      return
     }
-    place(true)
-    // Первый вызов приходит сразу и не должен обрывать движение.
-    let first = true
-    const sizes = new ResizeObserver(() => {
-      if (!first) place(false)
-      first = false
+    const now = edges
+    const forward = left > now.left.at
+    now.left.to = left
+    now.right.to = right
+    stop = animate((seconds) => {
+      const moving = [
+        step(now.left, forward ? 170 : 420, forward ? 20 : 27, seconds, 0.05),
+        step(now.right, forward ? 420 : 170, forward ? 27 : 20, seconds, 0.05),
+      ].some(Boolean)
+      draw(now.left.at, now.right.at, rest)
+      return moving
     })
-    sizes.observe(area)
-    return () => {
+  }
+
+  const pointer = (event: PointerEvent) => event.clientX - area.getBoundingClientRect().left + area.scrollLeft
+  const down = (event: PointerEvent) => {
+    const target = active()
+    if (event.button !== 0 || grip || !target || !(event.target instanceof Node) || !target.contains(event.target)) return
+    // Список, который не поместился, листают пальцем: там каплю не таскаем.
+    if (area.scrollWidth > area.clientWidth + 1) return
+    const width = target.offsetWidth
+    const center = target.offsetLeft + width / 2
+    grip = { pointer: event.pointerId, from: event.clientX, offset: pointer(event) - center, width, center, speed: 0, time: event.timeStamp, tail: spring(center), swinging: false }
+  }
+  const held = () => area.dataset.held === 'true'
+  /** Пункт под каплей. Его надпись темнеет: белая на белом не видна. */
+  const near = (center: number) => {
+    const all = items()
+    return all[nearest(all.map((item) => item.offsetLeft + item.offsetWidth / 2), center)]
+  }
+  /** Края капли в руке: один под пальцем, другой тянется за ним, но не дальше ширины капли. */
+  const stretched = ({ center, tail, width }: Grip): [number, number] => {
+    const behind = center + width * Math.tanh((tail.at - center) / width)
+    return [Math.min(center, behind) - width / 2, Math.max(center, behind) + width / 2]
+  }
+  const swing = (now: Grip) => {
+    if (now.swinging || calm.matches) return
+    now.swinging = true
+    stop = animate((seconds) => {
+      now.swinging = step(now.tail, 260, 17, seconds, 0.05)
+      draw(...stretched(now), now.width)
+      return now.swinging
+    })
+  }
+  const move = (event: PointerEvent) => {
+    if (!grip || event.pointerId !== grip.pointer) return
+    const { width, offset } = grip
+    if (!held()) {
+      if (Math.abs(event.clientX - grip.from) < DRAG) return
+      area.setPointerCapture(event.pointerId)
+      stop()
+      area.dataset.held = 'true'
+    }
+    // Сама капля едет точно под пальцем, пружинит только хвост.
+    const [start, end] = walls()
+    const center = Math.min(end - width / 2, Math.max(start + width / 2, pointer(event) - offset))
+    const seconds = (event.timeStamp - grip.time) / 1000
+    if (seconds > 0) {
+      grip.speed += ((center - grip.center) / seconds - grip.speed) * Math.min(1, seconds / 0.03)
+      grip.time = event.timeStamp
+    }
+    grip.center = center
+    grip.tail.to = center
+    if (calm.matches) grip.tail = spring(center)
+    draw(...stretched(grip), width)
+    swing(grip)
+    const under = near(grip.center)
+    for (const item of items()) item.toggleAttribute('data-under', item === under)
+  }
+  const up = (event: PointerEvent) => {
+    if (!grip || event.pointerId !== grip.pointer) return
+    const now = grip
+    grip = null
+    if (!held()) return
+    delete area.dataset.held
+    for (const item of items()) item.removeAttribute('data-under')
+    stop()
+    // Палец замер перед отпусканием — броска нет.
+    const still = calm.matches || event.timeStamp - now.time > 60
+    const speed = still ? 0 : Math.max(-FASTEST, Math.min(FASTEST, now.speed))
+    const [left, right] = stretched(now)
+    edges = { left: { ...spring(left), speed }, right: { ...spring(right), speed } }
+    // Браузер добавит своё нажатие на пункт, с которого начали: оно лишнее.
+    const swallow = (click: MouseEvent) => {
+      if (!click.isTrusted) return
+      click.preventDefault()
+      click.stopPropagation()
+    }
+    addEventListener('click', swallow, true)
+    setTimeout(() => removeEventListener('click', swallow, true))
+    const chosen = event.type === 'pointerup' ? near(now.center + speed * THROW) : null
+    if (chosen && chosen !== active()) chosen.click()
+    // Раздел сменится чуть позже. Летим сразу к нему, чтобы не терять инерцию.
+    settle(true, chosen ?? active())
+    // Если раздел не сменился, капля вернётся.
+    setTimeout(() => settle(true), 150)
+  }
+
+  area.addEventListener('pointerdown', down)
+  area.addEventListener('pointermove', move)
+  addEventListener('pointerup', up)
+  addEventListener('pointercancel', up)
+  // Первый вызов приходит сразу и не должен обрывать движение.
+  let first = true
+  const sizes = new ResizeObserver(() => {
+    area.style.touchAction = area.scrollWidth > area.clientWidth + 1 ? '' : 'pan-y'
+    if (!first) settle(false)
+    first = false
+  })
+  sizes.observe(area)
+  return {
+    place: () => settle(true),
+    detach: () => {
       stop()
       sizes.disconnect()
-    }
-  }, [turn])
-  return { box, drop }
+      area.removeEventListener('pointerdown', down)
+      area.removeEventListener('pointermove', move)
+      removeEventListener('pointerup', up)
+      removeEventListener('pointercancel', up)
+    },
+  }
 }
 
 /** Карта смещений: у края стекло загибает картинку внутрь, как выпуклая линза, в середине не искажает. */

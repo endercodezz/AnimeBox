@@ -17,6 +17,9 @@ use tauri::{AppHandle, Emitter, Manager, Url, async_runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const NEXT_CHECK: Duration = Duration::from_secs(6 * 60 * 60);
+/// Паузы между попытками. После удачного куска отсчёт начинается заново.
+const RETRIES: [Duration; 4] =
+    [Duration::from_secs(3), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -196,26 +199,47 @@ impl Updates {
         Ok(())
     }
 
+    /// Пакет пишем на диск по ходу загрузки: если программу закрыть, в следующий раз он докачается.
     async fn download(&self, app: &AppHandle, update: &Update, file: &Path) -> Result<()> {
         let version = &update.version;
         tracing::info!("скачиваем обновление {version}");
         self.set(app, State::Loading { version: version.clone(), percent: 0 });
-        let mut loaded = 0;
-        let progress = |chunk: usize, total: Option<u64>| {
-            loaded += chunk as u64;
-            let percent = total.filter(|total| *total > 0).map_or(0, |total| (loaded * 100 / total).min(100));
-            self.set(app, State::Loading { version: version.clone(), percent });
+        let part = file.with_extension("part");
+        let (folder, keep) = (self.folder.clone(), part.clone());
+        async_runtime::spawn_blocking(move || clear(&folder, &keep)).await??;
+
+        let core = app.state::<Core>();
+        let mut failures = 0;
+        loop {
+            let mut moved = false;
+            let progress = |share: Option<f64>| {
+                moved = true;
+                let percent = (share.unwrap_or(0.0) * 100.0) as u64;
+                self.set(app, State::Loading { version: version.clone(), percent });
+            };
+            let Err(error) = core.fetch_package(update.download_url.as_str(), &part, progress).await else {
+                break;
+            };
+            if moved {
+                failures = 0;
+            }
+            let Some(pause) = RETRIES.get(failures) else { return Err(error.into()) };
+            failures += 1;
+            tracing::warn!("обновление прервалось: {error}");
+            tokio::time::sleep(*pause).await;
+        }
+
+        let (update, file) = (update.clone(), file.to_owned());
+        let check = move || -> Result<()> {
+            if let Err(error) = update.verify(&fs::read(&part)?) {
+                // Продолжать испорченный пакет нельзя: в следующий раз начнём сначала.
+                fs::remove_file(&part)?;
+                return Err(error.into());
+            }
+            fs::rename(&part, &file)?;
+            Ok(())
         };
-        // Подпись `download` проверяет сам.
-        let bytes = update.download(progress, || ()).await?;
-        let (folder, file) = (self.folder.clone(), file.to_owned());
-        let save = move || {
-            // Пакеты прошлых версий больше не нужны.
-            let _ = fs::remove_dir_all(&folder);
-            fs::create_dir_all(&folder)?;
-            fs::write(file, bytes)
-        };
-        async_runtime::spawn_blocking(save).await?.context("пакет не сохранился")
+        async_runtime::spawn_blocking(check).await?.context("пакет не сохранился")
     }
 
     /// Закрывает программу, ставит обновление и открывает новую версию.
@@ -262,6 +286,18 @@ impl Updates {
     }
 }
 
+/// Убирает пакеты прошлых версий, а начатый `part` и его метку оставляет.
+fn clear(folder: &Path, part: &Path) -> Result<()> {
+    fs::create_dir_all(folder)?;
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path != part && path != part.with_extension("etag") {
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(())
+}
+
 /// Проверяет сразу при запуске и потом каждые несколько часов. Без автообновления только сообщает о новой версии.
 pub fn watch(app: AppHandle) {
     async_runtime::spawn(async move {
@@ -298,6 +334,22 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unfinished_package_survives_cleaning() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("update");
+        let part = folder.join("3.1.2.package").with_extension("part");
+        clear(&folder, &part).unwrap();
+        for name in ["3.1.1.package", "3.1.1.part", "3.1.1.etag", "3.1.2.part", "3.1.2.etag"] {
+            fs::write(folder.join(name), name).unwrap();
+        }
+        clear(&folder, &part).unwrap();
+        let mut left: Vec<_> =
+            fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["3.1.2.etag", "3.1.2.part"]);
+    }
 
     #[test]
     fn mac_app_updates_only_where_it_can_be_replaced() {

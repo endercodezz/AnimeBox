@@ -308,7 +308,9 @@ impl Core {
         let pieces = files::part(&folder, job.number, PIECES);
         let part = files::part(&folder, job.number, extension);
         let fetched = if direct {
-            self.fetch_file(&stream.video, &part, stop, &mut meter).await.map(|()| None)
+            self.fetch_file(&stream.video, &part, stop, |share, bytes| meter.update(share, bytes))
+                .await
+                .map(|()| None)
         } else {
             self.fetch_stream(&stream, &pieces, &part, stop, &mut meter).await
         };
@@ -471,13 +473,25 @@ impl Core {
         size
     }
 
+    /// Скачивает пакет обновления в `part`. Прерванный продолжится с места остановки, даже после перезапуска.
+    pub async fn fetch_package(
+        &self,
+        url: &str,
+        part: &Path,
+        progress: impl FnMut(Option<f64>),
+    ) -> Result<()> {
+        let mut progress = progress;
+        let video = Video { url: url.into(), kind: VideoKind::Mp4, quality: 0, headers: Vec::new() };
+        self.fetch_file(&video, part, &CancellationToken::new(), |share, _| progress(share)).await
+    }
+
     /// Обычный файл качаем сами, с продолжением с места остановки.
     async fn fetch_file(
         &self,
         video: &Video,
         part: &Path,
         stop: &CancellationToken,
-        meter: &mut Meter<'_>,
+        mut progress: impl FnMut(Option<f64>, u64),
     ) -> Result<()> {
         let tag_file = part.with_extension("etag");
         let tag = tokio::fs::read_to_string(&tag_file).await.ok();
@@ -536,7 +550,7 @@ impl Core {
             };
             file.write_all(&chunk).await?;
             done += chunk.len() as u64;
-            meter.update(total.map(|total| done as f64 / total as f64), done);
+            progress(total.map(|total| done as f64 / total as f64), done);
         }
         file.flush().await?;
         file.sync_all().await?;
@@ -782,10 +796,9 @@ mod tests {
         let video = Video { url, kind: VideoKind::Mp4, quality: 480, headers: Vec::new() };
         let part = folder.path().join("Episode 01.part.mp4");
         let stop = CancellationToken::new();
-        let mut meter = Meter::new(&core, 1);
-        assert!(core.fetch_file(&video, &part, &stop, &mut meter).await.is_err());
+        assert!(core.fetch_file(&video, &part, &stop, |_, _| ()).await.is_err());
         assert_eq!(std::fs::metadata(&part).unwrap().len(), 10);
-        core.fetch_file(&video, &part, &stop, &mut meter).await.unwrap();
+        core.fetch_file(&video, &part, &stop, |_, _| ()).await.unwrap();
         std::fs::read(&part).unwrap()
     }
 

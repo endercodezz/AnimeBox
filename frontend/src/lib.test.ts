@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Hit, RoomView } from './api'
-import { clock, episodes, mergeResults, newsOf, nextEpisode, placeOf, size } from './lib'
+import { clock, episodes, mergeResults, nearest, newsOf, nextEpisode, placeOf, size, within } from './lib'
 
 test('время, размер и числительные', () => {
   expect([clock(65), clock(3725), clock(NaN)]).toEqual(['1:05', '1:02:05', '0:00'])
@@ -53,4 +53,10 @@ test('новости лобби', () => {
   expect(after({ paused: true, position: 110, at: 20 })).toEqual(['Аня: пауза'])
   expect(after({ turn: 2, media: { ...media, number: 3 } })).toEqual(['Аня: серия 3, Врата'])
   expect(after({}, [room.members[0], { id: 3, name: 'Миша' }])).toEqual(['Миша теперь в лобби', 'Аня больше не в лобби'])
+})
+
+test('капля остаётся в доке', () => {
+  expect(within(560, 660, 6, 650)).toEqual([560, 650])
+  expect(within(-3, 90, 6, 650)).toEqual([6, 90])
+  expect([nearest([50, 150, 250], 99), nearest([50, 150, 250], 101), nearest([50, 150, 250], 900)]).toEqual([0, 1, 2])
 })

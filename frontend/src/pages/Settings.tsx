@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { api, message, type Checked, type Imported, type Settings } from '../api'
 import { episodes, useLoad } from '../lib'
+import { Notes, notesOf } from '../news'
 import { updateNote, useUpdate } from '../update'
 import { Button, Failure, Line, Select, Spinner, Tabs, useToast } from '../ui'
 
-type Section = 'watch' | 'downloads' | 'sources' | 'app'
+type Section = 'watch' | 'downloads' | 'sources' | 'app' | 'updates'
 const parts: { value: Section; name: string }[] = [
   { value: 'watch', name: 'Просмотр' },
   { value: 'downloads', name: 'Загрузки' },
   { value: 'sources', name: 'Источники' },
   { value: 'app', name: 'Приложение' },
+  { value: 'updates', name: 'Обновления' },
 ]
 const heights = (list: number[]) => list.map((value) => ({ value, name: `${value}p` }))
 
@@ -81,33 +83,44 @@ function Discord({ saved, save }: { saved: Settings; save: (change: Partial<Sett
 
 function Update({ automatic, save }: { automatic: boolean; save: (change: Partial<Settings>) => void }) {
   const { version, state } = useUpdate()
+  const { data: notes } = useLoad(() => notesOf(version), version)
   const toast = useToast()
   const run = (action: () => Promise<void>) => () => void action().catch((error) => toast(message(error)))
   return (
-    <section>
-      <div className="setting">
-        <span role="status">
-          <b>AnimeBox {version}</b>
-          <small className="muted">{updateNote(state, automatic)}</small>
-        </span>
-        {state?.kind === 'ready' ? (
-          <Button onClick={run(api.restartToUpdate)}>Перезапустить</Button>
-        ) : state?.kind === 'available' ? (
-          <Button onClick={run(() => api.checkUpdate(true))}>Обновить</Button>
-        ) : (
-          state && (
-            <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(() => api.checkUpdate(automatic))}>
-              Проверить
-            </Button>
-          )
+    <>
+      <section>
+        <div className="setting">
+          <span role="status">
+            <b>AnimeBox {version}</b>
+            <small className="muted">{updateNote(state, automatic)}</small>
+          </span>
+          {state?.kind === 'ready' ? (
+            <Button onClick={run(api.restartToUpdate)}>Перезапустить</Button>
+          ) : state?.kind === 'available' ? (
+            <Button onClick={run(() => api.checkUpdate(true))}>Обновить</Button>
+          ) : (
+            state && (
+              <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(() => api.checkUpdate(automatic))}>
+                Проверить
+              </Button>
+            )
+          )}
+        </div>
+        {state && (
+          <Line title="Обновляться автоматически" note="Новая версия скачается в фоне. Если выключить, программа только скажет о ней">
+            <input type="checkbox" checked={automatic} onChange={(e) => save({ auto_update: e.target.checked })} />
+          </Line>
         )}
-      </div>
-      {state && (
-        <Line title="Обновляться автоматически" note="Новая версия скачается в фоне. Если выключить, программа только скажет о ней">
-          <input type="checkbox" checked={automatic} onChange={(e) => save({ auto_update: e.target.checked })} />
-        </Line>
+      </section>
+      {notes && notes.length > 0 && (
+        <section>
+          <h2>Что нового</h2>
+          <div className="notes">
+            <Notes releases={notes} />
+          </div>
+        </section>
       )}
-    </section>
+    </>
   )
 }
 
@@ -238,9 +251,9 @@ function Form({ start }: { start: Settings }) {
           </section>
         )}
         {part === 'sources' && <Sources disabled={saved.disabled} change={(disabled) => save({ disabled })} />}
+        {part === 'updates' && <Update automatic={saved.auto_update} save={save} />}
         {part === 'app' && (
           <>
-            <Update automatic={saved.auto_update} save={save} />
             <section>
               <Line title="Прокси" note="http:// или socks5://. Видео через socks5 не пойдёт">
                 <input value={proxy} placeholder="Не используется" onChange={(e) => setProxy(e.target.value)} onBlur={() => save({ proxy: proxy.trim() || null })} />
