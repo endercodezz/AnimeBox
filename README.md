@@ -1,3 +1,5 @@
+<img src="apps/desktop/icons/icon.png" width="128" alt="Кошкодевочка в коробке, значок AnimeBox">
+
 # AnimeBox
 
 **Русский** | [English](README.en.md)

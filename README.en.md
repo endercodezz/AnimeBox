@@ -1,3 +1,5 @@
+<img src="apps/desktop/icons/icon.png" width="128" alt="A cat girl in a box, the AnimeBox icon">
+
 # AnimeBox
 
 [Русский](README.md) | **English**
