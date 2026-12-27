@@ -123,6 +123,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     let core = async_runtime::block_on(async { Core::open(paths) })?;
     commands::allow_posters(app.handle(), &core.settings()?);
     commands::allow_saved_posters(app.handle(), &core);
+    commands::allow_arts(app.handle(), &core);
     log_versions(&core);
     app.manage(core.clone());
     app.manage(Session::default());

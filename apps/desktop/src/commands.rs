@@ -1,6 +1,6 @@
 //! Команды для интерфейса. Логики здесь нет: только разбор аргументов и вызов ядра.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use animebox_core::{
     Checked, Core, FreshShelf, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable,
@@ -47,7 +47,7 @@ pub async fn art(
     title: String,
     original: Option<String>,
     year: Option<u16>,
-) -> Answer<Option<String>> {
+) -> Answer<Option<PathBuf>> {
     Ok(core.art(&title, original.as_deref(), year).await)
 }
 
@@ -492,7 +492,14 @@ pub fn allow_saved_posters(app: &AppHandle, core: &Core) {
     }
 }
 
-/// Интерфейсу видны только файлы библиотеки: из неё он берёт постеры.
+/// Крупные постеры лежат вместе с данными программы: открываем только их папку.
+pub fn allow_arts(app: &AppHandle, core: &Core) {
+    if let Err(error) = app.asset_protocol_scope().allow_directory(core.art_folder(), true) {
+        tracing::error!("крупные постеры недоступны: {error}");
+    }
+}
+
+/// Из остальных файлов интерфейсу видны только файлы библиотеки: из неё он берёт постеры.
 pub fn allow_posters(app: &AppHandle, settings: &Settings) {
     if let Err(error) = app.asset_protocol_scope().allow_directory(&settings.library, true) {
         tracing::error!("постеры библиотеки недоступны: {error}");

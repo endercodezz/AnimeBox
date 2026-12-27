@@ -1,6 +1,6 @@
 import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type FreshShelf } from './api'
+import { api, fileUrl, type FreshShelf } from './api'
 import { titleLink } from './links'
 import { useDrop } from './liquid'
 import { drawSharp } from './sharp'
@@ -106,30 +106,30 @@ function SharpImage({ image }: { image: HTMLImageElement }) {
   return <canvas ref={ref} className="poster" aria-hidden />
 }
 
-const arts = new Map<string, string>()
+/** Что показали первым, то и остаётся до закрытия программы: рисунок на сайте и на Shikimori бывает разный. */
+const arts = new Map<string, Promise<string | null>>()
 
-/** Постер для больших мест. Сразу показывает тот, что с сайта, и меняет на крупный, когда он загрузится. */
+function findArt(title: string, original: string | null, year: number | null) {
+  let art = arts.get(title)
+  if (!art) {
+    art = api.art(title, original, year).then((file) => file && fileUrl(file), () => null)
+    arts.set(title, art)
+  }
+  return art
+}
+
+/** Постер для больших мест: крупный, если он уже скачан, иначе тот, что на сайте. */
 export function LargePoster({ src, title, original = null, year = null }: { src: string | null; title: string; original?: string | null; year?: number | null }) {
-  const key = `${title} ${year}`
-  const [, loaded] = useState('')
+  const [art, setArt] = useState<{ title: string; url: string | null } | null>(null)
   useEffect(() => {
-    if (arts.has(key)) return
     let gone = false
-    api.art(title, original, year).then((url) => {
-      if (!url || gone) return
-      const image = new Image()
-      image.referrerPolicy = 'no-referrer'
-      image.onload = () => {
-        arts.set(key, url)
-        if (!gone) loaded(key)
-      }
-      image.src = url
-    }, () => {})
+    void findArt(title, original, year).then((url) => gone || setArt({ title, url }))
     return () => {
       gone = true
     }
-  }, [key, title, original, year])
-  return <Poster src={arts.get(key) ?? src} title={title} />
+  }, [title, original, year])
+  // Ответ приходит с диска, поэтому ждать почти нечего.
+  return art?.title === title ? <Poster src={art.url ?? src} title={title} /> : <div className="poster" />
 }
 
 /** Заголовок раздела: сколько всего и действия — в одной строке, чтобы не отнимать место у постеров. */

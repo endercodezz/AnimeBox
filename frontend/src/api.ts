@@ -187,7 +187,7 @@ export const api = {
     return call<SourceResult[]>('search', { query, found: new Channel<SourceResult>(each) })
   },
   discover: () => call<FreshShelf[]>('discover'),
-  /** Крупный постер. `null` — нашёлся только тот, что на сайте. */
+  /** Файл крупного постера. `null` — его ещё нет на диске, показываем тот, что на сайте. */
   art: (title: string, original: string | null, year: number | null) => call<string | null>('art', { title, original, year }),
   title: (id: string) => call<Title>('title', { id }),
   voices: (id: string, number: number) => call<Voice[]>('voices', { id, number }),
@@ -287,12 +287,14 @@ export async function toggleFullscreen(value?: boolean): Promise<boolean> {
   return next
 }
 
-/** Постер скачанного тайтла берём с диска: так библиотека не меняется без интернета. */
-export function savedPoster(title: SavedTitle): string | null {
-  if (!title.poster_file || !inApp) return title.poster
-  // То же, что convertFileSrc из @tauri-apps/api, но без загрузки модуля.
-  const path = encodeURIComponent(title.poster_file)
+/** То же, что convertFileSrc из @tauri-apps/api, но без загрузки модуля. */
+export function fileUrl(file: string): string {
+  if (!inApp) return file
+  const path = encodeURIComponent(file)
   return navigator.userAgent.includes('Windows') ? `http://asset.localhost/${path}` : `asset://localhost/${path}`
 }
+
+/** Постер скачанного тайтла берём с диска: так библиотека не меняется без интернета. */
+export const savedPoster = (title: SavedTitle): string | null => (title.poster_file && inApp ? fileUrl(title.poster_file) : title.poster)
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
