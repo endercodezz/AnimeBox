@@ -11,6 +11,15 @@ const posters = [
   '5a/5a6e62aa912c4',
 ].map((path) => `https://img.animego.me/anime/${path}`)
 
+const large = [
+  '5680/dbea6bd3879512c3847373021f6e2940',
+  '52991/dc841cc9fce2aa1e9907a4b61c5d1d92',
+  '9253/475db7c6df0f11d567138322aebf411b',
+  '32281/279580fb7589fe16df042f043f4bc6f3',
+  '33352/ca7dab80729f41d67712d5a1f0f95a43',
+  '1/6ad45d9decad83014a484a54f4dba6a7',
+].map((path) => `https://shikimori.io/uploads/poster/animes/${path}.jpeg`)
+
 const names = ['Кэйон!', 'Провожающая в последний путь Фрирен', 'Врата Штейна', 'Твоё имя', 'Вайолет Эвергарден', 'Ковбой Бибоп']
 const hits = names.map((title, i) => ({
   id: `animego:/anime/${i}`,
@@ -120,6 +129,8 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
         source: 'AniLiberty',
         items: (i ? hits.toReversed() : hits).map((hit, n) => ({ ...hit, episode: i ? null : n + 3, description: title(hit.id).description })),
       }))
+    case 'art':
+      return large[names.indexOf(String(args.title))] ?? null
     case 'title':
       return title(String(args.id))
     case 'voices':

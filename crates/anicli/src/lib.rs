@@ -5,6 +5,7 @@ mod error;
 mod http;
 mod model;
 mod players;
+mod shikimori;
 mod sources;
 
 pub use error::{Error, Result};
@@ -40,6 +41,11 @@ impl Client {
     /// Описание и список серий. `key` берётся из [`Hit::key`].
     pub async fn title(&self, source: Source, key: &str) -> Result<Title> {
         sources::title(&self.http, source, key).await
+    }
+
+    /// Крупный постер по точному названию. На самих источниках постеры мелкие.
+    pub async fn poster(&self, name: &str, year: Option<u16>) -> Result<Option<String>> {
+        shikimori::poster(&self.http, name, year).await
     }
 
     /// Озвучки серии вместе с плеерами, в которых они есть.

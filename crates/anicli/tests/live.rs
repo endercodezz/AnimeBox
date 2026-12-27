@@ -68,3 +68,12 @@ live! {
     sameband: SameBand, "кагуя";
     anilib: AniLib, "naruto";
 }
+
+#[tokio::test]
+#[ignore = "ходит на настоящий сайт"]
+async fn large_poster() {
+    let client = Client::new(None).expect("клиент");
+    let poster = client.poster("Провожающая в последний путь Фрирен", None).await.expect("ответ Shikimori");
+    println!("{poster:?}");
+    assert!(poster.is_some());
+}

@@ -42,6 +42,16 @@ pub async fn discover(core: State<'_, Core>) -> Answer<Vec<FreshShelf>> {
 }
 
 #[tauri::command]
+pub async fn art(
+    core: State<'_, Core>,
+    title: String,
+    original: Option<String>,
+    year: Option<u16>,
+) -> Answer<Option<String>> {
+    Ok(core.art(&title, original.as_deref(), year).await)
+}
+
+#[tauri::command]
 pub async fn title(core: State<'_, Core>, id: String) -> Answer<TitlePage> {
     core.title(&id).await.map_err(text)
 }

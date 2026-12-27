@@ -5,7 +5,7 @@ import { useJobs } from '../jobs'
 import { clock, episodes, finished, isWaiting, listNames, nextEpisode, useLoad } from '../lib'
 import { watchLink } from '../links'
 import { showPlace } from '../presence'
-import { Button, Covered, Empty, Failure, Icon, Name, Select, Spinner, useToast } from '../ui'
+import { Button, Covered, Empty, Failure, Icon, LargePoster, Name, Select, Spinner, useToast } from '../ui'
 
 export function TitlePage() {
   const id = useParams().id!
@@ -90,7 +90,7 @@ function Details({ title, reload }: { title: Title; reload: () => void }) {
   ]
 
   return (
-    <Covered poster={title.poster} title={title.title}>
+    <Covered poster={<LargePoster src={title.poster} title={title.title} original={title.original} year={title.year} />}>
       <Name text={title.title} />
       <p className="muted">{[title.original, title.year, title.genres.slice(0, 3).join(', '), title.source].filter(Boolean).join(' / ')}</p>
       <p className="description">{title.description}</p>

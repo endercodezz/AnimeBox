@@ -187,6 +187,8 @@ export const api = {
     return call<SourceResult[]>('search', { query, found: new Channel<SourceResult>(each) })
   },
   discover: () => call<FreshShelf[]>('discover'),
+  /** Крупный постер. `null` — нашёлся только тот, что на сайте. */
+  art: (title: string, original: string | null, year: number | null) => call<string | null>('art', { title, original, year }),
   title: (id: string) => call<Title>('title', { id }),
   voices: (id: string, number: number) => call<Voice[]>('voices', { id, number }),
   play: (id: string, number: number, voice: string | null, quality: number | null, failed: string | null) =>

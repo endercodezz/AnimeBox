@@ -1,6 +1,6 @@
 import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import type { FreshShelf } from './api'
+import { api, type FreshShelf } from './api'
 import { titleLink } from './links'
 import { useDrop } from './liquid'
 
@@ -81,6 +81,32 @@ export function Poster({ src, title }: { src: string | null; title: string }) {
   return <img className="poster" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(src)} />
 }
 
+const arts = new Map<string, string>()
+
+/** Постер для больших мест. Сразу показывает тот, что с сайта, и меняет на крупный, когда он загрузится. */
+export function LargePoster({ src, title, original = null, year = null }: { src: string | null; title: string; original?: string | null; year?: number | null }) {
+  const key = `${title} ${year}`
+  const [, loaded] = useState('')
+  useEffect(() => {
+    if (arts.has(key)) return
+    let gone = false
+    api.art(title, original, year).then((url) => {
+      if (!url || gone) return
+      const image = new Image()
+      image.referrerPolicy = 'no-referrer'
+      image.onload = () => {
+        arts.set(key, url)
+        if (!gone) loaded(key)
+      }
+      image.src = url
+    }, () => {})
+    return () => {
+      gone = true
+    }
+  }, [key, title, original, year])
+  return <Poster src={arts.get(key) ?? src} title={title} />
+}
+
 /** Заголовок раздела: сколько всего и действия — в одной строке, чтобы не отнимать место у постеров. */
 export const Top = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => (
   <header className="top">
@@ -113,9 +139,9 @@ export const Card = ({ to, poster, title, play, children }: { to: string; poster
 )
 
 /** Страница тайтла: постер слева остаётся на месте, пока листают серии. */
-export const Covered = ({ poster, title, children }: { poster: string | null; title: string; children: ReactNode }) => (
+export const Covered = ({ poster, children }: { poster: ReactNode; children: ReactNode }) => (
   <div className="covered">
-    <Poster src={poster} title={title} />
+    {poster}
     <div className="title">{children}</div>
   </div>
 )

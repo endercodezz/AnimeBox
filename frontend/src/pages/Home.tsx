@@ -1,19 +1,23 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, message, savedPoster } from '../api'
 import { useJobs } from '../jobs'
 import { clock, episodes, nextEpisode, size, useLoad, watched } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
-import { Bar, FreshShelves, Icon, IconButton, Name, Poster, Shelf, Spinner, useToast } from '../ui'
+import { Bar, FreshShelves, Icon, IconButton, LargePoster, Name, Poster, Shelf, Spinner, useToast } from '../ui'
 import { SavedCard } from './Library'
 
 const NEW_SLIDES = 5
+/** Дальше третьего постера в стопке ничего не видно. */
+const DECK = 4
 
 type Slide = {
   key: string
   label: string
   title: string
   poster: string | null
+  original?: string | null
+  year?: number | null
   about: string
   text?: string | null
   progress?: number
@@ -74,6 +78,8 @@ export function HomePage() {
       label: item.episode === null ? fresh.data![0].name : `Вышла серия ${item.episode}`,
       title: item.title,
       poster: item.poster,
+      original: item.original,
+      year: item.year,
       about: [item.year, item.kind, fresh.data![0].source].filter(Boolean).join(', '),
       text: item.description,
       main: { to: titleLink(item.id), name: 'Открыть' },
@@ -143,6 +149,7 @@ function Hero({ slides, forget }: { slides: Slide[]; forget: (id: string) => voi
   const [held, setHeld] = useState(false)
   const index = Math.min(chosen, slides.length - 1)
   const slide = slides[index]
+  const go = useNavigate()
   return (
     <section className="hero" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
       <div key={slide.key} className="slide">
@@ -163,15 +170,37 @@ function Hero({ slides, forget }: { slides: Slide[]; forget: (id: string) => voi
           {slide.forget && <IconButton icon="close" label="Убрать с главной" onClick={() => forget(slide.forget!)} />}
         </div>
       </div>
-      <div className="slides" data-held={held}>
-        {slides.map((item, i) => (
-          <button key={item.key} type="button" aria-label={item.title} title={item.title} aria-current={i === index} onClick={() => setChosen(i)}>
-            <Poster src={item.poster} title={item.title} />
-            {/* Полоска и есть таймер: дошла до конца — показываем следующий. */}
-            {slides.length > 1 && <i onAnimationEnd={() => setChosen((index + 1) % slides.length)} />}
-          </button>
-        ))}
+      <div className="deck">
+        {slides.map((item, i) => {
+          // Выбранный лежит сверху, остальные по порядку выглядывают из-за него.
+          const place = (i - index + slides.length) % slides.length
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className="deck-card"
+              data-place={Math.min(place, DECK)}
+              style={{ zIndex: slides.length - place }}
+              tabIndex={-1}
+              aria-hidden
+              title={item.title}
+              onClick={() => (place ? setChosen(i) : go(item.all ?? item.main.to))}
+            >
+              <LargePoster src={item.poster} title={item.title} original={item.original} year={item.year} />
+            </button>
+          )
+        })}
       </div>
+      {slides.length > 1 && (
+        <div className="pager" data-held={held}>
+          {slides.map((item, i) => (
+            <button key={item.key} type="button" aria-label={item.title} title={item.title} aria-current={i === index} onClick={() => setChosen(i)}>
+              {/* Полоска и есть таймер: дошла до конца — показываем следующий. */}
+              <i onAnimationEnd={() => setChosen((index + 1) % slides.length)} />
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   )
 }

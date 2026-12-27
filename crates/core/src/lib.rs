@@ -40,6 +40,8 @@ pub use streams::{Playable, Voice};
 
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
 const TITLE_LIFETIME: Duration = Duration::from_secs(15 * 60);
+const ART_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
+const ART_TIMEOUT: Duration = Duration::from_secs(10);
 const PLAYERS_LIFETIME: Duration = Duration::from_secs(10 * 60);
 
 /// Где лежат данные приложения.
@@ -69,6 +71,7 @@ struct Inner {
     titles: Cache<Title>,
     players: Cache<Vec<Player>>,
     shelves: Cache<Vec<anicli::Shelf>>,
+    art: Cache<Option<String>>,
     failures: Mutex<HashMap<String, (u32, Instant)>>,
     queue: downloads::Queue,
     events: broadcast::Sender<Event>,
@@ -126,6 +129,7 @@ impl Core {
             titles: Cache::new(TITLE_LIFETIME),
             players: Cache::new(PLAYERS_LIFETIME),
             shelves: Cache::new(discover::LIFETIME),
+            art: Cache::new(ART_LIFETIME),
             failures: Mutex::default(),
             queue: downloads::Queue::default(),
             events: broadcast::channel(256).0,
@@ -243,6 +247,31 @@ impl Core {
             description: title.description,
             genres: title.genres,
         })
+    }
+
+    /// Крупный постер для главной и страницы аниме. `None` — показываем постер с сайта.
+    pub async fn art(&self, title: &str, original: Option<&str>, year: Option<u16>) -> Option<String> {
+        let key = format!("{title}\n{year:?}");
+        if let Some(art) = self.0.art.get(&key) {
+            return art;
+        }
+        for name in [Some(title), original].into_iter().flatten() {
+            match timeout(ART_TIMEOUT, self.client().poster(name, year)).await {
+                Ok(Ok(None)) => {}
+                Ok(Ok(art)) => {
+                    self.0.art.set(&key, &art);
+                    return art;
+                }
+                // Без сети ответ не запоминаем: постер появится, когда она вернётся.
+                Ok(Err(error)) => {
+                    tracing::debug!("крупный постер: {error}");
+                    return None;
+                }
+                Err(_) => return None,
+            }
+        }
+        self.0.art.set(&key, &None);
+        None
     }
 
     /// Тайтл с сайта. Заодно запоминаем название и постер: они нужны истории и библиотеке.

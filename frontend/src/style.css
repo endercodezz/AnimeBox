@@ -9,7 +9,7 @@
   --danger: #ff9d8f;
   --ink: #15161a;
   --side: clamp(28px, 4vw, 64px);
-  /* Постеры на сайтах мелкие, около 455 на 650: крупнее показывать нельзя, поплывут. */
+  /* Если крупного постера не нашлось, остаётся постер с сайта, около 455 на 650: больше показывать нельзя, поплывёт. */
   --cover: clamp(210px, 20vw, 360px);
   --display: 'Geologica Variable', 'Segoe UI', sans-serif;
   --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
@@ -148,7 +148,7 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .name { font: 750 clamp(44px, 5.6vw, 84px)/1 var(--display); letter-spacing: -0.04em; text-wrap: balance; overflow-wrap: break-word; }
 .name-long { font-size: clamp(34px, 3.9vw, 58px); line-height: 1.05; }
 .lead { max-width: 34em; font-size: 18px; color: var(--muted); }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(28px, 3.4vw, 64px); min-height: 400px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px clamp(28px, 3.4vw, 64px); min-height: 400px; }
 .hero .name { font-size: clamp(36px, 4.4vw, 80px); }
 .hero .name-long { font-size: clamp(30px, 3.1vw, 56px); }
 .slide { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
@@ -160,15 +160,25 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .label { padding: 6px 14px; border-radius: 16px; background: var(--fill); font-size: 14px; font-weight: 600; }
 .hero-text { max-width: 60ch; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .slide .row { margin-top: 2px; }
-.slides { --strip: clamp(26px, 4vw, 76px); display: flex; gap: clamp(6px, 0.7vw, 12px); height: calc(var(--cover) * 1.4); }
-.slides button { position: relative; width: var(--strip); overflow: hidden; border-radius: 22px; transition: width 0.7s var(--glide), border-radius 0.7s var(--glide); }
-.slides button[aria-current='true'] { width: var(--cover); border-radius: 30px; }
-/* Постер всегда во всю ширину карточки: полоска лишь открывает его середину, картинка не прыгает в размере. */
-.slides .poster { position: absolute; inset: 0 auto 0 50%; width: var(--cover); height: 100%; translate: -50%; border-radius: 0; filter: brightness(0.6); transition: filter 0.4s; }
-.slides button:is(:hover, [aria-current='true']) .poster { filter: none; }
-.slides i { display: none; position: absolute; inset: auto 18px 14px; height: 4px; border-radius: 2px; background: var(--text); }
-.slides [aria-current='true'] i { display: block; animation: wait 9s linear; }
-.slides[data-held='true'] i { animation-play-state: paused; }
+/* Стопка постеров: выбранный сверху, следующие целиком стоят за ним и выглядывают справа. */
+.deck { position: relative; width: calc(var(--cover) * 1.74); height: calc(var(--cover) * 1.4); }
+.deck-card { --shift: 0; --size: 1; --shade: 0; position: absolute; inset: 0 auto 0 0; width: var(--cover); padding: 0; border-radius: 30px; overflow: hidden; background: var(--fill); box-shadow: 0 18px 44px rgb(0 0 0 / 0.45); transform: translateX(calc(var(--cover) * var(--shift))) scale(var(--size)); transform-origin: right center; transition: transform 0.8s var(--glide), translate 0.35s var(--glide), opacity 0.5s; }
+.deck-card[data-place='1'] { --shift: 0.32; --size: 0.86; --shade: 0.3; }
+.deck-card[data-place='2'] { --shift: 0.56; --size: 0.73; --shade: 0.5; }
+.deck-card[data-place='3'] { --shift: 0.74; --size: 0.61; --shade: 0.66; }
+.deck-card[data-place='4'] { --shift: 0.74; --size: 0.5; opacity: 0; pointer-events: none; }
+.deck-card::after { content: ''; position: absolute; inset: 0; background: var(--base); opacity: var(--shade); transition: opacity 0.5s; }
+.deck-card:not([data-place='0']):hover { translate: 12px; }
+.deck-card:hover::after { opacity: 0; }
+.deck-card .poster { width: 100%; height: 100%; border-radius: 0; }
+.pager { grid-column: 2; display: flex; gap: 6px; width: var(--cover); }
+.pager button { flex: 1; padding: 10px 0; transition: flex 0.5s var(--glide); }
+.pager button::before, .pager i { content: ''; display: block; height: 4px; border-radius: 2px; background: var(--fill-more); transition: background 0.2s; }
+.pager button:hover::before { background: var(--muted); }
+.pager [aria-current='true'] { flex: 3; }
+.pager i { display: none; margin-top: -4px; background: var(--text); }
+.pager [aria-current='true'] i { display: block; animation: wait 9s linear; }
+.pager[data-held='true'] i { animation-play-state: paused; }
 @keyframes wait { from { clip-path: inset(0 100% 0 0 round 3px); } to { clip-path: inset(0 0 0 0 round 3px); } }
 .hero .bar { width: 100%; max-width: 420px; }
 .hero-empty { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-height: calc(100vh - 190px); }
@@ -295,8 +305,16 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .empty { display: grid; justify-items: start; align-content: center; gap: 16px; max-width: 620px; min-height: 56vh; }
 .toast { position: fixed; left: 50%; bottom: 112px; z-index: 30; translate: -50% 0; max-width: 80vw; padding: 14px 26px; border-radius: 26px; background: var(--text); color: var(--ink); font-weight: 550; box-shadow: 0 16px 44px rgb(0 0 0 / 0.5); animation: toast 0.6s var(--spring); }
 @keyframes toast { from { opacity: 0; transform: translateY(40px) scale(0.85); } }
-.new-version { position: fixed; right: var(--side); bottom: 112px; z-index: 20; display: grid; gap: 8px; width: min(380px, calc(100vw - var(--side) * 2)); padding: 22px 24px; border-radius: 30px; background: var(--panel); box-shadow: 0 22px 54px rgb(0 0 0 / 0.5); animation: toast 0.6s var(--spring); }
+.new-version { position: fixed; right: var(--side); bottom: 112px; z-index: 20; display: grid; gap: 8px; width: min(380px, calc(100vw - var(--side) * 2)); padding: 20px; border-radius: 30px; background: var(--text); color: var(--ink); box-shadow: 0 22px 60px rgb(0 0 0 / 0.6); animation: toast 0.6s var(--spring); }
+/* Светлая, как и короткие сообщения: на тёмных карточках тёмное окно терялось. */
+.new-version-top { display: flex; align-items: center; gap: 14px; }
+.new-version-top img { flex: none; border-radius: 16px; }
+.new-version .muted { color: #5a5c66; }
 .new-version .row { margin-top: 8px; }
+.new-version .button { background: rgb(21 22 26 / 0.09); }
+.new-version .button:hover { background: rgb(21 22 26 / 0.16); }
+.new-version .button-main, .new-version .button-main:hover:not(:disabled) { background: var(--ink); color: var(--text); box-shadow: none; }
+.new-version :focus-visible { outline-color: var(--ink); }
 .news { width: min(640px, calc(100vw - 56px)); max-height: calc(100vh - 80px); padding: 32px 0; border: 0; border-radius: 36px; background: var(--panel); color: inherit; box-shadow: 0 22px 54px rgb(0 0 0 / 0.5); animation: pop 0.5s var(--spring); }
 .news[open] { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
 .news::backdrop { background: rgb(21 22 26 / 0.72); }
@@ -417,5 +435,5 @@ input[type='range']:active::-webkit-slider-thumb { scale: 1.5; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; transition-duration: 0.01s !important; }
   .spinner { animation-duration: 3s !important; }
-  .slides i { animation: none !important; }
+  .pager i { animation: none !important; }
 }

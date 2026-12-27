@@ -51,6 +51,7 @@ fn main() -> anyhow::Result<()> {
         .invoke_handler(tauri::generate_handler![
             commands::search,
             commands::discover,
+            commands::art,
             commands::title,
             commands::voices,
             commands::play,

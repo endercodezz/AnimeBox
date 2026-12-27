@@ -4,7 +4,7 @@ import { api, message, savedPoster, type SavedTitle } from '../api'
 import { useJobs } from '../jobs'
 import { episodes, finished, matches, nextEpisode, plural, size, useLoad } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
-import { Bar, Button, Card, Covered, Empty, Failure, Icon, IconButton, Name, Select, Spinner, Top, useToast } from '../ui'
+import { Bar, Button, Card, Covered, Empty, Failure, Icon, IconButton, Name, Poster, Select, Spinner, Top, useToast } from '../ui'
 
 const orders = {
   recent: { name: 'Сначала новые', compare: () => 0 },
@@ -124,7 +124,7 @@ export function SavedTitlePage() {
     )
   const next = nextEpisode(title.episodes.filter((episode) => episode.available))
   return (
-    <Covered poster={savedPoster(title)} title={title.title}>
+    <Covered poster={<Poster src={savedPoster(title)} title={title.title} />}>
       <Name text={title.title} />
       <p className="muted">{[title.year, episodes(title.episodes.length), size(title.size)].filter(Boolean).join(' / ')}</p>
       <p className="description">{title.description}</p>

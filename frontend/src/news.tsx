@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, message } from './api'
 import { Button, Dialog, useToast } from './ui'
+import icon from '../../apps/desktop/icons/icon.png'
 import { releasesSince, updateNote, useUpdate, type Block, type Release } from './update'
 
 /** Версии, для которых нажали «Позже». До следующего запуска о них не напоминаем. */
@@ -28,10 +29,15 @@ export function NewVersion() {
   const download = run(() => api.checkUpdate(true))
   return (
     <aside className="new-version" aria-label="Новая версия">
-      <h2>Вышла новая версия</h2>
-      <p className="muted" role="status">
-        {state.kind === 'available' ? `AnimeBox ${version} можно скачать` : updateNote(state, automatic)}
-      </p>
+      <div className="new-version-top">
+        <img src={icon} alt="" width={56} height={56} />
+        <div>
+          <h2>Вышла новая версия</h2>
+          <p className="muted" role="status">
+            {state.kind === 'available' ? `AnimeBox ${version} можно скачать` : updateNote(state, automatic)}
+          </p>
+        </div>
+      </div>
       <div className="row">
         {state.kind === 'available' && <Button main onClick={download}>Обновить</Button>}
         {state.kind === 'failed' && <Button main onClick={download}>Ещё раз</Button>}
