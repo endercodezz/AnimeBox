@@ -284,8 +284,12 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .about-row:hover { background: var(--fill); }
 .about-row svg:last-child { color: var(--muted); }
 @media (max-width: 1360px) {
-  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stack:last-child { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; }
+  /* Слева загрузки и «Приложение», справа источники и «О программе»: так колонки почти равны и без дыр. */
+  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; }
+  .stack:first-child { grid-area: 1 / 1 / span 2; }
+  .stack:last-child { display: contents; }
+  .stack:last-child > :first-child { grid-area: 2 / 2 / span 2; }
+  .stack:last-child > :last-child { grid-area: 3 / 1; }
 }
 
 .empty { display: grid; justify-items: start; align-content: center; gap: 16px; max-width: 620px; min-height: 56vh; }
