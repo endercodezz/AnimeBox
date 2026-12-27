@@ -138,7 +138,11 @@ impl Room {
                     return None;
                 }
                 // Видео после перемотки у всех загружается разное время, поэтому потом начинаем вместе.
-                self.awaited = self.viewers.clone();
+                // Если серия ещё не у всех открылась, ждём и тех, кто её открывает.
+                if !self.playback.waiting {
+                    self.awaited.clear();
+                }
+                self.awaited.extend(&self.viewers);
                 self.waiting_since = now;
                 self.playback = Playback {
                     turn: turn + 1,
@@ -280,6 +284,19 @@ mod tests {
         room.apply(1, pause, 13.0);
         room.apply(1, FromMember::Seek { turn: 2, position: 30.0 }, 14.0);
         assert!(room.playback.paused && !room.playback.waiting, "на паузе ждать нечего");
+    }
+
+    #[test]
+    fn seek_does_not_forget_those_who_still_open_the_episode() {
+        let mut room = room(3);
+        open(&mut room, 1, 0, 1.0, 0.0);
+        room.apply(1, FromMember::Ready { turn: 1 }, 1.0);
+        room.apply(1, FromMember::Seek { turn: 1, position: 90.0 }, 2.0);
+        room.apply(1, FromMember::Ready { turn: 2 }, 3.0);
+        assert!(room.playback.waiting, "двое ещё открывают серию");
+        room.apply(2, FromMember::Ready { turn: 2 }, 4.0);
+        assert!(room.apply(3, FromMember::Ready { turn: 2 }, 5.0).is_some());
+        assert_eq!(room.playback.position_at(6.0), 91.0);
     }
 
     #[test]

@@ -81,8 +81,9 @@ export function WatchPage() {
 
   const list = info.data?.episodes ?? []
   const numbers = list.map((episode) => episode.number)
-  const next = numbers[numbers.indexOf(number) + 1]
-  const previous = numbers[numbers.indexOf(number) - 1]
+  // Самой серии в списке может не быть: сайт её убрал или открыт список скачанных.
+  const next = numbers.find((other) => other > number)
+  const previous = numbers.findLast((other) => other < number)
 
   const wake = useCallback(() => {
     setVisible(true)
