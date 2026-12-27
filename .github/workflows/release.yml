@@ -142,6 +142,16 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            !target/dist
+            !target/release/bundle
+          key: release-macos-${{ hashFiles('Cargo.lock') }}
+
       - uses: ./.github/actions/libmpv
 
       - name: Download ffmpeg
