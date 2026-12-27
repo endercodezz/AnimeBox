@@ -86,11 +86,17 @@ export function SearchPage() {
 function Results({ query }: { query: string }) {
   // Ответы в том порядке, в котором пришли: карточки, которые уже видно, не переезжают.
   const [early, setEarly] = useState<SourceResult[]>([])
+  const [busy, setBusy] = useState(true)
   const attempt = useRef(0)
   const { data, error, reload } = useLoad(() => {
     const mine = ++attempt.current
-    setEarly([])
-    return api.search(query, (result) => mine === attempt.current && setEarly((old) => [...old, result]))
+    setBusy(true)
+    // При повторе новый ответ встаёт на место прежнего.
+    const add = (result: SourceResult) => (old: SourceResult[]) =>
+      old.some(({ source }) => source === result.source) ? old.map((item) => (item.source === result.source ? result : item)) : [...old, result]
+    return api
+      .search(query, (result) => mine === attempt.current && setEarly(add(result)))
+      .finally(() => mine === attempt.current && setBusy(false))
   }, query)
   const answers = useMemo(() => {
     const late = data?.filter(({ source }) => !early.some((result) => result.source === source)) ?? []
@@ -98,14 +104,15 @@ function Results({ query }: { query: string }) {
   }, [data, early])
   const cards = useMemo(() => mergeResults(answers), [answers])
   if (error) return <Failure text={error} retry={reload} />
-  if (!data && !cards.length) return <Spinner text="Ищем на всех сайтах" />
-  const failed = data ? answers.filter((source) => source.error) : []
+  const searching = busy || !data
+  if (searching && !cards.length) return <Spinner text="Ищем на всех сайтах" />
+  const failed = searching ? [] : answers.filter((source) => source.error)
   return (
     <>
       {/* Строка есть всегда, чтобы карточки не прыгали, когда поиск закончится. */}
       {(cards.length > 0 || failed.length > 0) && (
         <p className="muted" role="status">
-          {!data ? 'Ищем на остальных сайтах…' : `Нашлось: ${cards.length}.`}
+          {searching ? 'Ищем на остальных сайтах…' : `Нашлось: ${cards.length}.`}
           {failed.length > 0 && (
             <>
               {' '}

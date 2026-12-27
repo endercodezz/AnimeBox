@@ -309,7 +309,7 @@ impl Rooms {
         }
     }
 
-    /// Новую серию открывать не будем: пусть остальные начинают без нас.
+    /// Серию лобби смотреть не будем: пусть остальные начинают без нас.
     pub fn skip(&self) {
         let state = self.lock();
         if let State { room: Some(room), loaded: None, .. } = &*state {

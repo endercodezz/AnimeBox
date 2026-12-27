@@ -116,6 +116,8 @@ pub fn stop(
     let hide = || {
         discord.stop();
         rooms.unload();
+        // Лобби могло ждать, пока у нас загрузится видео.
+        rooms.skip();
         player.hide()
     };
     session.next_turn(&core, hide).1.map_err(text)

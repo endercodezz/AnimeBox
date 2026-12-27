@@ -9,7 +9,8 @@ are regular files on your disk. The interface is in Russian.
 ## Features
 
 - **What's new** on the home screen: fresh episodes, the best of what is airing, and the new season.
-- **Search** across several sites at once. If one does not respond, the others still show results.
+- **Search** across several sites at once. Results appear as soon as the first site answers, and if one does not respond,
+  the others still show theirs.
 - **Voiceovers**: a list of those available for each episode. AnimeBox remembers the one you watched with.
 - **Player** for HEVC and MKV that resumes where you stopped, starts the next episode, and skips openings when the site
   provides their timing. Quality, audio track, subtitles and speed can be changed while watching.
@@ -44,10 +45,10 @@ Packages are on the [releases page](https://github.com/endercodezz/AnimeBox/rele
 | Windows 10 and 11 | `…-Windows-x64-setup.exe` installer, or `…-Windows-x64.zip` without installation |
 | Linux, Steam Deck | `…-Linux-x64.AppImage`: allow it to run in the file properties, then open it |
 | NixOS | `nix run github:endercodezz/AnimeBox/nix`, see [docs/NIXOS.md](docs/NIXOS.md) (in Russian) |
-| macOS 12 or later, Apple Silicon | `…-macOS-arm64.dmg`: drag AnimeBox to Applications |
+| macOS 13.3 or later, Apple Silicon | `…-macOS-arm64.dmg`: drag AnimeBox to Applications |
 
 After that AnimeBox updates itself: it downloads a new version in the background and installs it when you close the
-program. You can turn this off in **Настройки → Приложение** (Settings → App).
+program. You can turn this off in **Настройки → Приложение** (Settings → App). On NixOS the system updates it instead.
 
 Windows may show a SmartScreen warning because the packages have no certificate. Files can be checked against
 `SHA256SUMS.txt`.
@@ -97,7 +98,11 @@ You need [Rust](https://rustup.rs), Node.js 24, ffmpeg in `PATH`, and libmpv:
 
 - **Windows:** extract `mpv-dev-lgpl-x86_64` from [mpv-winbuild](https://github.com/zhongfly/mpv-winbuild/releases) and
   set `LIBMPV_DIR` to that folder;
-- **Ubuntu 24.04:** `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev`.
+- **Ubuntu 24.04:** `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev`;
+- **macOS, Apple Silicon:** see [docs/RELEASING.md](docs/RELEASING.md#локальная-сборка) (in Russian) for where to get ffmpeg
+  and libmpv and how to build the package.
+
+To run a development build on Windows or Linux:
 
 ```bash
 git clone https://github.com/endercodezz/AnimeBox.git
