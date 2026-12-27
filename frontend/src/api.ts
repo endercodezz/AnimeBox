@@ -27,6 +27,8 @@ export type ListedTitle = {
   poster: string | null
   year: number | null
   list: List
+  /** От 0 до 100. */
+  score: number | null
   watched: number
   total: number | null
 }
@@ -40,6 +42,7 @@ export type Title = {
   description: string
   genres: string[]
   list: List | null
+  score: number | null
   episodes: Episode[]
 }
 export type Voice = { name: string; subtitles: boolean }
@@ -211,6 +214,7 @@ export const api = {
   history: () => call<HistoryItem[]>('history'),
   forget: (id: string) => call<void>('forget', { id }),
   lists: () => call<ListedTitle[]>('lists'),
+  setScore: (id: string, score: number | null) => call<void>('set_score', { id, score }),
   setList: (id: string, list: List | null) => call<void>('set_list', { id, list }),
   markWatched: (id: string, numbers: number[], watched: boolean) => call<void>('mark_watched', { id, numbers, watched }),
   settings: () => call<Settings>('settings'),

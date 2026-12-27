@@ -144,7 +144,7 @@ export const Top = ({ title, note, children }: { title: string; note?: ReactNode
 )
 
 /** Карточка аниме. С `play` серию можно включить сразу, не открывая страницу. */
-export const Card = ({ to, poster, title, play, children }: { to: string; poster: string | null; title: string; play?: { to: string; label: string }; children?: ReactNode }) => (
+export const Card = ({ to, poster, title, play, corner, children }: { to: string; poster: string | null; title: string; play?: { to: string; label: string }; corner?: ReactNode; children?: ReactNode }) => (
   <article className="card">
     <div className="card-art">
       <Link to={to} tabIndex={-1} aria-hidden>
@@ -155,6 +155,7 @@ export const Card = ({ to, poster, title, play, children }: { to: string; poster
           <Icon name="play" />
         </Link>
       )}
+      {corner}
     </div>
     <Link to={to}>
       <h3>{title}</h3>
@@ -407,7 +408,7 @@ export const FreshShelves = ({ shelves }: { shelves: FreshShelf[] }) =>
   ))
 
 /** Окно поверх страницы. Закрывается кнопкой, Esc или щелчком мимо. */
-export function Dialog({ title, close, actions, children }: { title: string; close: () => void; actions?: ReactNode; children: ReactNode }) {
+export function Dialog({ title, close, actions, small, children }: { title: string; close: () => void; actions?: ReactNode; small?: boolean; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -418,10 +419,10 @@ export function Dialog({ title, close, actions, children }: { title: string; clo
     return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
   }
   return (
-    <dialog ref={dialog} className="news" aria-labelledby={id} onClose={close} onPointerDown={(event) => event.target === dialog.current && outside(event) && dialog.current.close()}>
+    <dialog ref={dialog} className="news" data-small={small} aria-labelledby={id} onClose={close} onPointerDown={(event) => event.target === dialog.current && outside(event) && dialog.current.close()}>
       <h1 id={id}>{title}</h1>
       {/* Окно отдаёт фокус тексту: его сразу можно листать стрелками. */}
-      <div className="news-text" tabIndex={0}>
+      <div className="news-text" tabIndex={small ? undefined : 0}>
         {children}
       </div>
       <div className="row">

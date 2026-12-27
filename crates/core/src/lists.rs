@@ -1,4 +1,4 @@
-//! Списки аниме и отметки о просмотренных сериях. Со скачанными файлами не связаны.
+//! Списки аниме, оценки и отметки о просмотренных сериях. Со скачанными файлами не связаны.
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -43,6 +43,8 @@ pub struct ListedTitle {
     pub poster: Option<String>,
     pub year: Option<u16>,
     pub list: List,
+    /// От 0 до 100.
+    pub score: Option<u8>,
     pub watched: u32,
     /// Сколько серий было на сайте, когда тайтл открывали в последний раз.
     pub total: Option<u32>,
@@ -60,6 +62,12 @@ impl Core {
         self.0.store.set_list(id, list)
     }
 
+    /// Ставит оценку от 0 до 100 или убирает её (`None`).
+    pub fn set_score(&self, id: &str, score: Option<u8>) -> Result<()> {
+        parse_id(id)?;
+        self.0.store.set_score(id, score.map(|score| score.min(100)))
+    }
+
     /// Отмечает серии просмотренными или снимает отметку вместе с местом остановки.
     pub fn mark_watched(&self, id: &str, numbers: &[f64], watched: bool) -> Result<()> {
         self.0.store.mark_watched(id, numbers, watched)
@@ -75,12 +83,51 @@ impl Store {
         Ok(name.and_then(|name| List::from_name(&name)))
     }
 
+    pub fn score_of(&self, id: &str) -> Result<Option<u8>> {
+        let score = self
+            .connection()
+            .query_row("SELECT score FROM score WHERE title_id = ?1", [id], |row| row.get(0))
+            .optional()?;
+        Ok(score)
+    }
+
+    /// Аниме без списка вместе с оценкой попадает в список, иначе оценку негде было бы увидеть:
+    /// начатое — в «Смотрю», остальное — в «Просмотрено», ведь его смотрели не здесь.
+    fn set_score(&self, id: &str, score: Option<u8>) -> Result<()> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction()?;
+        if let Some(score) = score {
+            transaction.execute(
+                "INSERT INTO score (title_id, score) VALUES (?1, ?2)
+                 ON CONFLICT DO UPDATE SET score = excluded.score",
+                params![id, score],
+            )?;
+            let (watched, total): (u32, Option<u32>) = transaction.query_row(
+                "SELECT (SELECT COUNT(*) FROM history WHERE title_id = ?1 AND watched = 1), NULLIF(episodes, 0)
+                 FROM title WHERE id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            let started = watched > 0 && total.is_none_or(|total| watched < total);
+            let list = if started { List::Watching } else { List::Completed };
+            transaction.execute(
+                "INSERT INTO listed (title_id, list, updated) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
+                params![id, list.name(), now()],
+            )?;
+        } else {
+            transaction.execute("DELETE FROM score WHERE title_id = ?1", [id])?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     fn lists(&self) -> Result<Vec<ListedTitle>> {
         let connection = self.connection();
         let mut query = connection.prepare(
             "SELECT t.id, t.title, t.poster, t.year, l.list, t.episodes,
-                    (SELECT COUNT(*) FROM history h WHERE h.title_id = t.id AND h.watched = 1)
-             FROM listed l JOIN title t ON t.id = l.title_id ORDER BY l.updated DESC, t.title",
+                    (SELECT COUNT(*) FROM history h WHERE h.title_id = t.id AND h.watched = 1), s.score
+             FROM listed l JOIN title t ON t.id = l.title_id LEFT JOIN score s ON s.title_id = t.id
+             ORDER BY l.updated DESC, t.title",
         )?;
         let rows = query.query_map([], |row| {
             Ok(ListedTitle {
@@ -91,6 +138,7 @@ impl Store {
                 list: List::from_name(&row.get::<_, String>(4)?).unwrap_or(List::Watching),
                 total: row.get(5)?,
                 watched: row.get(6)?,
+                score: row.get(7)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -146,6 +194,31 @@ mod tests {
         assert_eq!(store.lists().unwrap().len(), 1);
         store.set_list("a:1", None).unwrap();
         assert!(store.lists().unwrap().is_empty());
+    }
+
+    #[test]
+    fn score_puts_a_title_into_a_list_and_outlives_it() {
+        let store = store();
+        assert_eq!(store.score_of("a:1").unwrap(), None);
+        store.set_score("a:1", Some(0)).unwrap();
+        assert_eq!(store.score_of("a:1").unwrap(), Some(0));
+        assert_eq!(store.list_of("a:1").unwrap(), Some(List::Completed));
+
+        // Список выбрал человек: новая оценка его не меняет.
+        store.set_list("a:1", Some(List::Paused)).unwrap();
+        store.set_score("a:1", Some(87)).unwrap();
+        let listed = store.lists().unwrap().remove(0);
+        assert_eq!((listed.list, listed.score), (List::Paused, Some(87)));
+
+        store.set_list("a:1", None).unwrap();
+        assert_eq!(store.score_of("a:1").unwrap(), Some(87));
+        store.set_score("a:1", None).unwrap();
+        assert_eq!((store.score_of("a:1").unwrap(), store.list_of("a:1").unwrap()), (None, None));
+
+        store.mark_watched("a:1", &[1.0], true).unwrap();
+        store.set_score("a:1", Some(60)).unwrap();
+        assert_eq!(store.list_of("a:1").unwrap(), Some(List::Watching));
+        assert!(store.set_score("a:404", Some(60)).is_err());
     }
 
     #[test]

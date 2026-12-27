@@ -28,7 +28,7 @@ is in Russian.
   provides their timing. Quality, audio track, subtitles and speed can be changed while watching.
 - Downloads of one episode or a whole season. Pause them or close the app, and they will continue later.
 - Library with posters, descriptions and watched marks. It works offline.
-- Lists: watching, planned, completed, paused and dropped.
+- Lists: watching, planned, completed, paused and dropped, with your own scores from 0 to 100.
 - Compression of downloaded episodes for Steam Deck.
 - Watching together with shared pause, seeking and chat. It needs [your own server](docs/SERVER.md) (guide in Russian):
   one person sets it up and gives the others an `.animebox` file and a password.

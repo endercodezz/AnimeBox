@@ -74,6 +74,7 @@ fn main() -> anyhow::Result<()> {
             commands::forget,
             commands::lists,
             commands::set_list,
+            commands::set_score,
             commands::mark_watched,
             commands::settings,
             commands::save_settings,

@@ -246,6 +246,10 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .card:active .poster { scale: 0.97; }
 .card-art { position: relative; }
 .card-art > .card-play { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--text); color: var(--ink); box-shadow: 0 6px 18px rgb(0 0 0 / calc(0.45 * var(--shadow))); transition: scale 0.5s var(--spring), background 0.2s; }
+.card-score { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; min-width: 46px; height: 38px; padding: 0 12px; border-radius: 19px; background: var(--text); color: var(--ink); font: 700 17px/1 var(--display); box-shadow: 0 6px 18px rgb(0 0 0 / calc(0.45 * var(--shadow))); transition: opacity 0.2s, background 0.2s; }
+.card-score:hover { background: var(--text-more); }
+.card-score[data-empty='true'] { padding: 0; min-width: 38px; }
+.card:not(:hover) .card-score[data-empty='true']:not([data-shown='true'], :focus-visible) { opacity: 0; }
 .card-art > .card-play:hover { scale: 1.14; background: var(--text-more); }
 .card .bar { margin-top: 4px; }
 .sources { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--muted); }
@@ -348,6 +352,14 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .new-version :focus-visible { outline-color: var(--ink); }
 .news { width: min(640px, calc(100vw - 56px)); max-height: calc(100vh - 80px); padding: 32px 0; border: 0; border-radius: 36px; background: var(--panel); color: inherit; box-shadow: 0 22px 54px rgb(0 0 0 / calc(0.5 * var(--shadow))); animation: pop 0.5s var(--spring); }
 .news[open] { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+.news[data-small='true'] { width: min(460px, calc(100vw - 56px)); }
+.rate-score { font: 750 88px/1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+input[type='range'].rate { width: 100%; height: 40px; }
+input[type='range'].rate::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--text) var(--played), var(--fill-more) var(--played)); }
+input[type='range'].rate::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -9px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 5px var(--panel); }
+input[type='range'].rate:is(:hover, :active)::-webkit-slider-thumb { scale: 1.12; }
+input[type='range'].rate:focus-visible { outline: 0; }
+input[type='range'].rate:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--text); outline-offset: 5px; }
 .news::backdrop { background: rgb(21 22 26 / 0.72); }
 .news h1, .news > .row { flex: none; margin: 0 32px; }
 /* Колесо над окном не листает страницу под ним. */
