@@ -60,10 +60,8 @@
 
 ## Только идеи
 
-Кода этих проектов в AnimeBox нет.
+Кода этого проекта в AnimeBox нет.
 
 | Проект | Лицензия | Что взяли |
 |---|---|---|
 | [ani-cli-ru](https://github.com/vypivshiy/ani-cli-ru), vypivshiy | GPL-3.0 | Путь «поиск → серия → озвучка → просмотр» |
-| [HakuNeko](https://github.com/manga-download/hakuneko) | Unlicense | Устройство источников и очереди загрузок |
-| [Sonarr](https://github.com/Sonarr/Sonarr) | GPL-3.0 | Надёжная очередь, проверка файлов до импорта, осторожная сверка библиотеки |

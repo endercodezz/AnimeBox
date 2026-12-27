@@ -121,8 +121,8 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
       <h1>AnimeBox</h1>
       <p class="nick">Windows, Linux и macOS</p>
     </div>
-    <p class="bio">Найти аниме, выбрать озвучку и смотреть: сразу, в дороге без интернета или одновременно с друзьями.</p>
-    <a class="btn go" href="https://github.com/endercodezz/AnimeBox/releases">Скачать</a>
+    <p class="bio">Поиск аниме с русской озвучкой, просмотр и загрузка серий. Можно смотреть без интернета и вместе с друзьями.</p>
+    <a class="btn go" href="https://github.com/endercodezz/AnimeBox/releases/latest">Скачать</a>
     <ul class="links">
       <li><a href="https://github.com/endercodezz/AnimeBox">Исходный код на GitHub</a></li>
       <li><a href="https://enderlit.com/ru/">Другие проекты enderlit</a></li>
@@ -134,8 +134,8 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
       <div class="box">
         <p class="file">AnimeBox / README.md</p>
         <div class="text">
-          <p>Обычное приложение, а не вкладка браузера. Аккаунт не нужен, облака нет: скачанные серии лежат на вашем диске простыми файлами.</p>
-          <p>Лучше всего оно в поездке: дома скачали сезон на ноутбук или Steam Deck и смотрите там, где нет связи.</p>
+          <p>AnimeBox ищет аниме по нескольким сайтам, показывает доступные озвучки, играет серии и скачивает их на диск. Аккаунт не нужен.</p>
+          <p>Скачанное можно смотреть без интернета, например в поездке с ноутбуком или Steam Deck.</p>
         </div>
       </div>
     </section>
@@ -145,7 +145,7 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
       <div class="box together">
         <img class="shot" src="together.webp" alt="Раздел «Вместе»: список лобби на сервере, кто в них и что смотрит" width="860" height="516">
         <div class="text">
-          <p>Кто-то нажал на паузу или перемотал — то же самое произошло у всех. Рядом чат. Видео каждый берёт со своего интернета.</p>
+          <p>Пауза, перемотка и смена серии срабатывают у всех сразу. Рядом есть чат. Видео каждый загружает сам, через сервер оно не идёт.</p>
           <ol>
             <li>Возьмите у владельца сервера файл <code>.animebox</code> и пароль к нему. Они одни на всю компанию.</li>
             <li>В приложении откройте «Вместе», выберите этот файл и введите пароль.</li>
@@ -170,15 +170,15 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
     <section id="install">
       <h2>Установка</h2>
       <div class="box text">
-        <p>Файлы лежат в <a href="https://github.com/endercodezz/AnimeBox/releases">выпусках на GitHub</a>.</p>
-        <p class="muted">Дальше AnimeBox обновляется сам.</p>
+        <p>Скачайте файл для своей системы из <a href="https://github.com/endercodezz/AnimeBox/releases/latest">последнего выпуска на GitHub</a>.</p>
+        <p class="muted">Новые версии AnimeBox скачивает и ставит сам.</p>
       </div>
     </section>
 
     <section id="server">
       <h2>Свой сервер</h2>
       <div class="box text">
-        <p>Поставить его может кто угодно, нужен только Docker. При первом запуске сервер создаст файл <code>.animebox</code> для друзей и напишет пароль к нему в журнал:</p>
+        <p>Для него нужен Docker. При первом запуске сервер создаст файл <code>.animebox</code> для друзей и напишет пароль к нему в журнал:</p>
         <pre><code>docker run -d --name animebox --restart unless-stopped \
   -p 7733:7733 -v animebox:/data \
   ghcr.io/endercodezz/animebox-server --address 203.0.113.5</code></pre>
@@ -188,7 +188,7 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
   </main>
 </div>
 
-<footer><div><span>© 2026 enderlit</span><span>AnimeBox не хранит видео и не раздаёт его</span></div></footer>
+<footer><div><span>© 2026 <a href="https://github.com/endercodezz">enderlit</a>, лицензия <a href="https://github.com/endercodezz/AnimeBox/blob/main/LICENSE">MIT</a></span><span>AnimeBox не хранит и не раздаёт видео</span></div></footer>
 
 <script>
 document.getElementById('theme').addEventListener('click', () => {
