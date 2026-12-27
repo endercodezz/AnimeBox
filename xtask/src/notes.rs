@@ -16,7 +16,8 @@ pub fn run() -> Result<String> {
          | Система | Файл |\n|---|---|\n\
          | Windows 10/11 x64 | `AnimeBox-{version}-Windows-x64-setup.exe` |\n\
          | Windows без установки | `AnimeBox-{version}-Windows-x64.zip` |\n\
-         | Linux x64 и Steam Deck | `AnimeBox-{version}-Linux-x64.AppImage` |\n\n\
+         | Linux x64 и Steam Deck | `AnimeBox-{version}-Linux-x64.AppImage` |\n\
+         | macOS 13.3 и новее, Apple Silicon | `AnimeBox-{version}-macOS-arm64.dmg` |\n\n\
          Проверка файлов: `sha256sum -c SHA256SUMS.txt --ignore-missing`.\n"
     ))
 }
