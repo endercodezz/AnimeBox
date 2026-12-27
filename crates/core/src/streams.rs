@@ -40,6 +40,24 @@ pub struct Playable {
     pub ending: Option<Segment>,
 }
 
+impl Playable {
+    /// Готовый файл: выбирать качество и плеер не из чего.
+    pub fn ready(url: String, local: bool, voice: String, quality: u32, position: f64) -> Self {
+        Self {
+            url,
+            headers: Vec::new(),
+            local,
+            voice,
+            host: String::new(),
+            quality,
+            qualities: vec![quality],
+            position,
+            opening: None,
+            ending: None,
+        }
+    }
+}
+
 pub struct Stream {
     pub video: Video,
     pub player: Player,
@@ -65,23 +83,10 @@ impl Core {
         voice: Option<&str>,
         quality: Option<u32>,
     ) -> Result<Playable> {
-        let position = self.0.store.positions(id)?.into_iter().find(|saved| saved.number == number);
-        // Досмотренную серию начинаем сначала.
-        let position =
-            position.map(|p| (p.position, p.duration)).filter(|(p, d)| p / d < 0.95).map_or(0.0, |(p, _)| p);
-
+        let position = self.place(id, number)?;
         let file = self.0.store.file_details(id, number)?.filter(|(path, ..)| path.is_file());
-        let local = |(path, voice, quality): (PathBuf, String, u32)| Playable {
-            url: path.to_string_lossy().into_owned(),
-            headers: Vec::new(),
-            local: true,
-            voice,
-            host: String::new(),
-            quality,
-            qualities: vec![quality],
-            position,
-            opening: None,
-            ending: None,
+        let local = |(path, voice, quality): (PathBuf, String, u32)| {
+            Playable::ready(path.to_string_lossy().into_owned(), true, voice, quality, position)
         };
         let (file, other) = match file {
             Some(file) if voice.is_none_or(|voice| voice_key(voice) == voice_key(&file.1)) => {
@@ -112,6 +117,12 @@ impl Core {
             opening: stream.player.opening,
             ending: stream.player.ending,
         })
+    }
+
+    /// Где остановились. Досмотренную серию начинаем сначала.
+    pub fn place(&self, id: &str, number: f64) -> Result<f64> {
+        let saved = self.0.store.positions(id)?.into_iter().find(|saved| saved.number == number);
+        Ok(saved.filter(|saved| saved.position / saved.duration < 0.95).map_or(0.0, |saved| saved.position))
     }
 
     /// Плеер дал ссылку, но видео не открылось: в следующий раз пробуем другой.

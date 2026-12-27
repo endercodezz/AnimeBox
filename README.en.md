@@ -30,7 +30,8 @@ is in Russian.
 - Library with posters, descriptions and watched marks. It works offline.
 - Lists: watching, planned, completed, paused and dropped.
 - Compression of downloaded episodes for Steam Deck.
-- Watching together with shared pause, seeking and chat. It needs [your own server](docs/SERVER.md) (guide in Russian):
+- Watching together with shared pause, seeking and chat. On the same Wi-Fi it works without internet: the downloaded
+  episode plays from your computer. For friends far away you need [your own server](docs/SERVER.md) (guide in Russian):
   one person sets it up and gives the others an `.animebox` file and a password.
 - Discord status with the title, episode and voiceover. It is off by default, and the title can be hidden.
 

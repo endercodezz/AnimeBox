@@ -148,6 +148,13 @@ export type RoomView = {
   online: boolean
 }
 export type Lobby = { code: string; title: string; people: string[]; media: RoomView['playback']['media'] }
+/** Кто мы в лобби рядом. */
+export type Role = 'host' | 'guest'
+/** `online` — есть ли Wi-Fi или кабель. */
+export type Nearby = { online: boolean; lobbies: { id: string; name: string }[] }
+/** Аниме, которое смотрят рядом. */
+export type Shared = { title: string; poster: string | null; poster_file: string | null; episodes: Episode[] }
+export type Knock = { kind: 'here'; id: number; name: string } | { kind: 'gone'; id: number }
 export type RoomEvent =
   | { kind: 'state'; view: RoomView }
   | { kind: 'chat'; from: number; name: string; text: string }
@@ -226,6 +233,15 @@ export const api = {
   lobbies: () => call<{ address: string; lobbies: Lobby[] }>('lobbies'),
   joinRoom: (name: string, code: string | null, title: string) => call<RoomView>('join_room', { name, code, title }),
   gather: () => call<boolean>('gather'),
+  /** `sweep` — искать старательнее, но дольше шуметь в сети. */
+  nearby: (sweep: boolean) => call<Nearby>('nearby', { sweep }),
+  nearbyRole: () => call<Role | null>('nearby_role'),
+  hostNearby: (name: string) => call<RoomView>('host_nearby', { name }),
+  /** Ждёт решения хозяина. `null` — передумали. */
+  enterNearby: (id: string, name: string) => call<RoomView | null>('enter_nearby', { id, name }),
+  cancelNearby: () => call<void>('cancel_nearby'),
+  answerKnock: (id: number, allow: boolean) => call<void>('answer_knock', { id, allow }),
+  shared: (id: string) => call<Shared>('shared', { id }),
   leaveRoom: () => call<void>('leave_room'),
   skipMedia: () => call<void>('skip_media'),
   say: (text: string) => call<void>('say', { text }),
@@ -259,6 +275,12 @@ function listen<T>(name: string, handler: (payload: T) => void): () => void {
 
 export const onCore = (handler: (event: CoreEvent) => void) => listen('core', handler)
 export const onRoom = (handler: (event: RoomEvent) => void) => listen('room', handler)
+export function onKnock(handler: (event: Knock) => void): () => void {
+  if (inApp) return listen('knock', handler)
+  const show = (event: globalThis.Event) => handler((event as CustomEvent<Knock>).detail)
+  window.addEventListener('fake-knock', show)
+  return () => window.removeEventListener('fake-knock', show)
+}
 export const onPass = (handler: (event: PassEvent) => void) => listen('pass', handler)
 export const onUpdate = (handler: (state: UpdateState) => void) => listen('update', handler)
 export function onPlayer(handler: (event: PlayerEvent) => void): () => void {
@@ -295,6 +317,6 @@ export function fileUrl(file: string): string {
 }
 
 /** Постер скачанного тайтла берём с диска: так библиотека не меняется без интернета. */
-export const savedPoster = (title: SavedTitle): string | null => (title.poster_file && inApp ? fileUrl(title.poster_file) : title.poster)
+export const savedPoster = (title: Pick<SavedTitle, 'poster' | 'poster_file'>): string | null => (title.poster_file && inApp ? fileUrl(title.poster_file) : title.poster)
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

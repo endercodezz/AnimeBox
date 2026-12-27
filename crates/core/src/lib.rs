@@ -12,6 +12,7 @@ mod hls;
 mod import;
 mod library;
 mod lists;
+mod nearby;
 mod settings;
 mod store;
 mod streams;

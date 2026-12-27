@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['apps/desktop/**', 'crates/server/**', 'crates/together/**', 'xtask/**', 'Cargo.lock', '.github/workflows/release.yml', '.github/actions/**']
+    paths: ['apps/desktop/**', 'crates/lan/**', 'crates/server/**', 'crates/together/**', 'xtask/**', 'Cargo.lock', '.github/workflows/release.yml', '.github/actions/**']
     tags: ['v*']
 
 permissions:

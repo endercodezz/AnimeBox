@@ -9,6 +9,8 @@ pub enum Error {
     UnknownTitle,
     #[error("такой серии нет")]
     NoEpisode,
+    #[error("эта серия не скачана, а рядом можно включить только скачанные")]
+    NotSaved,
     #[error("озвучки «{0}» у этой серии нет")]
     NoVoice(String),
     #[error("ни один плеер не отдал видео: {0}")]

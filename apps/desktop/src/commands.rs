@@ -14,6 +14,7 @@ use tokio::io::AsyncReadExt;
 
 use crate::{
     discord::{Discord, Place, Watching},
+    lan::{Lan, Nearby, Role, Shared},
     player::{Media, Player},
     session::Session,
     update::{self, Updates},
@@ -71,6 +72,7 @@ pub async fn play(
     session: State<'_, Session>,
     discord: State<'_, Discord>,
     rooms: State<'_, Rooms>,
+    lan: State<'_, Lan>,
     id: String,
     number: f64,
     voice: Option<String>,
@@ -86,7 +88,14 @@ pub async fn play(
     if let Some(host) = failed.filter(|host| !host.is_empty()) {
         core.report_failure(&host);
     }
-    let mut found = core.play(&id, number, voice.as_deref(), quality).await.map_err(text)?;
+    let near = lan.play(&core, &id, number).await;
+    // Рядом у серии одна озвучка — та, что скачал хозяин.
+    let voice = voice.filter(|_| near.is_none());
+    let nearby = near.is_some();
+    let mut found = match near {
+        Some(found) => found?,
+        None => core.play(&id, number, voice.as_deref(), quality).await.map_err(text)?,
+    };
     let settings = core.settings().map_err(text)?;
     let mut media = Media {
         url: found.url.clone(),
@@ -94,7 +103,7 @@ pub async fn play(
         start: found.position,
         paused: false,
         // Другие виды прокси mpv не поддерживает.
-        proxy: settings.proxy.filter(|proxy| !found.local && proxy.starts_with("http://")),
+        proxy: settings.proxy.filter(|proxy| !found.local && !nearby && proxy.starts_with("http://")),
     };
     let (title, poster) = core.title_name(&id).map_err(text)?.unwrap_or_default();
     let shared = together::Media { id: id.clone(), number, voice: found.voice.clone(), title: title.clone() };
@@ -338,10 +347,71 @@ pub async fn join_room(
 ) -> Answer<View> {
     let settings = core.settings().map_err(text)?;
     let pass = Pass::parse(&settings.room_pass).map_err(text)?;
-    if settings.room_name != name {
-        core.save_settings(Settings { room_name: name.clone(), ..settings }).map_err(text)?;
-    }
+    remember_name(&core, &name)?;
     rooms.join(&pass, &name, code.as_deref(), &title).await.map_err(text)
+}
+
+fn remember_name(core: &Core, name: &str) -> Answer<()> {
+    let settings = core.settings().map_err(text)?;
+    if settings.room_name != name {
+        core.save_settings(Settings { room_name: name.to_owned(), ..settings }).map_err(text)?;
+    }
+    Ok(())
+}
+
+/// Лобби в этой же сети. `sweep` — искать старательнее.
+#[tauri::command]
+pub async fn nearby(lan: State<'_, Lan>, sweep: bool) -> Answer<Nearby> {
+    Ok(lan.search(sweep).await)
+}
+
+/// Кто мы в лобби рядом. `None` — лобби нет или оно на сервере.
+#[tauri::command]
+pub fn nearby_role(lan: State<'_, Lan>) -> Option<Role> {
+    lan.role()
+}
+
+/// Создаёт лобби для тех, кто рядом.
+#[tauri::command]
+pub async fn host_nearby(
+    app: AppHandle,
+    core: State<'_, Core>,
+    rooms: State<'_, Rooms>,
+    lan: State<'_, Lan>,
+    name: String,
+) -> Answer<View> {
+    remember_name(&core, &name)?;
+    lan.host(app, &core, &rooms, &name).await
+}
+
+/// Просится в лобби рядом и ждёт решения хозяина. `None` — передумали.
+#[tauri::command]
+pub async fn enter_nearby(
+    core: State<'_, Core>,
+    rooms: State<'_, Rooms>,
+    lan: State<'_, Lan>,
+    id: String,
+    name: String,
+) -> Answer<Option<View>> {
+    remember_name(&core, &name)?;
+    lan.enter(&rooms, &id, &name).await
+}
+
+#[tauri::command]
+pub fn cancel_nearby(lan: State<'_, Lan>) {
+    lan.cancel();
+}
+
+/// Хозяин решает, впустить ли гостя.
+#[tauri::command]
+pub fn answer_knock(lan: State<'_, Lan>, id: u64, allow: bool) {
+    lan.answer(id, allow);
+}
+
+/// Аниме, которое смотрят рядом: у хозяина — из библиотеки, у гостя — от хозяина.
+#[tauri::command]
+pub async fn shared(core: State<'_, Core>, lan: State<'_, Lan>, id: String) -> Answer<Shared> {
+    lan.shared(&core, &id).await
 }
 
 /// Содержимое выбранного файла `.animebox`.
@@ -367,9 +437,15 @@ pub async fn read_pass(file: &Path) -> Answer<String> {
 }
 
 #[tauri::command]
-pub fn leave_room(rooms: State<'_, Rooms>, discord: State<'_, Discord>) {
+pub async fn leave_room(
+    rooms: State<'_, Rooms>,
+    discord: State<'_, Discord>,
+    lan: State<'_, Lan>,
+) -> Answer<()> {
     rooms.leave();
     discord.company(0);
+    lan.close().await;
+    Ok(())
 }
 
 /// Лобби включило другую серию, а мы её не открываем: выбираем аниме.

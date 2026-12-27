@@ -3,6 +3,7 @@
 mod commands;
 mod discord;
 mod drop;
+mod lan;
 #[cfg(target_os = "macos")]
 mod menu;
 mod output;
@@ -17,6 +18,7 @@ use animebox_core::{Core, LOG_FILE, Paths};
 use animebox_together::Rooms;
 use anyhow::Context;
 use discord::Discord;
+use lan::Lan;
 use player::Player;
 use session::Session;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, async_runtime, webview::PageLoadEvent};
@@ -86,6 +88,13 @@ fn main() -> anyhow::Result<()> {
             commands::open_pass,
             commands::join_room,
             commands::leave_room,
+            commands::nearby,
+            commands::nearby_role,
+            commands::host_nearby,
+            commands::enter_nearby,
+            commands::cancel_nearby,
+            commands::answer_knock,
+            commands::shared,
             commands::skip_media,
             commands::say,
             commands::sources,
@@ -107,6 +116,7 @@ fn main() -> anyhow::Result<()> {
                 let core = app.state::<Core>();
                 app.state::<Session>().next_turn(&core, || ());
                 app.state::<Rooms>().leave();
+                async_runtime::block_on(app.state::<Lan>().close());
                 app.state::<Player>().quit();
                 async_runtime::block_on(core.shutdown());
                 app.state::<Updates>().install(core.settings().ok());
@@ -128,6 +138,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     app.manage(core.clone());
     app.manage(Session::default());
     app.manage(Discord::new(&core.settings()?));
+    app.manage(Lan::default());
     app.manage(room::rooms(app.handle()));
     forward_core_events(app.handle().clone(), &core);
     update::watch(app.handle().clone());

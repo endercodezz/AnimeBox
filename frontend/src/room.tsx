@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { api, onRoom, type RoomView } from './api'
+import { api, onRoom, type Role, type RoomView } from './api'
 import { newsOf, sameMedia, type Line } from './lib'
 import { chooseLink, watchLink } from './links'
 import { Icon, IconButton, useToast } from './ui'
@@ -9,17 +9,24 @@ const KEEP = 200
 
 type RoomState = {
   room: RoomView | null
+  /** Кто мы, если лобби рядом. `null` — оно на сервере. */
+  near: Role | null
   lines: Line[]
   join: (name: string, code: string | null, title: string) => Promise<void>
+  createNearby: (name: string) => Promise<void>
+  enterNearby: (id: string, name: string) => Promise<void>
   leave: () => void
 }
-const RoomContext = createContext<RoomState>({ room: null, lines: [], join: async () => {}, leave: () => {} })
+const RoomContext = createContext<RoomState>({ room: null, near: null, lines: [], join: async () => {}, createNearby: async () => {}, enterNearby: async () => {}, leave: () => {} })
 export const useRoom = () => useContext(RoomContext)
 
 /** Лобби живёт, пока открыта программа: по разделам можно ходить, не выходя из него. */
 export function RoomProvider({ children }: { children: ReactNode }) {
   const [room, setRoom] = useState<RoomView | null>(null)
   const [lines, setLines] = useState<Line[]>([])
+  const [near, setNear] = useState<Role | null>(null)
+  // Чем станет `near` после входа: серия может включиться раньше, чем вход ответит.
+  const joining = useRef<Role | null>(null)
   const last = useRef<RoomView | null>(null)
   const count = useRef(0)
   const { pathname, search } = useLocation()
@@ -34,6 +41,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     const old = last.current
     last.current = view
     setRoom(view)
+    if (!old) setNear(joining.current)
     add(newsOf(old, view))
     const { media, by } = view.playback
     // Свою серию мы уже открыли сами.
@@ -46,14 +54,17 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   const forget = () => {
     last.current = null
     setRoom(null)
+    setNear(null)
     setLines([])
   }
 
   const close = (reason: string) => {
     forget()
     // Иначе следующее лобби открылось бы сразу с выбором аниме.
-    if (pathname + search === chooseLink) navigate('/together', { replace: true })
-    toast(`Лобби закрылось: ${reason}`)
+    // Серия гостя лежала у хозяина: дальше её взять неоткуда.
+    const guest = near === 'guest'
+    if (pathname + search === chooseLink || (guest && pathname.startsWith('/watch/'))) navigate('/together', { replace: true })
+    toast(guest ? 'Хозяин закрыл лобби' : `Лобби закрылось: ${reason}`)
   }
 
   // Подписка одна, а страница и её адрес меняются.
@@ -62,9 +73,10 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     handle.current = { show, close }
   })
   useEffect(() => {
-    api.room().then((view) => {
+    Promise.all([api.room(), api.nearbyRole()]).then(([view, role]) => {
       last.current = view
       setRoom(view)
+      setNear(role)
     }, () => {})
     return onRoom((event) => {
       if (event.kind === 'state') handle.current.show(event.view)
@@ -73,17 +85,21 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     })
   }, [add])
 
-  const join = async (name: string, code: string | null, title: string) => {
+  const enter = async (role: Role | null, ask: () => Promise<RoomView | null>) => {
     forget()
-    const view = await api.joinRoom(name, code, title)
+    joining.current = role
+    const view = await ask()
     // События могли прийти раньше ответа, и они свежее.
-    if (!last.current) handle.current.show(view)
+    if (view && !last.current) handle.current.show(view)
   }
+  const join = (name: string, code: string | null, title: string) => enter(null, () => api.joinRoom(name, code, title))
+  const createNearby = (name: string) => enter('host', () => api.hostNearby(name))
+  const enterNearby = (id: string, name: string) => enter('guest', () => api.enterNearby(id, name))
   const leave = () => {
     void api.leaveRoom()
     forget()
   }
-  return <RoomContext.Provider value={{ room, lines, join, leave }}>{children}</RoomContext.Provider>
+  return <RoomContext.Provider value={{ room, near, lines, join, createNearby, enterNearby, leave }}>{children}</RoomContext.Provider>
 }
 
 export function Chat({ close }: { close?: () => void }) {

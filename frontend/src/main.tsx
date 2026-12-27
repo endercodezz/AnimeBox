@@ -7,6 +7,7 @@ import './style.css'
 import { JobsProvider, useJobs } from './jobs'
 import { startPresses, useDrop, useLens } from './liquid'
 import { NewVersion, WhatsNew } from './news'
+import { Knocks } from './nearby'
 import { PassDrop } from './pass'
 import { DownloadsPage } from './pages/Downloads'
 import { HomePage } from './pages/Home'
@@ -99,6 +100,7 @@ createRoot(document.getElementById('root')!).render(
           <Presence />
           <RoomProvider>
             <PassDrop />
+            <Knocks />
             <Routes>
               <Route path="/watch/:id/:number" element={<WatchPage />} />
               <Route element={<Shell />}>

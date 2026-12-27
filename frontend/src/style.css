@@ -335,6 +335,13 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 
 .empty { display: grid; justify-items: start; align-content: center; gap: 16px; max-width: 620px; min-height: 56vh; }
 .toast { position: fixed; left: 50%; bottom: 112px; z-index: 30; translate: -50% 0; max-width: 80vw; padding: 14px 26px; border-radius: 26px; background: var(--text); color: var(--ink); font-weight: 550; box-shadow: 0 16px 44px rgb(0 0 0 / calc(0.5 * var(--shadow))); animation: toast 0.6s var(--spring); }
+/* Гостя впускают и во время серии, поэтому просьба выше всего остального. */
+.knock { position: fixed; left: 50%; width: max-content; top: 24px; z-index: 40; translate: -50% 0; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 48px); padding: 10px 10px 10px 22px; border-radius: 34px; background: var(--text); color: var(--ink); box-shadow: 0 22px 60px rgb(0 0 0 / calc(0.6 * var(--shadow))); animation: pop 0.5s var(--spring); }
+.knock svg { flex: none; }
+.knock span { margin-right: 10px; overflow-wrap: anywhere; }
+.knock .button { flex: none; background: rgb(var(--ink-tone) / 0.12); color: inherit; }
+.knock .button-main, .knock .button-main:hover:not(:disabled) { background: var(--ink); color: var(--text); box-shadow: none; }
+.knock :focus-visible { outline-color: var(--ink); }
 @keyframes toast { from { opacity: 0; transform: translateY(40px) scale(0.85); } }
 .new-version { position: fixed; right: var(--side); bottom: 112px; z-index: 20; display: grid; gap: 8px; width: min(380px, calc(100vw - var(--side) * 2)); padding: 20px; border-radius: 30px; background: var(--text); color: var(--ink); box-shadow: 0 22px 60px rgb(0 0 0 / calc(0.6 * var(--shadow))); animation: toast 0.6s var(--spring); }
 /* Обратных цветов, как и короткие сообщения: среди обычных карточек окно терялось. */
@@ -410,6 +417,9 @@ main > .spinner { animation: turn 0.8s linear infinite; }
 .pass-file:hover:not(:disabled) { border-color: var(--muted); background: var(--fill); }
 .pass-file[data-picked='true'] { border-style: solid; }
 .pass-file svg { margin-bottom: 8px; }
+.place { margin-top: 34px; }
+.place > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
+.place > header > p { flex: 1; min-width: 240px; }
 .lobbies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 18px; }
 .lobby { display: flex; flex-direction: column; gap: 6px; min-height: 176px; }
 .lobby-end { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 14px; }

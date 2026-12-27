@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { api, type Lobby, type Settings } from '../api'
-import { finished, mergeResults, nextEpisode, sentence, useLoad } from '../lib'
+import { api, savedPoster, type Lobby, type Settings } from '../api'
+import { finished, matches, mergeResults, nextEpisode, plural, sentence, useLoad } from '../lib'
 import { chooseLink, watchLink } from '../links'
+import { NearbyLobbies } from '../nearby'
 import { Chat, useRoom } from '../room'
 import { Button, Failure, Icon, IconButton, Line, Poster, Select, Spinner, Top, useToast } from '../ui'
 
@@ -30,12 +31,13 @@ export function TogetherPage() {
   if (room) return <InRoom />
   if (error) return <Failure text={error} retry={reload} />
   if (!data) return <Spinner />
-  if (data.room_pass && !changing && !dropped) return <Server key={data.room_pass} settings={data} change={() => setChanging(true)} />
+  if (!changing && !dropped) return <Lobbies settings={data} connect={() => setChanging(true)} />
   return (
     <Connect
       key={dropped}
       dropped={dropped}
-      cancel={data.room_pass ? close : undefined}
+      other={!!data.room_pass}
+      cancel={close}
       connected={() => {
         setBefore(data)
         reload()
@@ -45,7 +47,7 @@ export function TogetherPage() {
 }
 
 /** Прежний сервер остаётся, пока новый не подключится. */
-function Connect({ dropped, cancel, connected }: { dropped: string; cancel?: () => void; connected: () => void }) {
+function Connect({ dropped, other, cancel, connected }: { dropped: string; other: boolean; cancel: () => void; connected: () => void }) {
   const toast = useToast()
   const [file, setFile] = useState(dropped)
   const [picked, setPicked] = useState(!!dropped)
@@ -75,14 +77,12 @@ function Connect({ dropped, cancel, connected }: { dropped: string; cancel?: () 
   return (
     <div className="settings">
       <div className="row spread">
-        <h1>{cancel ? 'Другой сервер' : 'Смотреть вместе'}</h1>
-        {cancel && (
-          <Button disabled={busy} onClick={cancel}>
-            Оставить прежний
-          </Button>
-        )}
+        <h1>{other ? 'Другой сервер' : 'Сервер для лобби'}</h1>
+        <Button disabled={busy} onClick={cancel}>
+          {other ? 'Оставить прежний' : 'Назад'}
+        </Button>
       </div>
-      <p className="muted">Серия, пауза и перемотка общие для всех в лобби. Видео каждый смотрит через свой интернет.</p>
+      <p className="muted">Через него смотрят вместе те, кто далеко друг от друга. Видео каждый берёт через свой интернет.</p>
       <form
         className="panel"
         onSubmit={(event) => {
@@ -117,12 +117,49 @@ function Connect({ dropped, cancel, connected }: { dropped: string; cancel?: () 
   )
 }
 
-function Server({ settings, change }: { settings: Settings; change: () => void }) {
+/** Два способа смотреть вместе: рядом, без интернета, и через сервер, если друг далеко. */
+function Lobbies({ settings, connect }: { settings: Settings; connect: () => void }) {
+  const toast = useToast()
+  const [name, setName] = useState(settings.room_name)
+  const field = useRef<HTMLInputElement>(null)
+  // В списке лобби рядом нет ничего, кроме имени: без него друг не поймёт, куда входить.
+  const named = () => {
+    if (name.trim()) return name.trim()
+    field.current?.focus()
+    toast('Напишите своё имя: по нему вас узнают')
+    return null
+  }
+  return (
+    <>
+      <Top title="Смотреть вместе" note="Серия, пауза, перемотка и чат общие для всех в лобби">
+        <label className="field">
+          <span>Ваше имя</span>
+          <input ref={field} value={name} maxLength={24} placeholder="Как вас зовут" onChange={(event) => setName(event.target.value)} />
+        </label>
+      </Top>
+      <NearbyLobbies named={named} />
+      {settings.room_pass ? (
+        <Server key={settings.room_pass} pass={settings.room_pass} name={name} change={connect} />
+      ) : (
+        <section className="place">
+          <header>
+            <h2>Через интернет</h2>
+            <p className="muted">Когда друг далеко. Нужен файл .animebox от владельца сервера</p>
+          </header>
+          <Button icon="globe" onClick={connect}>
+            Подключить сервер
+          </Button>
+        </section>
+      )}
+    </>
+  )
+}
+
+function Server({ pass, name, change }: { pass: string; name: string; change: () => void }) {
   const { join } = useRoom()
   const toast = useToast()
   const [answers, setAnswers] = useState(0)
-  const { data, error, reload } = useLoad(() => api.lobbies().finally(() => setAnswers((count) => count + 1)), settings.room_pass)
-  const [name, setName] = useState(settings.room_name)
+  const { data, error, reload } = useLoad(() => api.lobbies().finally(() => setAnswers((count) => count + 1)), pass)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -145,14 +182,12 @@ function Server({ settings, change }: { settings: Settings; change: () => void }
   }
 
   return (
-    <>
-      <Top title="Смотреть вместе" note={error ? sentence(error) : data ? `Сервер ${data.address}` : 'Подключаемся…'}>
-        <label className="field">
-          <span>Ваше имя</span>
-          <input value={name} maxLength={24} placeholder="Гость" onChange={(event) => setName(event.target.value)} />
-        </label>
+    <section className="place">
+      <header>
+        <h2>Через интернет</h2>
+        <p className="muted">{error ? sentence(error) : data ? `Сервер ${data.address}` : 'Подключаемся…'}</p>
         <Button onClick={change}>Сменить сервер</Button>
-      </Top>
+      </header>
       <div className="lobbies">
         {data?.lobbies.map((lobby) => <LobbyCard key={lobby.code} lobby={lobby} disabled={busy || !!error} enter={() => enter(lobby.code)} />)}
         <form
@@ -162,17 +197,17 @@ function Server({ settings, change }: { settings: Settings; change: () => void }
             void enter(null)
           }}
         >
-          <h2>Новое лобби</h2>
-          <p className="muted">Серия, пауза и перемотка общие для всех, кто вошёл.</p>
+          <h3>Новое лобби</h3>
+          <p className="muted">Его увидят все, у кого есть этот сервер.</p>
           <div className="lobby-end">
             <input value={title} maxLength={24} placeholder="Название" aria-label="Название нового лобби" onChange={(event) => setTitle(event.target.value)} />
-            <Button type="submit" main={!data?.lobbies.length} disabled={busy || !data || !!error}>
+            <Button type="submit" disabled={busy || !data || !!error}>
               Создать
             </Button>
           </div>
         </form>
       </div>
-    </>
+    </section>
   )
 }
 
@@ -180,7 +215,7 @@ function LobbyCard({ lobby, disabled, enter }: { lobby: Lobby; disabled: boolean
   const { title, people, media } = lobby
   return (
     <section className="panel lobby">
-      <h2>{title}</h2>
+      <h3>{title}</h3>
       <p className="muted">{media ? `${media.title}, серия ${media.number}` : 'Ещё выбирают, что смотреть'}</p>
       <div className="lobby-end">
         <span className="lobby-people">
@@ -195,22 +230,29 @@ function LobbyCard({ lobby, disabled, enter }: { lobby: Lobby; disabled: boolean
 }
 
 function InRoom() {
-  const { room, leave } = useRoom()
+  const { room, near, leave } = useRoom()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   // Аниме, которое выбрали здесь, но ещё не включили.
   const [picked, setPicked] = useState<Choice | null>(null)
   if (!room) return null
   const { media } = room.playback
-  const choosing = !picked && (!media || params.has('choose'))
+  const choosing = near !== 'guest' && !picked && (!media || params.has('choose'))
   const host = room.host === room.me ? 'вы' : room.members.find(({ id }) => id === room.host)?.name
+  const alone = room.members.length === 1
+  const about = {
+    host: alone ? 'Друг увидит его в разделе «Вместе», если он в одной сети с вами' : `В лобби ${plural(room.members.length, 'человек', 'человека', 'человек')}`,
+    guest: 'Серия идёт с компьютера хозяина, интернет не нужен',
+    server: `Сервер ${room.server}, хост: ${host}`,
+  }[near ?? 'server']
   return (
     <div className="together">
       <div>
         <div className="row spread">
           <div>
-            <h1>{room.title}</h1>
-            <p className="muted">{room.online ? `Сервер ${room.server}, хост: ${host}` : 'Связь с лобби пропала, подключаемся…'}</p>
+            <h1>{near === 'host' ? 'Ваше лобби' : near ? `Лобби: ${room.title}` : room.title}</h1>
+            <p className="muted">{room.online ? about : 'Связь с лобби пропала, подключаемся…'}</p>
+            {near === 'host' && alone && navigator.userAgent.includes('Windows') && <p className="muted">Если Windows спросит о доступе к сети, разрешите. Иначе друг вас не найдёт.</p>}
           </div>
           <Button
             onClick={() => {
@@ -218,7 +260,7 @@ function InRoom() {
               navigate('/together', { replace: true })
             }}
           >
-            Выйти из лобби
+            {near === 'host' ? 'Закрыть лобби' : 'Выйти из лобби'}
           </Button>
         </div>
         {picked ? (
@@ -226,7 +268,7 @@ function InRoom() {
         ) : (
           media && (
             <Program key={media.id} id={media.id} title={media.title} now={media}>
-              {!choosing && (
+              {!choosing && near !== 'guest' && (
                 <Button icon="swap" onClick={() => navigate(chooseLink, { replace: true })}>
                   Сменить аниме
                 </Button>
@@ -234,7 +276,14 @@ function InRoom() {
             </Program>
           )
         )}
-        {choosing && <Chooser pick={setPicked} close={media ? () => navigate('/together', { replace: true }) : undefined} />}
+        {near === 'guest' && !media && (
+          <section className="panel">
+            <h2>Выбираем, что смотреть</h2>
+            <p className="muted">Серию включит {host}. Она откроется у вас сама.</p>
+          </section>
+        )}
+        {choosing && near && <SavedChooser pick={setPicked} close={media ? () => navigate('/together', { replace: true }) : undefined} />}
+        {choosing && !near && <Chooser pick={setPicked} close={media ? () => navigate('/together', { replace: true }) : undefined} />}
       </div>
       <Chat />
     </div>
@@ -246,10 +295,15 @@ type Choice = { id: string; title: string }
 /** Аниме и его серии. Нажатая серия включается у всех. */
 function Program({ id, title, now, back, children }: Choice & { now?: { number: number; voice: string }; back?: () => void; children?: React.ReactNode }) {
   const navigate = useNavigate()
-  const { data, error, reload } = useLoad(() => api.title(id), id)
+  const { near } = useRoom()
+  const { data, error, reload } = useLoad(async () => {
+    if (!near) return api.title(id)
+    const shared = await api.shared(id)
+    return { ...shared, poster: savedPoster(shared) }
+  }, id)
   const list = data?.episodes ?? []
   const number = now?.number ?? nextEpisode(list)?.number
-  const voices = useLoad(async () => (number === undefined ? [] : api.voices(id, number)), `${id}#${number}`)
+  const voices = useLoad(async () => (near || number === undefined ? [] : api.voices(id, number)), `${id}#${number}`)
   const [chosen, setChosen] = useState<string | null>(null)
   const voice = now?.voice ?? chosen
   const place = list.findIndex((episode) => episode.number === number)
@@ -257,7 +311,7 @@ function Program({ id, title, now, back, children }: Choice & { now?: { number: 
   const play = (number: number, voice: string | null) => {
     // «Назад» из плеера ведёт в лобби, а не к выбору аниме.
     navigate('/together', { replace: true })
-    navigate(watchLink(id, number, voice))
+    navigate(watchLink(id, number, near ? null : voice))
   }
   return (
     <section className="panel program">
@@ -265,7 +319,7 @@ function Program({ id, title, now, back, children }: Choice & { now?: { number: 
         <Poster src={data?.poster ?? null} title={title} />
         <div>
           <h2>{title}</h2>
-          <p className="muted">{now ? `Сейчас серия ${now.number}, ${now.voice}` : 'Выберите серию, она включится у всех'}</p>
+          <p className="muted">{now ? `Сейчас серия ${[now.number, now.voice].filter(Boolean).join(', ')}` : 'Выберите серию, она включится у всех'}</p>
           <div className="row">
             {number !== undefined && (
               <Button main icon="play" onClick={() => play(number, voice)}>
@@ -316,6 +370,45 @@ function Program({ id, title, now, back, children }: Choice & { now?: { number: 
               onClick={() => play(episode.number, voice)}
             >
               {episode.number}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Рядом смотрят только скачанное: библиотека хозяина. */
+function SavedChooser({ pick, close }: { pick: (choice: Choice) => void; close?: () => void }) {
+  const { data, error, reload } = useLoad(api.library, 'saved')
+  const [text, setText] = useState('')
+  const saved = data?.filter(({ episodes }) => episodes.some((episode) => episode.available))
+  const shown = saved?.filter(({ title }) => matches(title, text))
+  return (
+    <section className="panel chooser">
+      <div className="row spread">
+        <h2>Что смотрим?</h2>
+        {!!saved && saved.length > 6 && <input value={text} placeholder="Название" aria-label="Найти в скачанном" onChange={(event) => setText(event.target.value)} />}
+        {close && <IconButton icon="close" label="Закрыть выбор" onClick={close} />}
+      </div>
+      {error ? (
+        <p className="muted first-up">
+          {error}.{' '}
+          <button type="button" className="link" onClick={reload}>
+            Повторить
+          </button>
+        </p>
+      ) : !shown ? (
+        <p className="muted">Загружаем…</p>
+      ) : !shown.length ? (
+        <p className="muted">{text ? 'Такого среди скачанного нет.' : 'Скачанных серий пока нет, а рядом можно смотреть только их. Скачайте серии заранее, пока есть интернет.'}</p>
+      ) : (
+        <div className="grid">
+          {shown.map((title) => (
+            <button key={title.id} type="button" className="card" onClick={() => pick({ id: title.id, title: title.title })}>
+              <Poster src={savedPoster(title)} title={title.title} />
+              <h3>{title.title}</h3>
+              <small className="muted">{plural(title.episodes.filter((episode) => episode.available).length, 'серия', 'серии', 'серий')}</small>
             </button>
           ))}
         </div>

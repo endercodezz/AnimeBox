@@ -43,6 +43,8 @@
 | [rusqlite](https://github.com/rusqlite/rusqlite) с SQLite внутри | MIT; SQLite — общественное достояние | База |
 | [axum](https://github.com/tokio-rs/axum), [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | Комнаты для совместного просмотра |
 | [RustCrypto](https://github.com/RustCrypto) argon2, hmac, sha2 и chacha20poly1305, [getrandom](https://github.com/rust-random/getrandom) | MIT или Apache-2.0 | Ключ сервера и шифрование комнат |
+| [x25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek) | BSD-3-Clause | Вход в лобби в одной сети |
+| [tower-http](https://github.com/tower-rs/tower-http), [if-addrs](https://github.com/messense/if-addrs), [windows-registry](https://github.com/microsoft/windows-rs) | MIT, часть — также Apache-2.0 или BSD-3-Clause | Раздача серии и выбор сетевого адаптера |
 | [zip](https://github.com/zip-rs/zip2), [minisign-verify](https://github.com/jedisct1/rust-minisign-verify) | MIT | Обновление и проверка его подписи |
 | [open](https://github.com/Byron/open-rs) | MIT | Страницы AnimeBox в браузере |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | MIT | Статус в Discord |

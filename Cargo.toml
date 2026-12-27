@@ -13,9 +13,6 @@ publish = false
 [profile.dev.package.argon2]
 opt-level = 3
 
-[profile.dev.package.blake2]
-opt-level = 3
-
 [profile.release]
 # Программа на 13% меньше, чем с "thin"; сборка дольше на пару минут.
 lto = "fat"

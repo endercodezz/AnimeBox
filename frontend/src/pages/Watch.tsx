@@ -23,7 +23,11 @@ const short = (episode: { number: number; position: number; duration: number; wa
 type About = { title: string; episodes: { number: number; watched: boolean }[] }
 
 /** Название и серии. Без сети берём их из библиотеки, а в уже известном списке `known` меняем только отметки. */
-async function about(id: string, known: About | null): Promise<About> {
+async function about(id: string, known: About | null, near: boolean): Promise<About> {
+  if (near) {
+    const { title, episodes } = await api.shared(id)
+    return { title, episodes: episodes.map(short) }
+  }
   try {
     const title = await api.title(id)
     return { title: title.title, episodes: title.episodes.map(short) }
@@ -44,7 +48,8 @@ export function WatchPage() {
   const voice = search.get('voice')
   const navigate = useNavigate()
 
-  const info: Loaded<About> = useLoad(() => about(id, info.data), id)
+  const { room, near, lines } = useRoom()
+  const info: Loaded<About> = useLoad(() => about(id, info.data, !!near), `${id}#${near}`)
   const [voices, setVoices] = useState<Voice[]>([])
   const [quality, setQuality] = useState<number | null>(null)
   const [tracks, setTracks] = useState<{ audio: Track[]; subtitles: Track[] }>({ audio: [], subtitles: [] })
@@ -76,7 +81,6 @@ export function WatchPage() {
   // Серия играла и оборвалась. Пока связи нет, повторы тоже не откроются.
   const [lost, setLost] = useState(false)
   const current = useRef<Playable | null>(null)
-  const { room, lines } = useRoom()
   const [chatting, setChatting] = useState(false)
   // До какой строки чат прочитан.
   const [read, setRead] = useState(lines.at(-1)?.key ?? 0)
@@ -157,12 +161,14 @@ export function WatchPage() {
 
   useEffect(() => {
     setVoices([])
+    // Рядом озвучка одна: та, что скачал хозяин.
+    if (near) return
     let actual = true
     api.voices(id, number).then((list) => actual && setVoices(list), () => {})
     return () => {
       actual = false
     }
-  }, [id, number])
+  }, [id, number, near])
 
   useEffect(() => {
     if (!newest) return
@@ -357,7 +363,7 @@ export function WatchPage() {
           <h1>{info.data?.title}</h1>
           <span className="muted">
             Серия {number}
-            {video && `, ${video.voice}, ${video.quality}p${video.local ? ', с диска' : ''}`}
+            {video && [video.voice, video.quality ? `${video.quality}p` : '', video.local ? 'с диска' : near ? 'от хозяина лобби' : ''].filter(Boolean).map((part) => `, ${part}`)}
           </span>
         </div>
       </header>
@@ -366,7 +372,7 @@ export function WatchPage() {
       {state === 'error' && (
         <div className="veil watch-error">
           <h2>{lost ? 'Связь прервалась' : 'Видео не открылось'}</h2>
-          <p className="first-up">{lost ? 'Место в серии сохранено. Проверьте интернет и попробуйте ещё раз.' : error}</p>
+          <p className="first-up">{lost ? `Место в серии сохранено. ${near ? 'Проверьте, что вы в одной сети с хозяином,' : 'Проверьте интернет'} и попробуйте ещё раз.` : error}</p>
           {!lost && voices.length > 0 && (
             <div className="chips">
               {voices.map(({ name }) => (
@@ -507,7 +513,7 @@ export function WatchPage() {
           <div className="veil tuning watch-episodes" role="group" aria-label="Серии">
             <div className="row spread">
               <h2>{room ? 'Серия для всех в лобби' : 'Серии'}</h2>
-              {room && (
+              {room && near !== 'guest' && (
                 <Button icon="swap" onClick={() => navigate(chooseLink, { replace: true })}>
                   Сменить аниме
                 </Button>

@@ -194,6 +194,19 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
           { code: 'WXYZ2345', title: 'Лобби', people: ['Катя'], media: null },
         ],
       }
+    case 'nearby':
+      return { online: true, lobbies: [{ id: 'dima', name: 'Дима' }] }
+    case 'nearby_role':
+      return null
+    case 'host_nearby':
+      setTimeout(() => window.dispatchEvent(new CustomEvent('fake-knock', { detail: { kind: 'here', id: 1, name: 'Дима' } })), 1500)
+      return { ...(fake('join_room', { name: args.name, title: args.name, code: null }) as object), members: [{ id: 1, name: args.name }] }
+    case 'enter_nearby':
+      return new Promise((enter) => setTimeout(enter, 2500, { ...(fake('join_room', { name: args.name, title: 'Дима', code: 'A' }) as object), host: 2, members: [{ id: 1, name: args.name }, { id: 2, name: 'Дима' }] }))
+    case 'shared': {
+      const { title: name, poster, episodes } = title(String(args.id))
+      return { title: name, poster, poster_file: null, episodes: episodes.slice(0, 6) }
+    }
     case 'join_room':
       return {
         server: 'anime.example.org',

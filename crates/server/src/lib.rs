@@ -53,8 +53,9 @@ impl Default for Limits {
     }
 }
 
+/// Сервер в памяти. Ссылается на одни и те же лобби, сколько бы раз его ни скопировали.
 #[derive(Clone)]
-struct Server(Arc<Inner>);
+pub struct Server(Arc<Inner>);
 
 struct Inner {
     limits: Limits,
@@ -81,19 +82,7 @@ struct Hall {
 
 /// `key` — ключ входа, `Pass::entry`. Вызывать внутри tokio.
 pub fn router(limits: Limits, key: String) -> Router {
-    let server = Server(Arc::new(Inner { limits, key, started: Instant::now(), state: Mutex::default() }));
-    let clock = Arc::downgrade(&server.0);
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            let Some(inner) = clock.upgrade() else { return };
-            Server(inner).tick();
-        }
-    });
-    Router::new()
-        .route(PATH, get(connect))
-        .fallback(async || Html(include_str!("page.html")))
-        .with_state(server)
+    Server::new(limits, key).router()
 }
 
 async fn connect(
@@ -116,6 +105,34 @@ async fn connect(
 }
 
 impl Server {
+    /// `key` — ключ входа, `Pass::entry`. Вызывать внутри tokio.
+    pub fn new(limits: Limits, key: String) -> Self {
+        let server = Self(Arc::new(Inner { limits, key, started: Instant::now(), state: Mutex::default() }));
+        let clock = Arc::downgrade(&server.0);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let Some(inner) = clock.upgrade() else { return };
+                Server(inner).tick();
+            }
+        });
+        server
+    }
+
+    pub fn router(&self) -> Router {
+        Router::new()
+            .route(PATH, get(connect))
+            .fallback(async || Html(include_str!("page.html")))
+            .with_state(self.clone())
+    }
+
+    /// Закрывает все лобби. Участники узнают об этом сразу и не пытаются вернуться.
+    pub fn close(&self) {
+        for (_, mut hall) in self.lock().rooms.drain() {
+            hall.send(&FromServer::Refused { reason: Refusal::NoRoom });
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, Rooms> {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
