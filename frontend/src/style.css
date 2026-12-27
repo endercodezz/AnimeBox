@@ -21,6 +21,8 @@
 }
 * { box-sizing: border-box; }
 html { background: var(--base); scrollbar-color: #4a4c57 transparent; scrollbar-width: thin; scrollbar-gutter: stable; }
+/* Во время просмотра полоса прокрутки отрезала бы край видео. */
+html[data-watching='true'] { scrollbar-gutter: auto; scrollbar-width: none; }
 html[data-watching='true'], html[data-watching='true'] body { background: transparent; }
 body { margin: 0; color: var(--text); font: 450 16px/1.5 'Onest Variable', 'Segoe UI', sans-serif; user-select: none; }
 a { color: inherit; text-decoration: none; }
