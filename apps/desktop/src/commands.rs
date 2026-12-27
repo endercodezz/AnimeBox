@@ -8,7 +8,7 @@ use animebox_core::{
 };
 use animebox_together as together;
 use animebox_together::{Pass, Rooms, View};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use tokio::io::AsyncReadExt;
 
@@ -27,8 +27,13 @@ fn text(error: impl std::fmt::Display) -> String {
 }
 
 #[tauri::command]
-pub async fn search(core: State<'_, Core>, query: String) -> Answer<Vec<SourceResult>> {
-    Ok(core.search(&query).await)
+pub async fn search(
+    core: State<'_, Core>,
+    query: String,
+    found: Channel<SourceResult>,
+) -> Answer<Vec<SourceResult>> {
+    // Ошибка значит только то, что страницу уже закрыли.
+    Ok(core.search(&query, |result| _ = found.send(result.clone())).await)
 }
 
 #[tauri::command]
