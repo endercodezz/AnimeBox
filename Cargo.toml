@@ -17,5 +17,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.release]
-lto = "thin"
+# Программа на 13% меньше, чем с "thin"; сборка дольше на пару минут.
+lto = "fat"
+codegen-units = 1
 strip = true
