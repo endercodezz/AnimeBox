@@ -364,9 +364,10 @@ fn show(
 }
 
 fn activity(card: &Card) -> Activity<'_> {
-    let mut assets = Assets::new().large_text("AnimeBox");
+    // Кнопку Discord не показывает самому человеку, поэтому ссылка есть и на картинке.
+    let mut assets = Assets::new().large_text("AnimeBox").large_url(SITE);
     assets = match &card.poster {
-        Some(poster) => assets.large_image(poster).small_image(ICON).small_text("AnimeBox"),
+        Some(poster) => assets.large_image(poster).small_image(ICON).small_text("AnimeBox").small_url(SITE),
         None => assets.large_image(ICON),
     };
     let mut activity = Activity::new()
