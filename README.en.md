@@ -12,6 +12,7 @@ are regular files on your disk. The interface is in Russian.
 - **Search** across several sites at once. Results appear as soon as the first site answers, and if one does not respond,
   the others still show theirs.
 - **Voiceovers**: a list of those available for each episode. AnimeBox remembers the one you watched with.
+  If the site offers a subtitled version, it is in the same list, and the settings can make it the default.
 - **Player** for HEVC and MKV that resumes where you stopped, starts the next episode, and skips openings when the site
   provides their timing. Quality, audio track, subtitles and speed can be changed while watching.
 - **Downloads**: one episode or a whole season, pause, resume after a restart. A file enters the library only after it is

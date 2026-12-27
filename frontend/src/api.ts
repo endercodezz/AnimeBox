@@ -110,6 +110,7 @@ export type Settings = {
   compress_crf: number
   proxy: string | null
   autoplay: boolean
+  subtitles_first: boolean
   volume: number
   discord: boolean
   discord_hide: boolean
