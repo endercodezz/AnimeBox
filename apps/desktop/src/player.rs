@@ -9,6 +9,7 @@ use std::{
 use libmpv2::{
     Format, Mpv, MpvInitializer,
     events::{Event, PropertyData},
+    mpv_error,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -85,10 +86,7 @@ pub fn common_options(init: &MpvInitializer) -> libmpv2::Result<()> {
     for (name, value) in [
         ("hwdec", "auto-safe"),
         ("keep-open", "yes"),
-        ("ytdl", "no"),
-        ("load-scripts", "no"),
         ("config", "no"),
-        ("osc", "no"),
         ("osd-level", "0"),
         ("input-default-bindings", "no"),
         ("input-vo-keyboard", "no"),
@@ -104,6 +102,13 @@ pub fn common_options(init: &MpvInitializer) -> libmpv2::Result<()> {
         ("audio-fallback-to-null", "yes"),
     ] {
         init.set_option(name, value)?;
+    }
+    // В сборке mpv без Lua, как для macOS, этих настроек нет: выключать нечего.
+    for name in ["ytdl", "load-scripts", "osc"] {
+        match init.set_option(name, "no") {
+            Err(libmpv2::Error::Raw(mpv_error::OptionNotFound)) => {}
+            result => result?,
+        }
     }
     Ok(())
 }

@@ -4,7 +4,7 @@ members = ["crates/*", "apps/*", "xtask"]
 exclude = ["prototypes", ".references"]
 
 [workspace.package]
-version = "3.0.1"
+version = "3.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -17,5 +17,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.release]
-lto = "thin"
+# Программа на 13% меньше, чем с "thin"; сборка дольше на пару минут.
+lto = "fat"
+codegen-units = 1
 strip = true

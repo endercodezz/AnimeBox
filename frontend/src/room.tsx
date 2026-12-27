@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, onRoom, type RoomView } from './api'
 import { newsOf, sameMedia, type Line } from './lib'
-import { watchLink } from './links'
+import { chooseLink, watchLink } from './links'
 import { Icon, IconButton, useToast } from './ui'
 
 const KEEP = 200
@@ -38,6 +38,8 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     const { media, by } = view.playback
     // Свою серию мы уже открыли сами.
     if (!media || sameMedia(media, old?.playback.media) || by === view.me) return
+    // Выбирает другое аниме: из выбора не выдёргиваем, а остальных не держим.
+    if (pathname + search === chooseLink) return void api.skipMedia()
     const link = watchLink(media.id, media.number, media.voice)
     if (link !== pathname + search) navigate(link, { replace: pathname.startsWith('/watch/') })
   }
@@ -47,10 +49,17 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     setLines([])
   }
 
+  const close = (reason: string) => {
+    forget()
+    // Иначе следующее лобби открылось бы сразу с выбором аниме.
+    if (pathname + search === chooseLink) navigate('/together', { replace: true })
+    toast(`Лобби закрылось: ${reason}`)
+  }
+
   // Подписка одна, а страница и её адрес меняются.
-  const handle = useRef(show)
+  const handle = useRef({ show, close })
   useEffect(() => {
-    handle.current = show
+    handle.current = { show, close }
   })
   useEffect(() => {
     api.room().then((view) => {
@@ -58,20 +67,17 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       setRoom(view)
     }, () => {})
     return onRoom((event) => {
-      if (event.kind === 'state') handle.current(event.view)
+      if (event.kind === 'state') handle.current.show(event.view)
       else if (event.kind === 'chat') add([{ from: event.from, name: event.name, text: event.text }])
-      else {
-        forget()
-        toast(`Лобби закрылось: ${event.reason}`)
-      }
+      else handle.current.close(event.reason)
     })
-  }, [add, toast])
+  }, [add])
 
   const join = async (name: string, code: string | null, title: string) => {
     forget()
     const view = await api.joinRoom(name, code, title)
     // События могли прийти раньше ответа, и они свежее.
-    if (!last.current) handle.current(view)
+    if (!last.current) handle.current.show(view)
   }
   const leave = () => {
     void api.leaveRoom()

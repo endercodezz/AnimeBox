@@ -18,6 +18,10 @@
 - **Для чего:** просмотр видео. Подключается динамически, файл библиотеки можно заменить своим.
 - **Сборка для Windows:** `mpv-dev-lgpl` из [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild), там же
   скрипты сборки. Для Linux — пакет `libmpv2` из Ubuntu 24.04 вместе с его зависимостями.
+- **Сборка для macOS:** `macos-arm64-video-default` из
+  [media-kit/libmpv-darwin-build](https://github.com/media-kit/libmpv-darwin-build), там же скрипты сборки. Внутри FFmpeg
+  под LGPL-3.0, поэтому в пакете для macOS лежит текст LGPL-3.0. Рядом его зависимости: libass, FreeType, FriBidi, HarfBuzz,
+  dav1d, libpng, libxml2, uchardet, Mbed TLS.
 - **Обёртка для Rust:** [libmpv2](https://crates.io/crates/libmpv2), LGPL-2.1.
 
 ## FFmpeg
@@ -27,7 +31,7 @@
 - **Для чего:** загрузка HLS и DASH, проверка файлов и сжатие для Steam Deck. Это отдельная программа, AnimeBox с ней не
   линкуется.
 - **Сборка:** неизменённая `gpl` из [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), там же исходники и
-  скрипты.
+  скрипты. Для macOS — неизменённая сборка [Martin Riedl](https://ffmpeg.martin-riedl.de/).
 
 ## Окно и библиотеки Rust
 
@@ -41,6 +45,7 @@
 | [RustCrypto](https://github.com/RustCrypto) argon2, hmac, sha2 и chacha20poly1305, [getrandom](https://github.com/rust-random/getrandom) | MIT или Apache-2.0 | Ключ сервера и шифрование комнат |
 | [zip](https://github.com/zip-rs/zip2), [minisign-verify](https://github.com/jedisct1/rust-minisign-verify) | MIT | Обновление и проверка его подписи |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | MIT | Статус в Discord |
+| [objc2](https://github.com/madsmtm/objc2) и его крейты для библиотек Apple | MIT; часть — Zlib или Apache-2.0 | Вывод видео в macOS |
 | [WebKitGTK](https://webkitgtk.org) и GTK | LGPL-2.1-or-later и BSD | Интерфейс в Linux, лежат внутри AppImage |
 
 Полный список с лицензиями и версиями: `cargo metadata` по `Cargo.lock`.

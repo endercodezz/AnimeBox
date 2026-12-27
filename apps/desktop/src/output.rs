@@ -4,6 +4,10 @@
 #[path = "output/linux.rs"]
 mod platform;
 
+#[cfg(target_os = "macos")]
+#[path = "output/macos.rs"]
+mod platform;
+
 #[cfg(windows)]
 #[path = "output/windows.rs"]
 mod platform;

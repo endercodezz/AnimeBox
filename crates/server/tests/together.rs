@@ -241,6 +241,38 @@ async fn host_gathers_everyone() {
 }
 
 #[tokio::test]
+async fn nobody_waits_for_the_one_who_skips() {
+    let (server, _task) = serve("127.0.0.1:0").await;
+    let (one, two) = (Friend::new(), Friend::new());
+    let code = one.rooms.join(&server, "Аня", None, "").await.unwrap().code;
+    two.rooms.join(&server, "Миша", Some(&code), "").await.unwrap();
+    one.open(1.0, 0.0);
+    until("серия у друга", || two.rooms.view().unwrap().playback.media.is_some()).await;
+    sleep(Duration::from_millis(200)).await;
+    assert!(one.paused(), "друг ещё может открыть серию");
+    two.rooms.skip();
+    until("серия идёт", || !one.paused()).await;
+}
+
+#[tokio::test]
+async fn nobody_waits_for_the_one_who_closes_the_player() {
+    let (server, _task) = serve("127.0.0.1:0").await;
+    let (one, two) = (Friend::new(), Friend::new());
+    let code = one.rooms.join(&server, "Аня", None, "").await.unwrap().code;
+    two.rooms.join(&server, "Миша", Some(&code), "").await.unwrap();
+    one.open(1.0, 0.0);
+    until("серия у друга", || two.rooms.view().unwrap().playback.media.is_some()).await;
+    // Первого кадра ещё нет.
+    two.rooms.open(media(1.0), None, 0.0).unwrap();
+    sleep(Duration::from_millis(200)).await;
+    assert!(one.paused(), "у друга серия ещё загружается");
+    // То же делает команда `stop`.
+    two.rooms.unload();
+    two.rooms.skip();
+    until("серия идёт", || !one.paused()).await;
+}
+
+#[tokio::test]
 async fn refusals_are_explained() {
     let (server, _task) = serve("127.0.0.1:0").await;
     let friends: Vec<_> = (0..4).map(|_| Friend::new()).collect();

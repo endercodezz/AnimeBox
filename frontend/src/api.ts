@@ -110,6 +110,7 @@ export type Settings = {
   compress_crf: number
   proxy: string | null
   autoplay: boolean
+  subtitles_first: boolean
   volume: number
   discord: boolean
   discord_hide: boolean
@@ -178,7 +179,12 @@ async function call<T>(command: string, args: Record<string, unknown> = {}): Pro
 }
 
 export const api = {
-  search: (query: string) => call<SourceResult[]>('search', { query }),
+  /** `each` получает ответ каждого сайта сразу, не дожидаясь остальных. */
+  search: async (query: string, each: (result: SourceResult) => void = () => {}) => {
+    if (!inApp) return call<SourceResult[]>('search')
+    const { Channel } = await import('@tauri-apps/api/core')
+    return call<SourceResult[]>('search', { query, found: new Channel<SourceResult>(each) })
+  },
   discover: () => call<FreshShelf[]>('discover'),
   title: (id: string) => call<Title>('title', { id }),
   voices: (id: string, number: number) => call<Voice[]>('voices', { id, number }),
@@ -218,6 +224,7 @@ export const api = {
   joinRoom: (name: string, code: string | null, title: string) => call<RoomView>('join_room', { name, code, title }),
   gather: () => call<boolean>('gather'),
   leaveRoom: () => call<void>('leave_room'),
+  skipMedia: () => call<void>('skip_media'),
   say: (text: string) => call<void>('say', { text }),
   pickFolder: () => call<string | null>('pick_folder'),
   program: () => call<{ version: string; update: UpdateState | null }>('update_state'),

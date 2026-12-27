@@ -46,6 +46,7 @@ enum Place {
     #[cfg(windows)]
     Portable(PathBuf),
     AppImage,
+    MacApp,
 }
 
 impl Place {
@@ -55,9 +56,13 @@ impl Place {
             return None;
         }
         if cfg!(target_os = "linux") {
-            return env::var_os("APPIMAGE").map(|_| Self::AppImage);
+            // В NixOS переменная бывает пустой: там пакет распакован, и обновляет его система.
+            return env::var_os("APPIMAGE").filter(|path| Path::new(path).is_file()).map(|_| Self::AppImage);
         }
         let program = env::current_exe().ok()?;
+        if cfg!(target_os = "macos") {
+            return updatable_app(&program).then_some(Self::MacApp);
+        }
         if program.with_file_name("uninstall.exe").is_file() {
             return Some(Self::Installed);
         }
@@ -75,8 +80,18 @@ impl Place {
             #[cfg(windows)]
             Self::Portable(_) => "windows-x86_64-portable",
             Self::AppImage => "linux-x86_64-appimage",
+            Self::MacApp => "darwin-aarch64-app",
         }
     }
+}
+
+/// Заменить можно только программу, которую перенесли с образа диска. Скачанную и не перенесённую
+/// macOS запускает из временной папки `AppTranslocation`, там запись закрыта.
+fn updatable_app(program: &Path) -> bool {
+    let path = program.to_string_lossy();
+    path.contains(".app/Contents/MacOS/")
+        && !path.starts_with("/Volumes/")
+        && !path.contains("/AppTranslocation/")
 }
 
 pub struct Updates {
@@ -224,7 +239,9 @@ impl Updates {
         let (Some(place), Some((update, file))) = (&self.place, lock(&self.ready).take()) else { return };
         tracing::info!("ставим обновление {}", update.version);
         let done = fs::read(&file).map_err(anyhow::Error::from).and_then(|bytes| match place {
-            Place::Installed | Place::AppImage => Ok(update.restart_after_install(restart).install(bytes)?),
+            Place::Installed | Place::AppImage | Place::MacApp => {
+                Ok(update.restart_after_install(restart).install(bytes)?)
+            }
             #[cfg(windows)]
             Place::Portable(program) => {
                 update.verify(&bytes)?;
@@ -252,7 +269,7 @@ pub fn watch(app: AppHandle) {
 }
 
 /// Прошлая версия не может удалить себя сама, а плагин оставляет установщик во временной папке.
-#[cfg_attr(not(windows), expect(unused_variables, reason = "в Linux убирать нечего"))]
+#[cfg_attr(not(windows), expect(unused_variables, reason = "в Linux и macOS убирать нечего"))]
 fn remove_leftovers(program: &str) {
     #[cfg(windows)]
     {
@@ -271,6 +288,22 @@ fn remove_leftovers(program: &str) {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mac_app_updates_only_where_it_can_be_replaced() {
+        let updatable = |path: &str| updatable_app(Path::new(path));
+        assert!(updatable("/Applications/AnimeBox.app/Contents/MacOS/animebox"));
+        assert!(!updatable("/Volumes/AnimeBox/AnimeBox.app/Contents/MacOS/animebox"));
+        assert!(!updatable(
+            "/private/var/folders/x/T/AppTranslocation/1/d/AnimeBox.app/Contents/MacOS/animebox"
+        ));
+        assert!(!updatable("/Users/anna/AnimeBox/target/release/animebox"));
+    }
 }
 
 #[cfg(windows)]

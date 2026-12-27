@@ -21,6 +21,8 @@ pub struct Settings {
     pub compress_crf: u32,
     pub proxy: Option<String>,
     pub autoplay: bool,
+    /// В новом аниме сначала включать субтитры, а не озвучку.
+    pub subtitles_first: bool,
     pub volume: f64,
     /// Показывать в Discord, что сейчас играет.
     pub discord: bool,
@@ -47,6 +49,7 @@ impl Default for Settings {
             compress_crf: 23,
             proxy: None,
             autoplay: true,
+            subtitles_first: false,
             volume: 100.0,
             discord: false,
             discord_hide: false,

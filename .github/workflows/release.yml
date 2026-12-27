@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['apps/desktop/**', 'xtask/**', 'Cargo.lock', '.github/workflows/release.yml', '.github/actions/**']
+    paths: ['apps/desktop/**', 'crates/server/**', 'crates/together/**', 'xtask/**', 'Cargo.lock', '.github/workflows/release.yml', '.github/actions/**']
     tags: ['v*']
 
 permissions:
@@ -93,19 +93,6 @@ jobs:
       - name: Build and verify packages
         run: cargo xtask dist --ffmpeg ffmpeg
 
-      # Статическая сборка работает на любом Linux, даже без glibc.
-      - name: Room server
-        run: |
-          version=$(cargo xtask version)
-          case "$RUNNER_OS" in
-            Windows) target=x86_64-pc-windows-msvc name=Windows-x64.exe suffix=.exe ;;
-            *) target=x86_64-unknown-linux-musl name=Linux-x64 suffix= ;;
-          esac
-          rustup target add "$target"
-          cargo build --release --locked -p animebox-server --target "$target"
-          cp "target/$target/release/animebox-server$suffix" "target/dist/AnimeBox-$version-Server-$name"
-          "target/dist/AnimeBox-$version-Server-$name" --help
-
       - name: Start the portable and the installed program
         if: runner.os == 'Windows'
         shell: pwsh
@@ -132,22 +119,146 @@ jobs:
             target/dist/AnimeBox-*.exe
             target/dist/AnimeBox-*.zip
             target/dist/AnimeBox-*.AppImage
-            target/dist/AnimeBox-*-Server-Linux-x64
+          if-no-files-found: error
+
+  # Только при выпуске и ручном запуске: на обычных коммитах код для macOS проверяет ci.yml.
+  macos:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      # Если ссылка умерла, возьми свежий выпуск для Apple Silicon с https://ffmpeg.martin-riedl.de и его SHA-256.
+      FFMPEG_URL: https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip
+      FFMPEG_SHA256: 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            !target/dist
+            !target/release/bundle
+          key: release-macos-${{ hashFiles('Cargo.lock') }}
+
+      - uses: ./.github/actions/libmpv
+
+      - name: Download ffmpeg
+        run: |
+          curl --fail --location --retry 5 --retry-all-errors --max-time 600 --output ffmpeg.zip "$FFMPEG_URL"
+          echo "$FFMPEG_SHA256  ffmpeg.zip" | shasum -a 256 --check
+          mkdir -p ffmpeg/bin
+          unzip ffmpeg.zip -d ffmpeg/bin
+          chmod +x ffmpeg/bin/ffmpeg
+
+      - name: Interface dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build and verify packages
+        run: cargo xtask dist --ffmpeg ffmpeg
+
+      - name: Start the program from the disk image and from the update archive
+        run: |
+          mkdir image installed
+          hdiutil attach target/dist/AnimeBox-*.dmg -nobrowse -readonly -mountpoint image
+          codesign --verify --deep --strict image/AnimeBox.app
+          cargo xtask smoke image/AnimeBox.app/Contents/MacOS/animebox
+          test -L image/Applications
+          test -f image/*.html
+          # Скрипт из образа: ставит программу, если её нет, и снимает карантин, как после скачивания.
+          app=/Applications/AnimeBox.app
+          bash image/*.sh
+          codesign --verify --deep --strict "$app"
+          xattr -w com.apple.quarantine '0081;00000000;Safari;' "$app"
+          xattr -w com.apple.quarantine '0081;00000000;Safari;' "$app/Contents/MacOS/animebox"
+          bash image/*.sh
+          if xattr -lr "$app" | grep com.apple.quarantine; then exit 1; fi
+          rm -r "$app"
+          hdiutil detach image
+          tar -xzf target/dist/AnimeBox-*.app.tar.gz -C installed
+          cargo xtask smoke installed/AnimeBox.app/Contents/MacOS/animebox
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macOS
+          path: target/dist/AnimeBox-*.dmg
+          if-no-files-found: error
+
+      # Отдельно, чтобы его не принимали за установку: инструкции в нём нет.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macOS-update
+          path: target/dist/AnimeBox-*.app.tar.gz
+          if-no-files-found: error
+
+  # Образ сервера: https://github.com/endercodezz/AnimeBox/pkgs/container/animebox-server
+  server:
+    needs: [checks, build, macos]
+    # Без тега checks и macos пропускаются, а собрать и проверить образ всё равно надо.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IMAGE: ghcr.io/endercodezz/animebox-server
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the image
+        run: |
+          docker build --file crates/server/Dockerfile --tag "$IMAGE" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" .
+
+      - name: Start the server
+        run: |
+          docker run --detach --name server --publish 7733:7733 --volume server:/data "$IMAGE" --address 127.0.0.1:7733
+          curl --fail --silent --retry 10 --retry-delay 1 --retry-all-errors --output /dev/null http://127.0.0.1:7733/
+          docker cp server:/data/127.0.0.1-7733.animebox .
+          docker restart server
+          curl --fail --silent --retry 10 --retry-delay 1 --retry-all-errors --output /dev/null http://127.0.0.1:7733/
+
+      # Отправляет образ задача publish, когда релиз уже создан.
+      - name: Save the image
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: docker save "$IMAGE" | gzip > server-image.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: server-image
+          path: server-image.tar.gz
           if-no-files-found: error
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [checks, build]
+    needs: [checks, build, macos, server]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/download-artifact@v4
         with:
+          pattern: packages-*
           path: packages
           merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-image
 
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -169,7 +280,7 @@ jobs:
         run: |
           version=$(cargo xtask version)
           test "$GITHUB_REF_NAME" = "v$version" || { echo "Тег $GITHUB_REF_NAME не совпадает с версией $version" >&2; exit 1; }
-          cargo xtask verify packages/AnimeBox-$version-{Windows-x64-setup.exe,Windows-x64.zip,Linux-x64.AppImage}
+          cargo xtask verify packages/AnimeBox-$version-{Windows-x64-setup.exe,Windows-x64.zip,Linux-x64.AppImage,macOS-arm64.dmg,macOS-arm64.app.tar.gz}
           cargo xtask release-notes > notes.md
           cargo xtask manifest packages
           (cd packages && sha256sum AnimeBox-* | tee SHA256SUMS.txt)
@@ -182,3 +293,39 @@ jobs:
           prerelease: ${{ contains(steps.meta.outputs.version, '-') }}
           fail_on_unmatched_files: true
           files: packages/*
+
+      - name: Publish the server image
+        env:
+          IMAGE: ghcr.io/endercodezz/animebox-server
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          docker load --input server-image.tar.gz
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE" "$IMAGE:$VERSION"
+          docker push "$IMAGE:$VERSION"
+          # Предварительная версия не становится последней.
+          case "$VERSION" in *-*) ;; *) docker push "$IMAGE:latest" ;; esac
+
+      # Ветка nix — готовый flake: описание пакета из папки nix/ и сумма AppImage этого релиза.
+      - name: Update the Nix branch
+        if: ${{ !contains(steps.meta.outputs.version, '-') }}
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if git fetch --depth 1 origin nix; then
+            git worktree add -B nix flake FETCH_HEAD
+            git -C flake rm -rq .
+          else
+            git worktree add --orphan -b nix flake
+          fi
+          cp nix/* flake/
+          sum=$(sha256sum "packages/AnimeBox-$VERSION-Linux-x64.AppImage" | cut -d ' ' -f 1)
+          echo "{ \"version\": \"$VERSION\", \"sha256\": \"$sum\" }" > flake/release.json
+          cd flake
+          git add --all
+          # При повторном запуске менять нечего.
+          git diff --cached --quiet && exit
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --message "AnimeBox $VERSION"
+          git push origin nix

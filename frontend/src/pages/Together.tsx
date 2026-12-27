@@ -17,13 +17,19 @@ export function TogetherPage() {
   // Файл, который бросили в окно.
   const dropped: string = state?.file ?? ''
   const [changing, setChanging] = useState(false)
-  if (room) return <InRoom />
-  if (error) return <Failure text={error} retry={reload} />
-  if (!data) return <Spinner />
+  // Настройки до подключения. Форму закрываем, когда придут новые: иначе она мелькнула бы пустой.
+  const [before, setBefore] = useState<Settings | null>(null)
   const close = () => {
+    setBefore(null)
     setChanging(false)
     navigate('/together', { replace: true, state: null })
   }
+  useEffect(() => {
+    if (before && data && data !== before) close()
+  })
+  if (room) return <InRoom />
+  if (error) return <Failure text={error} retry={reload} />
+  if (!data) return <Spinner />
   if (data.room_pass && !changing && !dropped) return <Server key={data.room_pass} settings={data} change={() => setChanging(true)} />
   return (
     <Connect
@@ -31,7 +37,7 @@ export function TogetherPage() {
       dropped={dropped}
       cancel={data.room_pass ? close : undefined}
       connected={() => {
-        close()
+        setBefore(data)
         reload()
       }}
     />
@@ -204,7 +210,14 @@ function InRoom() {
             <h1>{room.title}</h1>
             <p className="muted">{room.online ? `Сервер ${room.server}, хост: ${host}` : 'Связь с лобби пропала, подключаемся…'}</p>
           </div>
-          <Button onClick={leave}>Выйти из лобби</Button>
+          <Button
+            onClick={() => {
+              leave()
+              navigate('/together', { replace: true })
+            }}
+          >
+            Выйти из лобби
+          </Button>
         </div>
         {picked ? (
           <Program key={picked.id} {...picked} back={() => setPicked(null)} />
@@ -377,8 +390,10 @@ type Offer = Choice & { poster: string | null; note: string }
 
 async function found(query: string): Promise<Offer[]> {
   const results = await api.search(query)
-  if (results.length && results.every((source) => source.error)) throw new Error('ни один сайт не ответил')
-  return mergeResults(results).map(({ id, title, poster, year, sources }) => ({ id, title, poster, note: [year, sources[0].label].filter(Boolean).join(', ') }))
+  const cards = mergeResults(results)
+  const failed = results.filter((source) => source.error).map((source) => source.label)
+  if (!cards.length && failed.length) throw new Error(`ничего не нашлось, но не ответили ${failed.join(', ')}`)
+  return cards.map(({ id, title, poster, year, sources }) => ({ id, title, poster, note: [year, sources[0].label].filter(Boolean).join(', ') }))
 }
 
 async function familiar(): Promise<Offer[]> {

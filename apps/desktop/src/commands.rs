@@ -8,7 +8,7 @@ use animebox_core::{
 };
 use animebox_together as together;
 use animebox_together::{Pass, Rooms, View};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use tokio::io::AsyncReadExt;
 
@@ -27,8 +27,13 @@ fn text(error: impl std::fmt::Display) -> String {
 }
 
 #[tauri::command]
-pub async fn search(core: State<'_, Core>, query: String) -> Answer<Vec<SourceResult>> {
-    Ok(core.search(&query).await)
+pub async fn search(
+    core: State<'_, Core>,
+    query: String,
+    found: Channel<SourceResult>,
+) -> Answer<Vec<SourceResult>> {
+    // Ошибка значит только то, что страницу уже закрыли.
+    Ok(core.search(&query, |result| _ = found.send(result.clone())).await)
 }
 
 #[tauri::command]
@@ -111,6 +116,8 @@ pub fn stop(
     let hide = || {
         discord.stop();
         rooms.unload();
+        // Лобби могло ждать, пока у нас загрузится видео.
+        rooms.skip();
         player.hide()
     };
     session.next_turn(&core, hide).1.map_err(text)
@@ -353,6 +360,12 @@ pub async fn read_pass(file: &Path) -> Answer<String> {
 pub fn leave_room(rooms: State<'_, Rooms>, discord: State<'_, Discord>) {
     rooms.leave();
     discord.company(0);
+}
+
+/// Лобби включило другую серию, а мы её не открываем: выбираем аниме.
+#[tauri::command]
+pub fn skip_media(rooms: State<'_, Rooms>) {
+    rooms.skip();
 }
 
 #[tauri::command]

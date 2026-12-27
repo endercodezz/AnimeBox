@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>AnimeBox: аниме на компьютере, без интернета и вместе с друзьями</title>
-<meta name="description" content="Приложение для Windows и Linux: найти аниме, выбрать озвучку, скачать серии в дорогу или смотреть одновременно с друзьями.">
+<meta name="description" content="Приложение для Windows, Linux и macOS: найти аниме, выбрать озвучку, скачать серии в дорогу или смотреть одновременно с друзьями.">
 <link rel="icon" href="icon.png">
 <script>
 // До первой отрисовки, чтобы страница не мигала чужой темой.
@@ -119,7 +119,7 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
     <img src="icon.png" alt="Кот в коробке, значок AnimeBox" width="512" height="512">
     <div>
       <h1>AnimeBox</h1>
-      <p class="nick">Windows и Linux</p>
+      <p class="nick">Windows, Linux и macOS</p>
     </div>
     <p class="bio">Найти аниме, выбрать озвучку и смотреть: сразу, в дороге без интернета или одновременно с друзьями.</p>
     <a class="btn go" href="https://github.com/endercodezz/AnimeBox/releases">Скачать</a>
@@ -148,7 +148,7 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
           <p>Кто-то нажал на паузу или перемотал — то же самое произошло у всех. Рядом чат. Видео каждый берёт со своего интернета.</p>
           <ol>
             <li>Возьмите у владельца сервера файл <code>.animebox</code> и пароль к нему. Они одни на всю компанию.</li>
-            <li>В приложении откройте «Вместе» и выберите этот файл и введите пароль.</li>
+            <li>В приложении откройте «Вместе», выберите этот файл и введите пароль.</li>
             <li>Войдите в лобби друзей или создайте своё и включите серию.</li>
           </ol>
           <p class="muted">Чат, имена и названия шифруются на ваших компьютерах. Сервер их пересылает, но прочитать не может.</p>
@@ -178,8 +178,10 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
     <section id="server">
       <h2>Свой сервер</h2>
       <div class="box text">
-        <p>Сервер — одна небольшая программа, поставить её может кто угодно. При первом запуске она создаст файл <code>.animebox</code> для друзей и покажет пароль к нему:</p>
-        <pre><code>./animebox-server --address anime.example.org</code></pre>
+        <p>Поставить его может кто угодно, нужен только Docker. При первом запуске сервер создаст файл <code>.animebox</code> для друзей и напишет пароль к нему в журнал:</p>
+        <pre><code>docker run -d --name animebox --restart unless-stopped \
+  -p 7733:7733 -v animebox:/data \
+  ghcr.io/endercodezz/animebox-server --address 203.0.113.5</code></pre>
         <p><a href="https://github.com/endercodezz/AnimeBox/blob/main/docs/SERVER.md">Как поставить сервер</a></p>
       </div>
     </section>

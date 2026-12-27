@@ -45,9 +45,11 @@ pub struct Stream {
 
 impl Core {
     /// Озвучки серии: сначала та, что смотрели в прошлый раз, потом остальные в порядке сайта.
+    /// Субтитры — в конце или в начале, как выбрано в настройках.
     pub async fn voices(&self, id: &str, number: f64) -> Result<Vec<Voice>> {
         let players = self.load_players(id, number).await?;
-        let order = voice_order(&players, self.0.store.last_voice(id)?.as_deref());
+        let order =
+            voice_order(&players, self.0.store.last_voice(id)?.as_deref(), self.settings()?.subtitles_first);
         Ok(order.into_iter().map(|name| Voice { subtitles: is_subtitles(&name), name }).collect())
     }
 
@@ -150,7 +152,7 @@ impl Core {
             }
             Some(voice) => return Err(Error::NoVoice(voice.to_owned())),
             None => {
-                let mut voices = voice_order(&players, last.as_deref());
+                let mut voices = voice_order(&players, last.as_deref(), self.settings()?.subtitles_first);
                 voices.truncate(AUTO_VOICES);
                 voices
             }
@@ -199,7 +201,7 @@ fn is_subtitles(name: &str) -> bool {
     name.contains("субтитр") || name.contains("subtitle")
 }
 
-fn voice_order(players: &[Player], last: Option<&str>) -> Vec<String> {
+fn voice_order(players: &[Player], last: Option<&str>, subtitles_first: bool) -> Vec<String> {
     let mut voices: Vec<String> = Vec::new();
     for player in players {
         if !voices.iter().any(|voice| voice_key(voice) == voice_key(&player.voice)) {
@@ -207,8 +209,10 @@ fn voice_order(players: &[Player], last: Option<&str>) -> Vec<String> {
         }
     }
     let last = last.map(voice_key);
-    // Субтитры сами включаются, только если озвучек нет.
-    voices.sort_by_key(|voice| (last.as_ref() != Some(&voice_key(voice)), is_subtitles(voice)));
+    // Другой вид сам включается, только если выбранного в настройках нет.
+    voices.sort_by_key(|voice| {
+        (last.as_ref() != Some(&voice_key(voice)), is_subtitles(voice) != subtitles_first)
+    });
     voices
 }
 
@@ -249,9 +253,13 @@ mod tests {
     }
 
     #[test]
-    fn order_last_then_site_and_subtitles_last() {
+    fn order_last_then_preferred_kind_then_site() {
         let players = ["Субтитры", "AniDUB", "AniLibria", "anidub", "SHIZA"].map(player);
-        assert_eq!(voice_order(&players, Some("Shiza")), ["SHIZA", "AniDUB", "AniLibria", "Субтитры"]);
+        assert_eq!(voice_order(&players, Some("Shiza"), false), ["SHIZA", "AniDUB", "AniLibria", "Субтитры"]);
+        // Прошлый выбор важнее настройки.
+        assert_eq!(voice_order(&players, Some("Shiza"), true), ["SHIZA", "Субтитры", "AniDUB", "AniLibria"]);
+        assert_eq!(voice_order(&players, None, true), ["Субтитры", "AniDUB", "AniLibria", "SHIZA"]);
+        assert_eq!(voice_order(&players[1..3], None, true), ["AniDUB", "AniLibria"]);
     }
 
     #[test]

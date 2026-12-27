@@ -206,6 +206,17 @@ function Form({ start }: { start: Settings }) {
             <Line title="Качество" note="Если такого нет, возьмём ближайшее ниже">
               <Select label="Качество" value={saved.quality} onChange={(quality) => save({ quality })} options={heights([2160, 1440, 1080, 720, 480, 360])} />
             </Line>
+            <Line title="Озвучка или субтитры" note="Что включать в новом аниме. Если такого варианта нет, включим другой">
+              <Select
+                label="Озвучка или субтитры"
+                value={saved.subtitles_first ? 'subtitles' : 'voice'}
+                onChange={(value) => save({ subtitles_first: value === 'subtitles' })}
+                options={[
+                  { value: 'voice', name: 'Озвучка' },
+                  { value: 'subtitles', name: 'Субтитры' },
+                ]}
+              />
+            </Line>
             <Line title="Включать следующую серию">
               <input type="checkbox" checked={saved.autoplay} onChange={(e) => save({ autoplay: e.target.checked })} />
             </Line>

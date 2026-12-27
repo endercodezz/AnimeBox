@@ -25,6 +25,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             fs::copy(dir.join("libmpv-2.dll"), folder.join("libmpv-2.dll"))?;
         }
     }
+    if env::var("CARGO_CFG_TARGET_OS")? == "macos"
+        && let Some(dir) = env::var_os("LIBMPV_DIR").map(PathBuf::from)
+    {
+        println!("cargo:rustc-link-search=native={}", dir.display());
+    }
     if let Some(id) = discord_application()? {
         println!("cargo:rustc-env=DISCORD_APPLICATION_ID={id}");
     }

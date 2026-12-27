@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, message, onPlayer, toggleFullscreen, type Playable, type PlayerEvent, type Settings, type Track, type Voice } from '../api'
-import { clock, finished, useLoad } from '../lib'
+import { clock, finished, useLoad, type Loaded } from '../lib'
 import { chooseLink, watchLink } from '../links'
 import { Chat, useRoom } from '../room'
 import { Button, Icon, IconButton, Select, Spinner, Tabs, type Option } from '../ui'
@@ -18,16 +18,21 @@ function Choice<T extends string | number>({ name, ...rest }: { name: string; va
   )
 }
 
-/** Название и серии. Без сети берём их из библиотеки. */
 const short = (episode: { number: number; position: number; duration: number; watched: boolean }) => ({ number: episode.number, watched: finished(episode) })
-async function about(id: string): Promise<{ title: string; episodes: { number: number; watched: boolean }[] }> {
+
+type About = { title: string; episodes: { number: number; watched: boolean }[] }
+
+/** Название и серии. Без сети берём их из библиотеки, а в уже известном списке `known` меняем только отметки. */
+async function about(id: string, known: About | null): Promise<About> {
   try {
     const title = await api.title(id)
     return { title: title.title, episodes: title.episodes.map(short) }
   } catch (error) {
     const saved = (await api.library()).find((title) => title.id === id)
     if (!saved) throw error
-    return { title: saved.title, episodes: saved.episodes.filter((e) => e.available).map(short) }
+    const episodes = saved.episodes.filter((e) => e.available).map(short)
+    if (known) return { ...known, episodes: known.episodes.map((old) => episodes.find(({ number }) => number === old.number) ?? old) }
+    return { title: saved.title, episodes }
   }
 }
 
@@ -39,7 +44,7 @@ export function WatchPage() {
   const voice = search.get('voice')
   const navigate = useNavigate()
 
-  const info = useLoad(() => about(id), id)
+  const info: Loaded<About> = useLoad(() => about(id, info.data), id)
   const [voices, setVoices] = useState<Voice[]>([])
   const [quality, setQuality] = useState<number | null>(null)
   const [tracks, setTracks] = useState<{ audio: Track[]; subtitles: Track[] }>({ audio: [], subtitles: [] })
@@ -80,8 +85,9 @@ export function WatchPage() {
 
   const list = info.data?.episodes ?? []
   const numbers = list.map((episode) => episode.number)
-  const next = numbers[numbers.indexOf(number) + 1]
-  const previous = numbers[numbers.indexOf(number) - 1]
+  // Самой серии в списке может не быть: сайт её убрал или открыт список скачанных.
+  const next = numbers.find((other) => other > number)
+  const previous = numbers.findLast((other) => other < number)
 
   const wake = useCallback(() => {
     setVisible(true)
@@ -468,7 +474,11 @@ export function WatchPage() {
               </span>
             )}
             {(list.length > 1 || room) && (
-              <IconButton icon="episodes" label="Серии" aria-expanded={panel === 'episodes'} onClick={() => setPanel(panel === 'episodes' ? null : 'episodes')} />
+              <IconButton icon="episodes" label="Серии" aria-expanded={panel === 'episodes'} onClick={() => {
+                setPanel(panel === 'episodes' ? null : 'episodes')
+                // Пока смотрели, отметки могли измениться.
+                info.reload()
+              }} />
             )}
             <IconButton icon="settings" label="Качество, скорость и дорожки" aria-expanded={panel === 'tuning'} onClick={() => setPanel(panel === 'tuning' ? null : 'tuning')} />
             <IconButton icon="fullscreen" label="Во весь экран" title="Во весь экран (F)" onClick={() => toggleFullscreen()} />

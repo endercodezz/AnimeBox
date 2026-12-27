@@ -1,0 +1,13 @@
+# Для образа сервера (crates/server/Dockerfile): только то, что нужно cargo. Рядом могут лежать .env, ключи и гигабайты сборки.
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!apps/desktop
+!xtask
+apps/desktop/gen
+crates/anicli/tests
+**/target
+**/*.animebox
+**/animebox-server.key
+**/.env*

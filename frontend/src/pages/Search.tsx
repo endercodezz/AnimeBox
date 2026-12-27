@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api } from '../api'
+import { api, type SourceResult } from '../api'
 import { mergeResults, useLoad } from '../lib'
 import { titleLink } from '../links'
 import { Empty, Failure, Icon, IconButton, Poster, Spinner } from '../ui'
@@ -84,19 +84,44 @@ export function SearchPage() {
 }
 
 function Results({ query }: { query: string }) {
-  const { data, error, reload } = useLoad(() => api.search(query), query)
+  // Ответы в том порядке, в котором пришли: карточки, которые уже видно, не переезжают.
+  const [early, setEarly] = useState<SourceResult[]>([])
+  const [busy, setBusy] = useState(true)
+  const attempt = useRef(0)
+  const { data, error, reload } = useLoad(() => {
+    const mine = ++attempt.current
+    setBusy(true)
+    // При повторе новый ответ встаёт на место прежнего.
+    const add = (result: SourceResult) => (old: SourceResult[]) =>
+      old.some(({ source }) => source === result.source) ? old.map((item) => (item.source === result.source ? result : item)) : [...old, result]
+    return api
+      .search(query, (result) => mine === attempt.current && setEarly(add(result)))
+      .finally(() => mine === attempt.current && setBusy(false))
+  }, query)
+  const answers = useMemo(() => {
+    const late = data?.filter(({ source }) => !early.some((result) => result.source === source)) ?? []
+    return [...early, ...late]
+  }, [data, early])
+  const cards = useMemo(() => mergeResults(answers), [answers])
   if (error) return <Failure text={error} retry={reload} />
-  if (!data) return <Spinner text="Ищем на всех сайтах" />
-  const cards = mergeResults(data)
-  const failed = data.filter((source) => source.error)
+  const searching = busy || !data
+  if (searching && !cards.length) return <Spinner text="Ищем на всех сайтах" />
+  const failed = searching ? [] : answers.filter((source) => source.error)
   return (
     <>
-      {failed.length > 0 && (
-        <p className="muted">
-          Не ответили: {failed.map((source) => `${source.label} (${source.error})`).join(', ')}.{' '}
-          <button className="link" onClick={reload}>
-            Повторить
-          </button>
+      {/* Строка есть всегда, чтобы карточки не прыгали, когда поиск закончится. */}
+      {(cards.length > 0 || failed.length > 0) && (
+        <p className="muted" role="status">
+          {searching ? 'Ищем на остальных сайтах…' : `Нашлось: ${cards.length}.`}
+          {failed.length > 0 && (
+            <>
+              {' '}
+              Не ответили: {failed.map((source) => `${source.label} (${source.error})`).join(', ')}.{' '}
+              <button className="link" onClick={reload}>
+                Повторить
+              </button>
+            </>
+          )}
         </p>
       )}
       {cards.length ? (

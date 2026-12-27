@@ -9,8 +9,10 @@ are regular files on your disk. The interface is in Russian.
 ## Features
 
 - **What's new** on the home screen: fresh episodes, the best of what is airing, and the new season.
-- **Search** across several sites at once. If one does not respond, the others still show results.
+- **Search** across several sites at once. Results appear as soon as the first site answers, and if one does not respond,
+  the others still show theirs.
 - **Voiceovers**: a list of those available for each episode. AnimeBox remembers the one you watched with.
+  If the site offers a subtitled version, it is in the same list, and the settings can make it the default.
 - **Player** for HEVC and MKV that resumes where you stopped, starts the next episode, and skips openings when the site
   provides their timing. Quality, audio track, subtitles and speed can be changed while watching.
 - **Downloads**: one episode or a whole season, pause, resume after a restart. A file enters the library only after it is
@@ -43,12 +45,18 @@ Packages are on the [releases page](https://github.com/endercodezz/AnimeBox/rele
 |---|---|
 | Windows 10 and 11 | `…-Windows-x64-setup.exe` installer, or `…-Windows-x64.zip` without installation |
 | Linux, Steam Deck | `…-Linux-x64.AppImage`: allow it to run in the file properties, then open it |
+| NixOS | `nix run github:endercodezz/AnimeBox/nix`, see [docs/NIXOS.md](docs/NIXOS.md) (in Russian) |
+| macOS 13.3 or later, Apple Silicon | `…-macOS-arm64.dmg`: drag AnimeBox to Applications |
 
 After that AnimeBox updates itself: it downloads a new version in the background and installs it when you close the
-program. You can turn this off in **Настройки → Приложение** (Settings → App).
+program. You can turn this off in **Настройки → Приложение** (Settings → App). On NixOS the system updates it instead.
 
 Windows may show a SmartScreen warning because the packages have no certificate. Files can be checked against
-`SHA256SUMS.txt`. There is no 3.0 for macOS; 2.0 remains available there.
+`SHA256SUMS.txt`.
+
+macOS blocks the first launch because the app has no Apple certificate. Try to open it, then press "Open Anyway" in
+**System Settings → Privacy & Security**. The disk image also has a guide (in Russian) and a script that unblocks only
+AnimeBox: type `bash ` in Terminal, drag the `.sh` file there and press Enter. Intel Macs stay on 2.0.
 
 ## Moving from 1.x and 2.0
 
@@ -71,10 +79,10 @@ and settings are imported. The old folder is not changed and the videos stay in 
 
 ## Where the data is
 
-| | Windows | Linux |
-|---|---|---|
-| Episodes (the folder can be changed) | `Videos\AnimeBox` | `~/Videos/AnimeBox` |
-| Database and log | `%APPDATA%\io.github.endercodezz.animebox` | `~/.local/share/io.github.endercodezz.animebox` |
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Episodes (the folder can be changed) | `Videos\AnimeBox` | `~/Videos/AnimeBox` | `~/Movies/AnimeBox` |
+| Database and log | `%APPDATA%\io.github.endercodezz.animebox` | `~/.local/share/io.github.endercodezz.animebox` | `~/Library/Application Support/io.github.endercodezz.animebox` |
 
 ## Troubleshooting
 
@@ -91,7 +99,11 @@ You need [Rust](https://rustup.rs), Node.js 24, ffmpeg in `PATH`, and libmpv:
 
 - **Windows:** extract `mpv-dev-lgpl-x86_64` from [mpv-winbuild](https://github.com/zhongfly/mpv-winbuild/releases) and
   set `LIBMPV_DIR` to that folder;
-- **Ubuntu 24.04:** `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev`.
+- **Ubuntu 24.04:** `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev`;
+- **macOS, Apple Silicon:** see [docs/RELEASING.md](docs/RELEASING.md#локальная-сборка) (in Russian) for where to get ffmpeg
+  and libmpv and how to build the package.
+
+To run a development build on Windows or Linux:
 
 ```bash
 git clone https://github.com/endercodezz/AnimeBox.git

@@ -10,10 +10,11 @@ use serde_json::{Value, json};
 use crate::{root, version};
 
 /// Имена слева ищет `apps/desktop/src/update.rs`.
-const PACKAGES: [(&str, &str); 3] = [
+const PACKAGES: [(&str, &str); 4] = [
     ("windows-x86_64-nsis", "Windows-x64-setup.exe"),
     ("windows-x86_64-portable", "Windows-x64.zip"),
     ("linux-x86_64-appimage", "Linux-x64.AppImage"),
+    ("darwin-aarch64-app", "macOS-arm64.app.tar.gz"),
 ];
 const RELEASES: &str = "https://github.com/endercodezz/AnimeBox/releases/download";
 

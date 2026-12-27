@@ -3,6 +3,8 @@
 mod commands;
 mod discord;
 mod drop;
+#[cfg(target_os = "macos")]
+mod menu;
 mod output;
 mod player;
 mod room;
@@ -23,6 +25,10 @@ use update::Updates;
 
 fn main() -> anyhow::Result<()> {
     let mut builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.menu(menu::create).on_menu_event(menu::on_event);
+    }
     // Проверкам нужна отдельная копия рядом с открытым приложением.
     if std::env::var_os("ANIMEBOX_HOME").is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -79,6 +85,7 @@ fn main() -> anyhow::Result<()> {
             commands::open_pass,
             commands::join_room,
             commands::leave_room,
+            commands::skip_media,
             commands::say,
             commands::sources,
             commands::check_source,

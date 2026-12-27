@@ -9,8 +9,10 @@
 ## Возможности
 
 - **Новинки** на главной: вышедшие серии, лучшее из текущего и новый сезон.
-- **Поиск** сразу по нескольким сайтам. Если один не отвечает, остальные всё равно покажут результаты.
+- **Поиск** сразу по нескольким сайтам. Найденное видно, как только ответил первый, а если какой-то не отвечает,
+  остальные всё равно покажут результаты.
 - **Озвучки**: список доступных для каждой серии. AnimeBox запоминает ту, с которой вы смотрели.
+  Если сайт даёт вариант с субтитрами, он в том же списке. В настройках можно включать его первым.
 - **Плеер** открывает HEVC и MKV, продолжает с места остановки, сам включает следующую серию, пропускает опенинг, если
   сайт сообщает его время. Качество, звуковую дорожку, субтитры и скорость можно менять во время просмотра.
 - **Загрузки**: одна серия или весь сезон, пауза, продолжение после перезапуска. Файл попадает в библиотеку только после
@@ -43,12 +45,18 @@
 |---|---|
 | Windows 10 и 11 | `…-Windows-x64-setup.exe` — установщик или `…-Windows-x64.zip` — без установки |
 | Linux, Steam Deck | `…-Linux-x64.AppImage`: разрешите запуск в свойствах файла и откройте его |
+| NixOS | `nix run github:endercodezz/AnimeBox/nix`, подробнее в [docs/NIXOS.md](docs/NIXOS.md) |
+| macOS 13.3 и новее, Apple Silicon | `…-macOS-arm64.dmg`: перетащите AnimeBox в «Программы» |
 
 Дальше AnimeBox обновляется сам: скачивает новую версию в фоне и ставит, когда вы закрываете программу. Отключить это
-можно в **Настройки → Приложение**.
+можно в **Настройки → Приложение**. В NixOS программу обновляет система.
 
 Windows может показать предупреждение SmartScreen: у пакетов нет сертификата. Проверить файл можно по `SHA256SUMS.txt`.
-Для macOS версии 3.0 нет, там остаётся 2.0.
+
+macOS не откроет программу с первого раза: сертификата Apple у неё нет. Попробуйте открыть, затем нажмите
+«Всё равно открыть» в **Системные настройки → Конфиденциальность и безопасность**. В образе лежат подробная инструкция
+и скрипт, который снимает блокировку только с AnimeBox: наберите в Терминале `bash` и пробел, перетащите туда файл `.sh` и
+нажмите Enter. Для Mac на Intel остаётся 2.0.
 
 ## Переход с 1.x и 2.0
 
@@ -71,10 +79,10 @@ Windows может показать предупреждение SmartScreen: у
 
 ## Где лежат данные
 
-| | Windows | Linux |
-|---|---|---|
-| Серии (папку можно сменить) | `Видео\AnimeBox` | `~/Videos/AnimeBox` |
-| База и журнал | `%APPDATA%\io.github.endercodezz.animebox` | `~/.local/share/io.github.endercodezz.animebox` |
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Серии (папку можно сменить) | `Видео\AnimeBox` | `~/Videos/AnimeBox` | `~/Movies/AnimeBox` |
+| База и журнал | `%APPDATA%\io.github.endercodezz.animebox` | `~/.local/share/io.github.endercodezz.animebox` | `~/Library/Application Support/io.github.endercodezz.animebox` |
 
 ## Если что-то не работает
 
@@ -91,7 +99,10 @@ Windows может показать предупреждение SmartScreen: у
 
 - **Windows:** распакуйте `mpv-dev-lgpl-x86_64` из [mpv-winbuild](https://github.com/zhongfly/mpv-winbuild/releases) и
   укажите папку в переменной `LIBMPV_DIR`;
-- **Ubuntu 24.04:** `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev`.
+- **Ubuntu 24.04:** `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libmpv-dev libepoxy-dev librsvg2-dev libssl-dev`;
+- **macOS, Apple Silicon:** где взять ffmpeg и libmpv и как собрать пакет — в [docs/RELEASING.md](docs/RELEASING.md#локальная-сборка).
+
+Запуск для разработки в Windows и Linux:
 
 ```bash
 git clone https://github.com/endercodezz/AnimeBox.git
