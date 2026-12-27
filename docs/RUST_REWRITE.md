@@ -194,5 +194,6 @@ API сделан таким, какой нужен приложению. Sync-в
 | Версия | 3.0.1; номер в `Cargo.toml` и `frontend/package.json` совпадает |
 | Формат для Linux | AppImage: работает на SteamOS без установки, WebKitGTK и libmpv лежат внутри. Собираем на Ubuntu 24.04 — раньше нет libmpv 2 |
 | Windows | Установщик NSIS и zip без установки |
+| Сервер совместного просмотра | Docker-образ в GitHub Container Registry. В файлы релиза не входит |
 | Обновление | Из релизов GitHub, с подписью: `tauri-plugin-updater`, для zip — своя замена файлов |
 | macOS | В 3.0 не поддерживается: вывод libmpv под webview там не написан |

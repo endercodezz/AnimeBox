@@ -178,8 +178,10 @@ footer div { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; ju
     <section id="server">
       <h2>Свой сервер</h2>
       <div class="box text">
-        <p>Сервер — одна небольшая программа, поставить её может кто угодно. При первом запуске она создаст файл <code>.animebox</code> для друзей и покажет пароль к нему:</p>
-        <pre><code>./animebox-server --address anime.example.org</code></pre>
+        <p>Поставить его может кто угодно, нужен только Docker. При первом запуске она создаст файл <code>.animebox</code> для друзей и покажет пароль к нему:</p>
+        <pre><code>docker run -d --name animebox --restart unless-stopped \
+  -p 7733:7733 -v animebox:/data \
+  ghcr.io/endercodezz/animebox-server --address 203.0.113.5</code></pre>
         <p><a href="https://github.com/endercodezz/AnimeBox/blob/main/docs/SERVER.md">Как поставить сервер</a></p>
       </div>
     </section>
