@@ -7,15 +7,15 @@
     { self, nixpkgs }:
     let
       system = "x86_64-linux";
-      # Версию и сумму AppImage сюда пишет release.yml.
-      release = nixpkgs.lib.importJSON ./release.json;
-      animebox = nixpkgs.legacyPackages.${system}.callPackage ./package.nix { inherit release; };
+      # Версию и сумму AppImage сюда после выпуска пишет release.yml.
+      release = nixpkgs.lib.importJSON ./nix/release.json;
+      animebox = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix { inherit release; };
     in
     {
       packages.${system} = {
         inherit animebox;
         default = animebox;
       };
-      nixosModules.server = import ./server.nix release;
+      nixosModules.server = import ./nix/server.nix release;
     };
 }

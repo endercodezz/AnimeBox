@@ -6,6 +6,7 @@ import { HashRouter, NavLink, Outlet, Route, Routes, useLocation, useNavigate } 
 import './style.css'
 import { JobsProvider, useJobs } from './jobs'
 import { startPresses, useDrop, useLens } from './liquid'
+import { NewVersion, WhatsNew } from './news'
 import { PassDrop } from './pass'
 import { DownloadsPage } from './pages/Downloads'
 import { HomePage } from './pages/Home'
@@ -19,8 +20,7 @@ import { WatchPage } from './pages/Watch'
 import { Presence } from './presence'
 import { RoomProvider } from './room'
 import { Stage } from './stage'
-import { Icon, IconButton, ToastProvider, useToast, type IconName } from './ui'
-import { useUpdate } from './update'
+import { Icon, IconButton, ToastProvider, type IconName } from './ui'
 
 const sections: { to: string; name: string; icon: IconName }[] = [
   { to: '/', name: 'Главная', icon: 'home' },
@@ -54,28 +54,14 @@ function Dock() {
   )
 }
 
-let announced = ''
-
-/** Один раз говорит, что обновление скачано. В плеере молчит: он не внутри `Shell`. */
-function useUpdateNews() {
-  const { state } = useUpdate()
-  const toast = useToast()
-  const ready = state?.kind === 'ready' ? state.version : ''
-  useEffect(() => {
-    if (!ready || announced === ready) return
-    announced = ready
-    toast(`AnimeBox ${ready} скачан. Перезапустить можно в настройках`)
-  }, [ready, toast])
-}
-
 function Shell() {
-  useUpdateNews()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   useEffect(() => void window.scrollTo(0, 0), [pathname])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== 'Slash' || event.ctrlKey || event.altKey || event.target instanceof HTMLInputElement) return
+      if (document.querySelector('dialog[open]')) return
       event.preventDefault()
       if (pathname !== '/search') navigate('/search')
       else document.querySelector<HTMLInputElement>('.search input')?.select()
@@ -92,6 +78,8 @@ function Shell() {
         <Outlet />
       </main>
       <Dock />
+      <NewVersion />
+      <WhatsNew />
     </Stage>
   )
 }

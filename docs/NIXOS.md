@@ -6,7 +6,7 @@
 ## Попробовать без установки
 
 ```bash
-nix run github:endercodezz/AnimeBox/nix
+nix run github:endercodezz/AnimeBox
 ```
 
 ## Установить
@@ -16,7 +16,7 @@ nix run github:endercodezz/AnimeBox/nix
 ```nix
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-  inputs.animebox.url = "github:endercodezz/AnimeBox/nix";
+  inputs.animebox.url = "github:endercodezz/AnimeBox";
 
   outputs = { nixpkgs, animebox, ... }: {
     nixosConfigurations.имя-компьютера = nixpkgs.lib.nixosSystem {
@@ -30,7 +30,7 @@ nix run github:endercodezz/AnimeBox/nix
 }
 ```
 
-Без NixOS, только с Nix: `nix profile install github:endercodezz/AnimeBox/nix`.
+Без NixOS, только с Nix: `nix profile install github:endercodezz/AnimeBox`.
 
 ## Обновить
 
@@ -67,5 +67,5 @@ sudo podman exec animebox-server rm /data/203.0.113.5-7733.animebox
 
 ## Как это устроено
 
-Описание лежит в папке [`nix/`](../nix). После каждого релиза `release.yml` копирует её в ветку `nix` и дописывает
-`release.json` с версией и суммой AppImage, поэтому ставить нужно именно из ветки `nix`.
+Вход — [`flake.nix`](../flake.nix), пакет и модуль лежат в папке [`nix/`](../nix). После каждого релиза `release.yml`
+записывает в `nix/release.json` версию и сумму AppImage прямо в `main`.

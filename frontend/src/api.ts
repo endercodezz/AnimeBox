@@ -125,8 +125,8 @@ export type Place =
   | { kind: 'title'; title: string; poster: string | null }
 export type UpdateState =
   | { kind: 'unknown' | 'checking' | 'latest' | 'failed' }
+  | { kind: 'available' | 'ready'; version: string }
   | { kind: 'loading'; version: string; percent: number }
-  | { kind: 'ready'; version: string }
 export type RoomView = {
   server: string
   code: string
@@ -228,8 +228,12 @@ export const api = {
   say: (text: string) => call<void>('say', { text }),
   pickFolder: () => call<string | null>('pick_folder'),
   program: () => call<{ version: string; update: UpdateState | null }>('update_state'),
-  checkUpdate: () => call<void>('check_update'),
+  /** Без `download` только узнаёт, вышла ли новая версия. */
+  checkUpdate: (download: boolean) => call<void>('check_update', { download }),
   restartToUpdate: () => call<void>('restart_to_update'),
+  /** Программу обновили, а «Что нового» ещё не закрывали. `from: null` — прошлая версия неизвестна. */
+  updated: () => call<{ from: string | null } | null>('updated'),
+  newsSeen: () => call<void>('news_seen'),
   importOld: (folder: string) => call<Imported>('import_old', { folder }),
 }
 

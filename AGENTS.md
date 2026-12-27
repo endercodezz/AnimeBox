@@ -28,7 +28,7 @@ Python осталась в теге `v2.0.0`.
 | `apps/desktop/` | Окно Tauri: команды, события, видео. Без логики |
 | `prototypes/` | Проверки рискованных решений, не входят в workspace |
 | `xtask/` | Сборка и проверка релизных пакетов, в `xtask/macos/` — файлы для образа диска |
-| `nix/` | Пакет и модуль сервера для NixOS, [docs/NIXOS.md](docs/NIXOS.md) |
+| `flake.nix`, `nix/` | Пакет и модуль сервера для NixOS, [docs/NIXOS.md](docs/NIXOS.md) |
 | `frontend/` | Интерфейс: React, TypeScript, обычный CSS, Vite |
 | `site/` | Страница об AnimeBox для браузера, без сборки |
 | `.references/` | Чужие проекты для изучения, не в git. Не редактировать |

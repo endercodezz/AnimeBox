@@ -108,7 +108,12 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
         { source: 'animevost', label: 'AnimeVost', hits: [], error: 'сайт не отвечает' },
       ]
     case 'update_state':
-      return { version: '3.0.0', update: { kind: 'ready', version: '3.0.1' } }
+      return { version: '3.1.0', update: { kind: 'ready', version: '3.1.1' } }
+    case 'updated':
+      // Окно закрывает собой всё, поэтому в примере его зовут отдельно: `localStorage.news = 1`.
+      return localStorage.getItem('news') ? { from: null } : null
+    case 'news_seen':
+      return localStorage.removeItem('news')
     case 'discover':
       return ['Новые серии', 'Лучшее из того, что выходит'].map((name, i) => ({
         name,

@@ -53,6 +53,13 @@ const LISTS: &str = "
 
 pub struct Store(Mutex<Connection>);
 
+/// Программу обновили с прошлого раза.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Updated {
+    /// Версия, о которой человек уже читал. До 3.1.1 её не записывали.
+    pub from: Option<String>,
+}
+
 /// Последняя начатая серия тайтла.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct HistoryItem {
@@ -160,6 +167,26 @@ impl Store {
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {
         let text = serde_json::to_string(settings).map_err(|e| std::io::Error::other(e.to_string()))?;
         lock(&self.0).execute("INSERT OR REPLACE INTO setting VALUES ('settings', ?1)", [text])?;
+        Ok(())
+    }
+
+    /// Свежей установке рассказывать не о чем: её версию сразу запоминаем как прочитанную.
+    pub fn updated(&self, version: &str) -> Result<Option<Updated>> {
+        let (from, used): (Option<String>, bool) = lock(&self.0).query_row(
+            "SELECT (SELECT value FROM setting WHERE name = 'version'),
+                    EXISTS (SELECT 1 FROM title) OR EXISTS (SELECT 1 FROM setting)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        if !used {
+            self.save_seen_version(version)?;
+            return Ok(None);
+        }
+        Ok((from.as_deref() != Some(version)).then_some(Updated { from }))
+    }
+
+    pub fn save_seen_version(&self, version: &str) -> Result<()> {
+        lock(&self.0).execute("INSERT OR REPLACE INTO setting VALUES ('version', ?1)", [version])?;
         Ok(())
     }
 
@@ -570,6 +597,22 @@ pub mod tests {
         store.save_title("a:1", &title("Первый")).unwrap();
         store.save_title("a:2", &title("Второй")).unwrap();
         store
+    }
+
+    #[test]
+    fn news_only_after_an_update() {
+        let fresh = Store::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        assert_eq!(fresh.updated("3.1.1").unwrap(), None);
+        assert_eq!(fresh.updated("3.1.1").unwrap(), None);
+        let from = Some("3.1.1".to_owned());
+        assert_eq!(fresh.updated("3.2.0").unwrap(), Some(Updated { from }));
+        // Пока окно не закрыли, новости остаются непрочитанными.
+        assert!(fresh.updated("3.2.0").unwrap().is_some());
+        fresh.save_seen_version("3.2.0").unwrap();
+        assert_eq!(fresh.updated("3.2.0").unwrap(), None);
+        // В 3.1.0 версию не записывали, но человек уже пользовался программой.
+        let old = store();
+        assert_eq!(old.updated("3.1.1").unwrap(), Some(Updated { from: None }));
     }
 
     #[test]

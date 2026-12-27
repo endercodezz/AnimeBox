@@ -35,7 +35,7 @@ pub use import::Imported;
 pub use library::Rescanned;
 pub use lists::{List, ListedTitle};
 pub use settings::Settings;
-pub use store::{HistoryItem, LibraryEpisode, LibraryTitle};
+pub use store::{HistoryItem, LibraryEpisode, LibraryTitle, Updated};
 pub use streams::{Playable, Voice};
 
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
@@ -164,6 +164,15 @@ impl Core {
         }
         self.pump();
         Ok(settings)
+    }
+
+    /// Программу обновили до `version`, а «Что нового» ещё не закрывали.
+    pub fn updated(&self, version: &str) -> Result<Option<Updated>> {
+        self.0.store.updated(version)
+    }
+
+    pub fn news_seen(&self, version: &str) -> Result<()> {
+        self.0.store.save_seen_version(version)
     }
 
     /// Ищет сразу везде. Сбой одного сайта не мешает остальным: у каждого свой результат.

@@ -16,8 +16,6 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Url, async_runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// Сначала даём открыться главной: ей тоже нужна сеть.
-const FIRST_CHECK: Duration = Duration::from_secs(10);
 const NEXT_CHECK: Duration = Duration::from_secs(6 * 60 * 60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
@@ -29,6 +27,10 @@ pub enum State {
     Unknown,
     Checking,
     Latest,
+    /// Новая версия вышла, но без спроса мы её не скачиваем: автообновление выключено.
+    Available {
+        version: String,
+    },
     Loading {
         version: String,
         percent: u64,
@@ -135,13 +137,13 @@ impl Updates {
         }
     }
 
-    /// Проверяет и сразу скачивает. Вторая проверка одновременно с первой не начинается.
-    pub async fn check(&self, app: &AppHandle) {
+    /// Ищет новую версию и, если `download`, сразу скачивает. Вторая проверка одновременно с первой не начинается.
+    pub async fn check(&self, app: &AppHandle, download: bool) {
         let Some(place) = &self.place else { return };
         if self.working.swap(true, Ordering::AcqRel) {
             return;
         }
-        if let Err(error) = self.fetch(app, place).await {
+        if let Err(error) = self.fetch(app, place, download).await {
             tracing::warn!("обновление: {error:#}");
             // Уже скачанное обновление остаётся в силе.
             let ready = lock(&self.ready).as_ref().map(|(update, _)| update.version.clone());
@@ -150,7 +152,7 @@ impl Updates {
         self.working.store(false, Ordering::Release);
     }
 
-    async fn fetch(&self, app: &AppHandle, place: &Place) -> Result<()> {
+    async fn fetch(&self, app: &AppHandle, place: &Place, download: bool) -> Result<()> {
         if lock(&self.ready).is_none() {
             self.set(app, State::Checking);
         }
@@ -182,6 +184,10 @@ impl Updates {
             async_runtime::spawn_blocking(check).await?
         };
         if !saved {
+            if !download {
+                self.set(app, State::Available { version });
+                return Ok(());
+            }
             self.download(app, &update, &file).await?;
         }
         tracing::info!("обновление {version} готово");
@@ -193,6 +199,7 @@ impl Updates {
     async fn download(&self, app: &AppHandle, update: &Update, file: &Path) -> Result<()> {
         let version = &update.version;
         tracing::info!("скачиваем обновление {version}");
+        self.set(app, State::Loading { version: version.clone(), percent: 0 });
         let mut loaded = 0;
         let progress = |chunk: usize, total: Option<u64>| {
             loaded += chunk as u64;
@@ -255,14 +262,12 @@ impl Updates {
     }
 }
 
-/// Проверяет при запуске и потом каждые несколько часов.
+/// Проверяет сразу при запуске и потом каждые несколько часов. Без автообновления только сообщает о новой версии.
 pub fn watch(app: AppHandle) {
     async_runtime::spawn(async move {
-        tokio::time::sleep(FIRST_CHECK).await;
         loop {
-            if app.state::<Core>().settings().is_ok_and(|settings| settings.auto_update) {
-                app.state::<Updates>().check(&app).await;
-            }
+            let automatic = app.state::<Core>().settings().is_ok_and(|settings| settings.auto_update);
+            app.state::<Updates>().check(&app, automatic).await;
             tokio::time::sleep(NEXT_CHECK).await;
         }
     });
