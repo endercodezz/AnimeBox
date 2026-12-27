@@ -4,7 +4,7 @@ import { api, type Lobby, type Settings } from '../api'
 import { finished, mergeResults, nextEpisode, sentence, useLoad } from '../lib'
 import { chooseLink, watchLink } from '../links'
 import { Chat, useRoom } from '../room'
-import { Button, Failure, Icon, IconButton, Line, Poster, Select, Spinner, useToast } from '../ui'
+import { Button, Failure, Icon, IconButton, Line, Poster, Select, Spinner, Top, useToast } from '../ui'
 
 /** Так часто обновляем список лобби, пока он на экране. */
 const REFRESH = 5000
@@ -145,53 +145,52 @@ function Server({ settings, change }: { settings: Settings; change: () => void }
   }
 
   return (
-    <div className="settings">
-      <div className="row spread">
-        <div>
-          <h1>Смотреть вместе</h1>
-          <p className="muted">{error ? sentence(error) : data ? `Сервер ${data.address}` : 'Подключаемся…'}</p>
-        </div>
-        <Button onClick={change}>Сменить сервер</Button>
-      </div>
-      <div className="panel">
-        <Line title="Имя" note="Его увидят друзья">
+    <>
+      <Top title="Смотреть вместе" note={error ? sentence(error) : data ? `Сервер ${data.address}` : 'Подключаемся…'}>
+        <label className="field">
+          <span>Ваше имя</span>
           <input value={name} maxLength={24} placeholder="Гость" onChange={(event) => setName(event.target.value)} />
-        </Line>
-      </div>
-      <div className="panel list">
-        {data?.lobbies.map((lobby) => <LobbyRow key={lobby.code} lobby={lobby} disabled={busy || !!error} enter={() => enter(lobby.code)} />)}
+        </label>
+        <Button onClick={change}>Сменить сервер</Button>
+      </Top>
+      <div className="lobbies">
+        {data?.lobbies.map((lobby) => <LobbyCard key={lobby.code} lobby={lobby} disabled={busy || !!error} enter={() => enter(lobby.code)} />)}
         <form
-          className="list-item"
+          className="panel lobby"
           onSubmit={(event) => {
             event.preventDefault()
             void enter(null)
           }}
         >
-          <input className="grow" value={title} maxLength={24} placeholder="Название нового лобби" aria-label="Название нового лобби" onChange={(event) => setTitle(event.target.value)} />
-          <Button type="submit" main={!data?.lobbies.length} disabled={busy || !data || !!error}>
-            Создать лобби
-          </Button>
+          <h2>Новое лобби</h2>
+          <p className="muted">Серия, пауза и перемотка общие для всех, кто вошёл.</p>
+          <div className="lobby-end">
+            <input value={title} maxLength={24} placeholder="Название" aria-label="Название нового лобби" onChange={(event) => setTitle(event.target.value)} />
+            <Button type="submit" main={!data?.lobbies.length} disabled={busy || !data || !!error}>
+              Создать
+            </Button>
+          </div>
         </form>
       </div>
-    </div>
+    </>
   )
 }
 
-function LobbyRow({ lobby, disabled, enter }: { lobby: Lobby; disabled: boolean; enter: () => void }) {
+function LobbyCard({ lobby, disabled, enter }: { lobby: Lobby; disabled: boolean; enter: () => void }) {
   const { title, people, media } = lobby
   return (
-    <div className="list-item">
-      <div className="grow lobby">
-        <b>{title}</b>
-        <small className="muted">
-          {people.join(', ') || 'Пока никого'}
-          {media && ` · ${media.title}, серия ${media.number}`}
-        </small>
+    <section className="panel lobby">
+      <h2>{title}</h2>
+      <p className="muted">{media ? `${media.title}, серия ${media.number}` : 'Ещё выбирают, что смотреть'}</p>
+      <div className="lobby-end">
+        <span className="lobby-people">
+          <Icon name="people" /> {people.join(', ') || 'Пока никого'}
+        </span>
+        <Button main disabled={disabled} onClick={enter}>
+          Войти
+        </Button>
       </div>
-      <Button main disabled={disabled} onClick={enter}>
-        Войти
-      </Button>
-    </div>
+    </section>
   )
 }
 

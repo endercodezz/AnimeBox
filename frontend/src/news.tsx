@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, message } from './api'
-import { Button, useToast } from './ui'
+import { Button, Dialog, useToast } from './ui'
 import { releasesSince, updateNote, useUpdate, type Block, type Release } from './update'
 
 /** Версии, для которых нажали «Позже». До следующего запуска о них не напоминаем. */
@@ -80,7 +80,6 @@ async function unread(): Promise<Release[]> {
 /** «Что нового» после обновления. Пока окно не закрыли, оно появится и при следующем запуске. */
 export function WhatsNew() {
   const [releases, setReleases] = useState<Release[]>([])
-  const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     let left = false
     unread().then((found) => !left && setReleases(found), () => {})
@@ -88,24 +87,16 @@ export function WhatsNew() {
       left = true
     }
   }, [])
-  useEffect(() => {
-    if (releases.length && !dialog.current?.open) dialog.current?.showModal()
-  }, [releases])
   if (!releases.length) return null
   const close = () => {
     setReleases([])
     api.newsSeen().catch(() => {})
   }
   return (
-    <dialog ref={dialog} className="news" aria-labelledby="news-title" onClose={close}>
-      <h1 id="news-title">Что нового</h1>
-      {/* Окно отдаёт фокус тексту: его сразу можно листать стрелками. */}
-      <div className="news-text notes" tabIndex={0}>
+    <Dialog title="Что нового" close={close}>
+      <div className="notes">
         <Notes releases={releases} />
       </div>
-      <Button main onClick={() => dialog.current?.close()}>
-        Понятно
-      </Button>
-    </dialog>
+    </Dialog>
   )
 }

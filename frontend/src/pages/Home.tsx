@@ -4,7 +4,8 @@ import { api, message, savedPoster } from '../api'
 import { useJobs } from '../jobs'
 import { clock, episodes, nextEpisode, size, useLoad, watched } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
-import { Bar, Icon, IconButton, Name, Poster, Shelf, Spinner, useToast } from '../ui'
+import { Bar, FreshShelves, Icon, IconButton, Name, Poster, Shelf, Spinner, useToast } from '../ui'
+import { SavedCard } from './Library'
 
 const NEW_SLIDES = 5
 
@@ -116,17 +117,7 @@ export function HomePage() {
           </div>
         </section>
       )}
-      {fresh.data?.map((shelf) => (
-        <Shelf key={shelf.name} title={shelf.name}>
-          {shelf.items.map((item) => (
-            <Link key={item.id} className="card" to={titleLink(item.id)}>
-              <Poster src={item.poster} title={item.title} />
-              <h3>{item.title}</h3>
-              <p className="muted">{item.episode === null ? [item.year, item.kind].filter(Boolean).join(', ') : `Серия ${item.episode}`}</p>
-            </Link>
-          ))}
-        </Shelf>
-      ))}
+      {fresh.data && <FreshShelves shelves={fresh.data} />}
       {saved.length > 0 && (
         <Shelf
           title="Можно без интернета"
@@ -137,11 +128,9 @@ export function HomePage() {
           }
         >
           {saved.slice(0, 12).map((title) => (
-            <Link key={title.id} className="card" to={savedLink(title.id)}>
-              <Poster src={savedPoster(title)} title={title.title} />
-              <h3>{title.title}</h3>
+            <SavedCard key={title.id} title={title}>
               <p className="muted">{episodes(title.episodes.length)}</p>
-            </Link>
+            </SavedCard>
           ))}
         </Shelf>
       )}

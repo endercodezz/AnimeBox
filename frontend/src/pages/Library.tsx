@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, message, savedPoster, type SavedTitle } from '../api'
 import { useJobs } from '../jobs'
-import { episodes, finished, nextEpisode, plural, size, useLoad } from '../lib'
+import { episodes, finished, matches, nextEpisode, plural, size, useLoad } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
-import { Bar, Button, Covered, Empty, Failure, Icon, IconButton, Name, Poster, Select, Spinner, useToast } from '../ui'
+import { Bar, Button, Card, Covered, Empty, Failure, Icon, IconButton, Name, Select, Spinner, Top, useToast } from '../ui'
 
 const orders = {
   recent: { name: 'Сначала новые', compare: () => 0 },
@@ -13,7 +13,15 @@ const orders = {
 }
 type Order = keyof typeof orders
 
-const clean = (text: string) => text.toLowerCase().replaceAll('ё', 'е')
+/** Скачанное аниме. Кнопка на постере включает следующую серию. */
+export function SavedCard({ title, children }: { title: SavedTitle; children: ReactNode }) {
+  const next = nextEpisode(title.episodes.filter((episode) => episode.available))
+  return (
+    <Card to={savedLink(title.id)} poster={savedPoster(title)} title={title.title} play={next && { to: watchLink(title.id, next.number), label: `Смотреть серию ${next.number}` }}>
+      {children}
+    </Card>
+  )
+}
 
 export function LibraryPage() {
   const { libraryTurn } = useJobs()
@@ -28,7 +36,7 @@ export function LibraryPage() {
   const toast = useToast()
   // Библиотека приходит от недавних к старым, поэтому для «Сначала новые» порядок не трогаем.
   const shown = (data ?? [])
-    .filter((title) => clean(title.title).includes(clean(filter.trim())) && (!fresh || title.episodes.some((episode) => !finished(episode))))
+    .filter((title) => matches(title.title, filter) && (!fresh || title.episodes.some((episode) => !finished(episode))))
     .sort(orders[order].compare)
 
   async function rescan() {
@@ -62,11 +70,7 @@ export function LibraryPage() {
     )
   return (
     <>
-      <div className="row spread">
-        <h1>На диске</h1>
-        <span className="muted">{size(data.reduce((sum, title) => sum + title.size, 0))}</span>
-      </div>
-      <div className="row">
+      <Top title="На диске" note={`${plural(data.length, 'аниме', 'аниме', 'аниме')}, ${size(data.reduce((sum, title) => sum + title.size, 0))}`}>
         <input value={filter} placeholder="Название" aria-label="Найти в библиотеке" onChange={(e) => setFilter(e.target.value)} />
         <button type="button" className="chip" aria-pressed={fresh} onClick={() => setFresh(!fresh)}>
           Непросмотренные
@@ -81,18 +85,20 @@ export function LibraryPage() {
           options={(Object.keys(orders) as Order[]).map((value) => ({ value, name: orders[value].name }))}
         />
         {scan}
-      </div>
+      </Top>
       {!shown.length && <p className="muted">Ничего не подошло. Измените название или снимите отбор.</p>}
       <div className="grid">
-        {shown.map((title) => (
-          <Link key={title.id} className="card" to={savedLink(title.id)}>
-            <Poster src={savedPoster(title)} title={title.title} />
-            <h3>{title.title}</h3>
-            <p className="muted">
-              {episodes(title.episodes.length)}, {size(title.size)}
-            </p>
-          </Link>
-        ))}
+        {shown.map((title) => {
+          const seen = title.episodes.filter(finished).length
+          return (
+            <SavedCard key={title.id} title={title}>
+              <p className="muted">
+                {episodes(title.episodes.length)}, {size(title.size)}
+              </p>
+              {seen > 0 && <Bar value={seen / title.episodes.length} />}
+            </SavedCard>
+          )
+        })}
       </div>
     </>
   )

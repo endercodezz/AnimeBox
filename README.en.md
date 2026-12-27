@@ -69,13 +69,13 @@ unblocks AnimeBox. Version 3 does not support Intel Macs, so they stay on 2.0.
 ### Updates
 
 AnimeBox checks for updates at launch, downloads them in the background and installs them after you close it. You can turn
-automatic installation off in **Настройки → Обновления** (Settings → Updates), and AnimeBox will only tell you about a new
+automatic installation off in **Настройки** (Settings), and AnimeBox will only tell you about a new
 version. On NixOS, update it [together with the system](docs/NIXOS.md#обновить).
 
 ## Moving from 1.x and 2.0
 
-In **Настройки → Приложение** (Settings → App) find "Старая версия" (Old version) and pick the old AnimeBox folder.
-AnimeBox imports the history, the settings and the list of downloaded episodes. The videos stay in the old folder, so keep
+In **Настройки** (Settings) press "Перенести из старой версии" (Import from an old version) and pick the old AnimeBox
+folder. AnimeBox imports the history, the settings and the list of downloaded episodes. The videos stay in the old folder, so keep
 its `library/`.
 
 ## Keyboard shortcuts
@@ -103,12 +103,12 @@ its `library/`.
 
 - **A video does not open.** Pick another voiceover or quality. If that does not help, check the sites in **Настройки →
   Источники**.
-- **A site does not respond.** It may be unreachable from your network. Set a proxy in **Настройки → Приложение**. Online
+- **A site does not respond.** It may be unreachable from your network. Set a proxy in **Настройки → Источники**. Online
   playback works only through `http://`, while search also works through `socks5://`.
 - **Episodes disappeared from the library.** Press "Проверить папку" (Check the folder) on the "На диске" (On disk) page. It
   also finds episodes moved from another disk or computer.
 - **Nothing helped.** Open an [issue](https://github.com/endercodezz/AnimeBox/issues) and attach the report from
-  **Настройки → Приложение → Если что-то сломалось**. It has no proxy password or user name.
+  **Настройки → Сообщить об ошибке**. It has no proxy password or user name.
 
 ## Build from source
 

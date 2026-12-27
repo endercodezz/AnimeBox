@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom'
 import { api, message, type Job } from '../api'
 import { useJobs } from '../jobs'
-import { size } from '../lib'
+import { episodes, size } from '../lib'
 import { savedLink, titleLink } from '../links'
-import { Bar, Button, Empty, IconButton, Poster, useToast } from '../ui'
+import { Bar, Button, Empty, IconButton, Poster, Top, useToast } from '../ui'
 
 const order = { running: 0, queued: 1, paused: 2, failed: 3, done: 4 }
+
+const rate = (speed: number) => `${(speed / 1e6).toFixed(1).replace('.', ',')} МБ/с`
 
 function status(job: Job): string {
   if (job.state === 'failed') return job.error ?? 'Не удалось скачать'
@@ -15,7 +17,7 @@ function status(job: Job): string {
   if (job.compressing) return job.progress === null ? 'Скачана, ждёт сжатия' : `Скачана, сжимаем: ${Math.round(job.progress * 100)} %`
   if (!job.bytes) return 'Ищем видео'
   const share = job.progress === null ? '' : `${Math.round(job.progress * 100)} %, `
-  return `${share}${size(job.bytes)}${job.speed ? `, ${(job.speed / 1e6).toFixed(1).replace('.', ',')} МБ/с` : ''}`
+  return `${share}${size(job.bytes)}${job.speed ? `, ${rate(job.speed)}` : ''}`
 }
 
 export function DownloadsPage() {
@@ -28,6 +30,7 @@ export function DownloadsPage() {
   const done = jobs.filter((job) => job.state === 'done')
   const going = jobs.filter((job) => job.state === 'running' || job.state === 'queued')
   const paused = jobs.filter((job) => job.state === 'paused')
+  const speed = going.reduce((sum, job) => sum + (job.compressing ? 0 : job.speed), 0)
 
   if (!jobs.length)
     return (
@@ -36,10 +39,8 @@ export function DownloadsPage() {
       </Empty>
     )
   return (
-    <div className="downloads">
-      <div className="row spread">
-        <h1>Загрузки</h1>
-        <div className="row">
+    <>
+      <Top title="Загрузки" note={[going.length ? `Осталось: ${episodes(going.length)}` : 'Сейчас ничего не качается', speed > 0 && rate(speed)].filter(Boolean).join(', ')}>
           {going.length > 0 ? (
             <Button icon="pause" onClick={() => run(...going.map((job) => api.pauseJob(job.id)))}>
               Остановить все
@@ -52,8 +53,8 @@ export function DownloadsPage() {
             )
           )}
           {done.length > 0 && <Button onClick={() => run(...done.map((job) => api.removeJob(job.id)))}>Убрать готовые</Button>}
-        </div>
-      </div>
+      </Top>
+      <div className="batches">
       {groups.map(({ id, list }) => (
         <section key={id} className="panel batch">
           <Poster src={list[0].poster} title={list[0].title} />
@@ -79,6 +80,7 @@ export function DownloadsPage() {
           </div>
         </section>
       ))}
-    </div>
+      </div>
+    </>
   )
 }

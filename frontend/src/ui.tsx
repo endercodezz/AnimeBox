@@ -1,4 +1,7 @@
 import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import type { FreshShelf } from './api'
+import { titleLink } from './links'
 import { useDrop } from './liquid'
 
 const paths = {
@@ -14,6 +17,7 @@ const paths = {
   next: 'M6 5.5v13l9-6.5zM18 5v14',
   previous: 'M18 5.5v13L9 12zM6 5v14',
   down: 'm7 10 5 5 5-5',
+  right: 'm10 7 5 5-5 5',
   close: 'M6 6l12 12M18 6 6 18',
   check: 'm5 12.5 4.5 4.5L19 7.5',
   retry: 'M19 12a7 7 0 1 1-2-4.9M19 4v4h-4',
@@ -28,6 +32,8 @@ const paths = {
   file: 'M13 4H7a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9zM13 4v5h5',
   swap: 'M5 9h13m0 0-3.5-3.5M18 9l-3.5 3.5M19 15H6m0 0 3.5-3.5M6 15l3.5 3.5',
   send: 'M12 19V5m0 0-6 6m6-6 6 6',
+  globe: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16',
+  star: 'm12 4 2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z',
   voice: 'M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v3',
 }
 export type IconName = keyof typeof paths
@@ -74,6 +80,37 @@ export function Poster({ src, title }: { src: string | null; title: string }) {
   if (!src || broken === src) return <div className="poster poster-empty">{title.slice(0, 1)}</div>
   return <img className="poster" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(src)} />
 }
+
+/** Заголовок раздела: сколько всего и действия — в одной строке, чтобы не отнимать место у постеров. */
+export const Top = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => (
+  <header className="top">
+    <div>
+      <h1>{title}</h1>
+      {note && <p className="muted">{note}</p>}
+    </div>
+    {children && <div className="row">{children}</div>}
+  </header>
+)
+
+/** Карточка аниме. С `play` серию можно включить сразу, не открывая страницу. */
+export const Card = ({ to, poster, title, play, children }: { to: string; poster: string | null; title: string; play?: { to: string; label: string }; children?: ReactNode }) => (
+  <article className="card">
+    <div className="card-art">
+      <Link to={to} tabIndex={-1} aria-hidden>
+        <Poster src={poster} title={title} />
+      </Link>
+      {play && (
+        <Link className="card-play" to={play.to} aria-label={`${title}: ${play.label}`} title={play.label}>
+          <Icon name="play" />
+        </Link>
+      )}
+    </div>
+    <Link to={to}>
+      <h3>{title}</h3>
+    </Link>
+    {children}
+  </article>
+)
 
 /** Страница тайтла: постер слева остаётся на месте, пока листают серии. */
 export const Covered = ({ poster, title, children }: { poster: string | null; title: string; children: ReactNode }) => (
@@ -303,5 +340,45 @@ export function Shelf({ title, aside, children }: { title: string; aside?: React
         {children}
       </div>
     </section>
+  )
+}
+
+/** Полки с сайтов: новые серии, лучшее, сезон. */
+export const FreshShelves = ({ shelves }: { shelves: FreshShelf[] }) =>
+  shelves.map((shelf) => (
+    <Shelf key={shelf.name} title={shelf.name}>
+      {shelf.items.map((item) => (
+        <Card key={item.id} to={titleLink(item.id)} poster={item.poster} title={item.title}>
+          <p className="muted">{item.episode === null ? [item.year, item.kind].filter(Boolean).join(', ') : `Серия ${item.episode}`}</p>
+        </Card>
+      ))}
+    </Shelf>
+  ))
+
+/** Окно поверх страницы. Закрывается кнопкой, Esc или щелчком мимо. */
+export function Dialog({ title, close, actions, children }: { title: string; close: () => void; actions?: ReactNode; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal()
+  }, [])
+  const outside = (event: React.PointerEvent) => {
+    const box = dialog.current!.getBoundingClientRect()
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
+  }
+  return (
+    <dialog ref={dialog} className="news" aria-labelledby={id} onClose={close} onPointerDown={(event) => event.target === dialog.current && outside(event) && dialog.current.close()}>
+      <h1 id={id}>{title}</h1>
+      {/* Окно отдаёт фокус тексту: его сразу можно листать стрелками. */}
+      <div className="news-text" tabIndex={0}>
+        {children}
+      </div>
+      <div className="row">
+        {actions}
+        <Button main={!actions} onClick={() => dialog.current?.close()}>
+          {actions ? 'Закрыть' : 'Понятно'}
+        </Button>
+      </div>
+    </dialog>
   )
 }
