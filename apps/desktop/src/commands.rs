@@ -4,7 +4,7 @@ use std::path::Path;
 
 use animebox_core::{
     Checked, Core, FreshShelf, HistoryItem, Imported, Job, LibraryTitle, List, ListedTitle, Playable,
-    Rescanned, Settings, SourceInfo, SourceResult, TitlePage, Voice,
+    Rescanned, Settings, SourceInfo, SourceResult, TitlePage, Updated, Voice,
 };
 use animebox_together as together;
 use animebox_together::{Pass, Rooms, View};
@@ -422,9 +422,26 @@ pub fn update_state(app: AppHandle, updates: State<'_, Updates>) -> Program {
 
 /// О ходе проверки рассказывают события `update`.
 #[tauri::command]
-pub async fn check_update(app: AppHandle, updates: State<'_, Updates>) -> Answer<()> {
-    updates.check(&app).await;
+pub async fn check_update(app: AppHandle, updates: State<'_, Updates>, download: bool) -> Answer<()> {
+    updates.check(&app, download).await;
     Ok(())
+}
+
+/// Программу обновили, а «Что нового» человек ещё не видел.
+#[tauri::command]
+pub async fn updated(app: AppHandle, core: State<'_, Core>) -> Answer<Option<Updated>> {
+    let core = core.inner().clone();
+    let version = app.package_info().version.to_string();
+    let work = move || core.updated(&version);
+    tauri::async_runtime::spawn_blocking(work).await.map_err(text)?.map_err(text)
+}
+
+#[tauri::command]
+pub async fn news_seen(app: AppHandle, core: State<'_, Core>) -> Answer<()> {
+    let core = core.inner().clone();
+    let version = app.package_info().version.to_string();
+    let work = move || core.news_seen(&version);
+    tauri::async_runtime::spawn_blocking(work).await.map_err(text)?.map_err(text)
 }
 
 #[tauri::command]

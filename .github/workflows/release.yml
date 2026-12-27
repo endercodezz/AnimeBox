@@ -307,25 +307,20 @@ jobs:
           # Предварительная версия не становится последней.
           case "$VERSION" in *-*) ;; *) docker push "$IMAGE:latest" ;; esac
 
-      # Ветка nix — готовый flake: описание пакета из папки nix/ и сумма AppImage этого релиза.
-      - name: Update the Nix branch
+      # Сумма AppImage известна только теперь. Без неё flake из main ставил бы прошлую версию.
+      - name: Update the Nix package
         if: ${{ !contains(steps.meta.outputs.version, '-') }}
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if git fetch --depth 1 origin nix; then
-            git worktree add -B nix flake FETCH_HEAD
-            git -C flake rm -rq .
-          else
-            git worktree add --orphan -b nix flake
-          fi
-          cp nix/* flake/
           sum=$(sha256sum "packages/AnimeBox-$VERSION-Linux-x64.AppImage" | cut -d ' ' -f 1)
-          echo "{ \"version\": \"$VERSION\", \"sha256\": \"$sum\" }" > flake/release.json
-          cd flake
-          git add --all
+          git fetch --depth 1 origin main
+          git worktree add --detach main FETCH_HEAD
+          cd main
+          echo "{ \"version\": \"$VERSION\", \"sha256\": \"$sum\" }" > nix/release.json
+          git add nix/release.json
           # При повторном запуске менять нечего.
           git diff --cached --quiet && exit
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --message "AnimeBox $VERSION"
-          git push origin nix
+            commit --message "Point the Nix package at AnimeBox $VERSION"
+          git push origin HEAD:main

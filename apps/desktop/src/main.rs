@@ -94,6 +94,8 @@ fn main() -> anyhow::Result<()> {
             commands::import_old,
             commands::update_state,
             commands::check_update,
+            commands::updated,
+            commands::news_seen,
             commands::restart_to_update,
         ])
         .build(tauri::generate_context!())?

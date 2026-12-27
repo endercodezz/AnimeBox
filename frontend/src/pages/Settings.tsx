@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { api, message, type Checked, type Imported, type Settings, type UpdateState } from '../api'
+import { api, message, type Checked, type Imported, type Settings } from '../api'
 import { episodes, useLoad } from '../lib'
-import { useUpdate } from '../update'
+import { updateNote, useUpdate } from '../update'
 import { Button, Failure, Line, Select, Spinner, Tabs, useToast } from '../ui'
 
 type Section = 'watch' | 'downloads' | 'sources' | 'app'
@@ -79,25 +79,6 @@ function Discord({ saved, save }: { saved: Settings; save: (change: Partial<Sett
   )
 }
 
-function updateNote(state: UpdateState | null, automatic: boolean): string {
-  switch (state?.kind) {
-    case undefined:
-      return 'Эта сборка сама не обновляется'
-    case 'unknown':
-      return 'Новую версию ещё не искали'
-    case 'checking':
-      return 'Ищем новую версию…'
-    case 'latest':
-      return 'Это последняя версия'
-    case 'failed':
-      return 'Не удалось обновить. Проверьте сеть и попробуйте ещё раз'
-    case 'loading':
-      return `Скачиваем ${state.version}: ${state.percent}%`
-    case 'ready':
-      return automatic ? `Версия ${state.version} скачана и встанет, когда вы закроете программу` : `Версия ${state.version} скачана`
-  }
-}
-
 function Update({ automatic, save }: { automatic: boolean; save: (change: Partial<Settings>) => void }) {
   const { version, state } = useUpdate()
   const toast = useToast()
@@ -111,16 +92,18 @@ function Update({ automatic, save }: { automatic: boolean; save: (change: Partia
         </span>
         {state?.kind === 'ready' ? (
           <Button onClick={run(api.restartToUpdate)}>Перезапустить</Button>
+        ) : state?.kind === 'available' ? (
+          <Button onClick={run(() => api.checkUpdate(true))}>Обновить</Button>
         ) : (
           state && (
-            <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(api.checkUpdate)}>
+            <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(() => api.checkUpdate(automatic))}>
               Проверить
             </Button>
           )
         )}
       </div>
       {state && (
-        <Line title="Обновляться автоматически" note="Новая версия скачается в фоне">
+        <Line title="Обновляться автоматически" note="Новая версия скачается в фоне. Если выключить, программа только скажет о ней">
           <input type="checkbox" checked={automatic} onChange={(e) => save({ auto_update: e.target.checked })} />
         </Line>
       )}

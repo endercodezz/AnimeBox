@@ -227,6 +227,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn moved_library_is_found_in_the_new_place() {
+        let root = tempfile::tempdir().unwrap();
+        let core = open(root.path(), "data");
+        let path = root.path().join("library/Кэйон/Episode 01.mkv");
+        put(&path);
+        let id = "animego:/anime/1";
+        let title = anicli::Title { title: "Кэйон".into(), ..Default::default() };
+        core.0.store.save_title(id, &title).unwrap();
+        let file = NewFile { id, number: 1.0, voice: "AniDUB", quality: 720, path: &path, size: 10 };
+        core.0.store.save_file(&file).unwrap();
+        core.write_note(id);
+
+        let moved = root.path().join("другой диск");
+        fs::rename(root.path().join("library"), &moved).unwrap();
+        core.save_settings(crate::Settings { library: moved.clone(), ..core.settings().unwrap() }).unwrap();
+        assert_eq!(core.rescan().unwrap().added, 1);
+        let episode = &core.library().unwrap()[0].episodes[0];
+        assert!(episode.available && episode.voice == "AniDUB");
+        assert_eq!(core.0.store.file(id, 1.0).unwrap(), Some(moved.join("Кэйон/Episode 01.mkv")));
+    }
+
+    #[tokio::test]
     async fn second_version_and_unknown_folders() {
         let root = tempfile::tempdir().unwrap();
         let core = open(root.path(), "data");

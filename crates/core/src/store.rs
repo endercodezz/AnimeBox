@@ -53,6 +53,13 @@ const LISTS: &str = "
 
 pub struct Store(Mutex<Connection>);
 
+/// Программу обновили с прошлого раза.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Updated {
+    /// Версия, о которой человек уже читал. До 3.1.1 её не записывали.
+    pub from: Option<String>,
+}
+
 /// Последняя начатая серия тайтла.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct HistoryItem {
@@ -160,6 +167,26 @@ impl Store {
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {
         let text = serde_json::to_string(settings).map_err(|e| std::io::Error::other(e.to_string()))?;
         lock(&self.0).execute("INSERT OR REPLACE INTO setting VALUES ('settings', ?1)", [text])?;
+        Ok(())
+    }
+
+    /// Свежей установке рассказывать не о чем: её версию сразу запоминаем как прочитанную.
+    pub fn updated(&self, version: &str) -> Result<Option<Updated>> {
+        let (from, used): (Option<String>, bool) = lock(&self.0).query_row(
+            "SELECT (SELECT value FROM setting WHERE name = 'version'),
+                    EXISTS (SELECT 1 FROM title) OR EXISTS (SELECT 1 FROM setting)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        if !used {
+            self.save_seen_version(version)?;
+            return Ok(None);
+        }
+        Ok((from.as_deref() != Some(version)).then_some(Updated { from }))
+    }
+
+    pub fn save_seen_version(&self, version: &str) -> Result<()> {
+        lock(&self.0).execute("INSERT OR REPLACE INTO setting VALUES ('version', ?1)", [version])?;
         Ok(())
     }
 
@@ -352,6 +379,10 @@ impl Store {
         let known = note.episodes.iter().find(|episode| {
             episode.number == number && episode.file.rsplit(['/', '\\']).next() == Some(&*name)
         });
+        // Библиотеку перенесли: запись есть, но ведёт на прежнее место.
+        if self.file(&note.id, number)?.is_some_and(|saved| !saved.is_file()) {
+            self.remove_file(&note.id, number)?;
+        }
         let connection = lock(&self.0);
         connection.execute(
             "INSERT INTO title (id, title, poster, year, description) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
@@ -487,6 +518,15 @@ impl Store {
         Ok(())
     }
 
+    /// Забирает задачу из очереди. `false`, если её успели остановить или убрать.
+    pub fn claim_job(&self, id: i64) -> Result<bool> {
+        let claimed = lock(&self.0).execute(
+            "UPDATE job SET state = 'running', error = NULL WHERE id = ?1 AND state = 'queued'",
+            [id],
+        )?;
+        Ok(claimed > 0)
+    }
+
     pub fn remove_job(&self, id: i64) -> Result<()> {
         lock(&self.0).execute("DELETE FROM job WHERE id = ?1", [id])?;
         Ok(())
@@ -560,6 +600,22 @@ pub mod tests {
     }
 
     #[test]
+    fn news_only_after_an_update() {
+        let fresh = Store::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        assert_eq!(fresh.updated("3.1.1").unwrap(), None);
+        assert_eq!(fresh.updated("3.1.1").unwrap(), None);
+        let from = Some("3.1.1".to_owned());
+        assert_eq!(fresh.updated("3.2.0").unwrap(), Some(Updated { from }));
+        // Пока окно не закрыли, новости остаются непрочитанными.
+        assert!(fresh.updated("3.2.0").unwrap().is_some());
+        fresh.save_seen_version("3.2.0").unwrap();
+        assert_eq!(fresh.updated("3.2.0").unwrap(), None);
+        // В 3.1.0 версию не записывали, но человек уже пользовался программой.
+        let old = store();
+        assert_eq!(old.updated("3.1.1").unwrap(), Some(Updated { from: None }));
+    }
+
+    #[test]
     fn history_keeps_the_last_episode_of_each_title() {
         let store = store();
         store.save_position("a:1", 1.0, "AniDUB", 10.0, 100.0).unwrap();
@@ -577,6 +633,17 @@ pub mod tests {
         assert_eq!(store.last_voice("a:1").unwrap().as_deref(), Some("AniLibria"));
         store.forget("a:1").unwrap();
         assert_eq!(store.history().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn paused_job_is_not_claimed() {
+        let store = store();
+        let job = store.add_job("a:1", 1.0, None, 720).unwrap().unwrap();
+        store.set_job(job, JobState::Paused, None).unwrap();
+        assert!(!store.claim_job(job).unwrap());
+        assert_eq!(store.job(job).unwrap().unwrap().state, JobState::Paused);
+        store.set_job(job, JobState::Queued, None).unwrap();
+        assert!(store.claim_job(job).unwrap() && !store.claim_job(job).unwrap());
     }
 
     #[test]

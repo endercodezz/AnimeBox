@@ -16,7 +16,7 @@ fn parse(page: &str) -> Result<Vec<Video>> {
         .and_then(|element| element.attr("data-parameters"))
         .and_then(|text| serde_json::from_str::<Value>(text).ok())
         .ok_or(Error::Parse("параметры Aniboom"))?;
-    // HLS ставим первым: его качает ffmpeg и играет mpv без особенностей.
+    // HLS ставим первым: его умеем докачивать, и mpv играет его без особенностей.
     let mut videos: Vec<Video> = Vec::new();
     for key in ["hls", "dash"] {
         let Some(url) = nested_src(&parameters[key]) else {

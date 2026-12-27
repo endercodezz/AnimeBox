@@ -1,6 +1,9 @@
 //! Запуск ffmpeg: сборка HLS и DASH в один файл и проверка результата.
 
-use std::{path::Path, process::Stdio};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 
 use anicli::{Video, VideoKind};
 use tokio::{
@@ -45,11 +48,16 @@ pub async fn download(
     stop: &CancellationToken,
     progress: impl FnMut(Option<f64>, u64),
 ) -> Result<Option<f64>> {
+    let proxy = proxy.map(str::trim).filter(|proxy| !proxy.is_empty());
+    if proxy.is_some_and(|proxy| !proxy.starts_with("http://")) {
+        // Иначе он молча пошёл бы напрямую.
+        return Err(Error::Download("этот поток качается только через прокси вида http://".into()));
+    }
     let mut command = converter(program);
     // Обрыв связи не должен ронять всю серию.
     command.args(["-reconnect", "1", "-reconnect_on_network_error", "1", "-reconnect_delay_max", "15"]);
     command.args(["-rw_timeout", "30000000", "-protocol_whitelist", "http,https,tcp,tls,crypto,httpproxy"]);
-    if let Some(proxy) = proxy.filter(|proxy| proxy.starts_with("http://")) {
+    if let Some(proxy) = proxy {
         command.args(["-http_proxy", proxy]);
     }
     let mut headers = String::new();
@@ -69,6 +77,30 @@ pub async fn download(
     }
     command.args(["-i", &video.url, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"]).arg(target);
     run(command, stop, progress).await
+}
+
+/// Собирает серию из кусочков, которые скачал `hls`.
+pub async fn join(
+    program: &Path,
+    playlists: &[PathBuf],
+    target: &Path,
+    stop: &CancellationToken,
+) -> Result<()> {
+    let mut command = converter(program);
+    for playlist in playlists {
+        command.args([
+            "-protocol_whitelist",
+            "file,crypto",
+            "-allowed_extensions",
+            "ALL",
+            "-extension_picky",
+            "0",
+        ]);
+        command.arg("-i").arg(playlist);
+    }
+    let sound = if playlists.len() > 1 { "1:a:0" } else { "0:a:0?" };
+    command.args(["-map", "0:v:0", "-map", sound, "-c", "copy"]).arg(target);
+    run(command, stop, |_, _| ()).await.map(|_| ())
 }
 
 /// Перекодирует видео в HEVC и уменьшает кадр до `height`. Звук остаётся как есть.
@@ -104,6 +136,7 @@ async fn run(
     let mut stderr = BufReader::new(stderr).lines();
     let (mut duration, mut seconds, mut size) = (None, 0.0, 0);
     let mut last_error = String::new();
+    let mut lost = false;
     let (mut out_open, mut err_open) = (true, true);
     while out_open || err_open {
         tokio::select! {
@@ -126,6 +159,7 @@ async fn run(
                 Some(line) => {
                     duration = duration.or_else(|| parse_duration(&line));
                     let lower = line.to_lowercase();
+                    lost |= skipped_piece(&lower);
                     if lower.contains("error") || lower.contains("failed") || lower.contains("invalid") {
                         last_error = line;
                     }
@@ -133,7 +167,11 @@ async fn run(
             },
         }
     }
-    if child.wait().await?.success() {
+    let success = child.wait().await?.success();
+    if success && lost {
+        return Err(Error::Download("в серии не хватает кусочков".into()));
+    }
+    if success {
         return Ok(duration);
     }
     // Ссылки подписаны: в сообщение об ошибке они не попадают.
@@ -163,6 +201,11 @@ async fn next<R: AsyncRead + Unpin>(lines: &mut tokio::io::Lines<BufReader<R>>) 
 
 fn not_found(error: std::io::Error) -> Error {
     if error.kind() == std::io::ErrorKind::NotFound { Error::NoFfmpeg } else { error.into() }
+}
+
+/// Кусочек, который не открылся, ffmpeg пропускает и завершается без ошибки.
+fn skipped_piece(line: &str) -> bool {
+    line.contains("failed too many times, skipping") || line.contains("failed to open fragment of playlist")
 }
 
 fn parse_info(text: &str) -> Info {
