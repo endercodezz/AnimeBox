@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, message, savedPoster } from '../api'
 import { useJobs } from '../jobs'
 import { clock, episodes, nextEpisode, size, useLoad, watched } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
-import { useArt } from '../stage'
 import { Bar, Icon, IconButton, Name, Poster, Shelf, Spinner, useToast } from '../ui'
 
 const NEW_SLIDES = 5
@@ -155,15 +154,6 @@ function Hero({ slides, forget }: { slides: Slide[]; forget: (id: string) => voi
   const [held, setHeld] = useState(false)
   const index = Math.min(chosen, slides.length - 1)
   const slide = slides[index]
-  const next = slides[(index + 1) % slides.length]
-  useArt(slide.poster)
-  // Следующий арт грузим заранее, чтобы смена не ждала сеть.
-  useEffect(() => {
-    if (!next.poster) return
-    const image = new Image()
-    image.referrerPolicy = 'no-referrer'
-    image.src = next.poster
-  }, [next.poster])
   return (
     <section className="hero" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
       <div key={slide.key} className="slide">
@@ -184,16 +174,15 @@ function Hero({ slides, forget }: { slides: Slide[]; forget: (id: string) => voi
           {slide.forget && <IconButton icon="close" label="Убрать с главной" onClick={() => forget(slide.forget!)} />}
         </div>
       </div>
-      {slides.length > 1 && (
-        <div className="slides" data-held={held}>
-          {slides.map((item, i) => (
-            <button key={item.key} type="button" aria-label={item.title} title={item.title} aria-current={i === index} onClick={() => setChosen(i)}>
-              {/* Полоска и есть таймер: дошла до конца — показываем следующий. */}
-              <i onAnimationEnd={() => setChosen((index + 1) % slides.length)} />
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="slides" data-held={held}>
+        {slides.map((item, i) => (
+          <button key={item.key} type="button" aria-label={item.title} title={item.title} aria-current={i === index} onClick={() => setChosen(i)}>
+            <Poster src={item.poster} title={item.title} />
+            {/* Полоска и есть таймер: дошла до конца — показываем следующий. */}
+            {slides.length > 1 && <i onAnimationEnd={() => setChosen((index + 1) % slides.length)} />}
+          </button>
+        ))}
+      </div>
     </section>
   )
 }

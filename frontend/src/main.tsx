@@ -19,7 +19,6 @@ import { TogetherPage } from './pages/Together'
 import { WatchPage } from './pages/Watch'
 import { Presence } from './presence'
 import { RoomProvider } from './room'
-import { Stage } from './stage'
 import { Icon, IconButton, ToastProvider, type IconName } from './ui'
 
 const sections: { to: string; name: string; icon: IconName }[] = [
@@ -75,7 +74,7 @@ function Shell() {
   // У окна нет кнопок браузера, поэтому со вложенных страниц возвращаем сами.
   const nested = /^\/(title|library)\/./.test(pathname)
   return (
-    <Stage>
+    <>
       {nested && <IconButton className="back glass" icon="back" label="Назад" onClick={() => navigate(-1)} />}
       <main key={pathname} data-nested={nested}>
         <Outlet />
@@ -83,7 +82,7 @@ function Shell() {
       <Dock />
       <NewVersion />
       <WhatsNew />
-    </Stage>
+    </>
   )
 }
 

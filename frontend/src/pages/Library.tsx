@@ -4,8 +4,7 @@ import { api, message, savedPoster, type SavedTitle } from '../api'
 import { useJobs } from '../jobs'
 import { episodes, finished, nextEpisode, plural, size, useLoad } from '../lib'
 import { savedLink, titleLink, watchLink } from '../links'
-import { useArt } from '../stage'
-import { Bar, Button, Empty, Failure, Icon, IconButton, Name, Poster, Select, Spinner, useToast } from '../ui'
+import { Bar, Button, Covered, Empty, Failure, Icon, IconButton, Name, Poster, Select, Spinner, useToast } from '../ui'
 
 const orders = {
   recent: { name: 'Сначала новые', compare: () => 0 },
@@ -107,7 +106,6 @@ export function SavedTitlePage() {
   const toast = useToast()
   const [deleting, setDeleting] = useState<number | null>(null)
   const title = data?.find((item) => item.id === id)
-  useArt(title && savedPoster(title))
   if (error) return <Failure text={error} retry={reload} />
   if (!data) return <Spinner />
   if (!title)
@@ -120,7 +118,7 @@ export function SavedTitlePage() {
     )
   const next = nextEpisode(title.episodes.filter((episode) => episode.available))
   return (
-    <div className="title">
+    <Covered poster={savedPoster(title)} title={title.title}>
       <Name text={title.title} />
       <p className="muted">{[title.year, episodes(title.episodes.length), size(title.size)].filter(Boolean).join(' / ')}</p>
       <p className="description">{title.description}</p>
@@ -171,6 +169,6 @@ export function SavedTitlePage() {
           </div>
         ))}
       </section>
-    </div>
+    </Covered>
   )
 }

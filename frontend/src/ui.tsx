@@ -75,6 +75,14 @@ export function Poster({ src, title }: { src: string | null; title: string }) {
   return <img className="poster" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(src)} />
 }
 
+/** Страница тайтла: постер слева остаётся на месте, пока листают серии. */
+export const Covered = ({ poster, title, children }: { poster: string | null; title: string; children: ReactNode }) => (
+  <div className="covered">
+    <Poster src={poster} title={title} />
+    <div className="title">{children}</div>
+  </div>
+)
+
 /** Длинное название набираем мельче, чтобы хватало трёх строк. */
 export const Name = ({ text }: { text: string }) => <h1 className={text.length > 26 ? 'name name-long' : 'name'}>{text}</h1>
 
@@ -259,7 +267,7 @@ export function Select<T extends string | number>({ label, value, options, onCha
 // Те же отступы, что у .shelf в style.css, и наименьшая ширина карточки.
 const SHELF_PAD = 10
 const SHELF_GAP = 16
-const SHELF_CARD = 138
+const SHELF_CARD = 160
 
 /** Полка постеров. Колесо мыши листает страницу, поэтому вбок ведут стрелки. */
 export function Shelf({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
