@@ -241,6 +241,8 @@ export const api = {
   enterNearby: (id: string, name: string) => call<RoomView | null>('enter_nearby', { id, name }),
   cancelNearby: () => call<void>('cancel_nearby'),
   answerKnock: (id: number, allow: boolean) => call<void>('answer_knock', { id, allow }),
+  /** «Сохранить себе»: сколько серий хозяина добавлено в загрузки. */
+  saveNearby: (id: string, numbers: number[]) => call<number>('save_nearby', { id, numbers }),
   shared: (id: string) => call<Shared>('shared', { id }),
   leaveRoom: () => call<void>('leave_room'),
   skipMedia: () => call<void>('skip_media'),

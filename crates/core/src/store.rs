@@ -96,6 +96,8 @@ pub struct LibraryEpisode {
     pub watched: bool,
     /// Файл на месте. Если диск отключён, запись остаётся.
     pub available: bool,
+    #[serde(skip)]
+    pub path: PathBuf,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -467,6 +469,7 @@ impl Store {
                 duration: row.get(11)?,
                 watched: row.get(12)?,
                 available: false,
+                path: PathBuf::new(),
             };
             if titles.last().is_none_or(|title| title.id != id) {
                 titles.push(LibraryTitle {
@@ -496,6 +499,7 @@ impl Store {
                 if index == 0 {
                     title.poster_file = path.parent().and_then(files::poster);
                 }
+                episode.path = path;
             }
         }
         Ok(titles)

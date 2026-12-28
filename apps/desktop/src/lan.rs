@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use animebox_core::{Core, EpisodeItem, Playable};
+use animebox_core::{Core, EpisodeItem, Loan, Playable};
 use animebox_lan::{Episode, Error, Found, Guest, Host, Knock, PORT, Program, Shelf, networks, search};
 use animebox_together::{Error as RoomError, Pass, Rooms, View};
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -89,6 +89,11 @@ impl Shelf for Library {
             number: saved.number,
             voice: saved.voice.clone(),
             quality: saved.quality,
+            extension: saved.path.extension().unwrap_or_default().to_string_lossy().to_lowercase(),
+            compressed: saved
+                .path
+                .file_stem()
+                .is_some_and(|name| name.to_string_lossy().contains(".steamdeck")),
         };
         Some(Program {
             episodes: title.episodes.iter().map(episode).collect(),
@@ -238,6 +243,27 @@ impl Lan {
         }
     }
 
+    /// Гость забирает серии себе. Возвращает, сколько добавлено в загрузки.
+    pub async fn save(&self, core: &Core, id: &str, numbers: &[f64]) -> Answer<usize> {
+        let guest = self.guest().ok_or("лобби уже закрыто")?;
+        let (program, poster) = tokio::join!(guest.program(id), guest.poster(id));
+        let program = program.map_err(text)?;
+        remember(core, id, &program)?;
+        let (http, poster) = (guest.downloads().map_err(text)?, poster.map(Arc::new));
+        let wanted = program.episodes.into_iter().filter(|episode| numbers.contains(&episode.number));
+        let loans = wanted.map(|episode| Loan {
+            url: guest.episode(id, episode.number),
+            number: episode.number,
+            voice: episode.voice,
+            quality: episode.quality,
+            extension: episode.extension,
+            compressed: episode.compressed,
+            poster: poster.clone(),
+            http: http.clone(),
+        });
+        core.save_loans(id, loans.collect()).map_err(text)
+    }
+
     pub async fn shared(&self, core: &Core, id: &str) -> Answer<Shared> {
         let Some(guest) = self.guest() else {
             let (core, id) = (core.clone(), id.to_owned());
@@ -262,13 +288,17 @@ impl Lan {
     }
 }
 
+fn remember(core: &Core, id: &str, program: &Program) -> Answer<()> {
+    core.remember(id, &program.title, program.poster.as_deref(), program.year, &program.description)
+        .map_err(text)
+}
+
 /// Серия с диска хозяина.
 async fn borrow(core: &Core, guest: &Guest, id: &str, number: f64) -> Answer<Playable> {
     let program = guest.program(id).await.map_err(text)?;
     let episode = program.episodes.iter().find(|episode| episode.number == number);
     let episode = episode.ok_or_else(|| Error::NoEpisode.to_string())?;
-    core.remember(id, &program.title, program.poster.as_deref(), program.year, &program.description)
-        .map_err(text)?;
+    remember(core, id, &program)?;
     let place = core.place(id, number).map_err(text)?;
     let url = guest.episode(id, number);
     Ok(Playable::ready(url, false, episode.voice.clone(), episode.quality, place))
@@ -284,4 +314,85 @@ fn picture(data: &[u8]) -> Option<String> {
         _ => return None,
     };
     Some(format!("data:image/{kind};base64,{}", BASE64_STANDARD.encode(data)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        fs,
+        net::{Ipv4Addr, UdpSocket},
+        path::Path,
+        process::Command,
+    };
+
+    use animebox_core::{Event, JobState, Paths};
+    use animebox_lan::Network;
+    use tokio::{sync::mpsc::unbounded_channel, time::timeout};
+
+    use super::*;
+
+    const HERE: Network = Network { own: Ipv4Addr::LOCALHOST, everyone: Ipv4Addr::LOCALHOST };
+    const ID: &str = "animego:/anime/keyon-1";
+
+    fn open(root: &Path) -> Core {
+        let paths = Paths { data: root.join("data"), library: root.join("library"), ffmpeg: "ffmpeg".into() };
+        Core::open(paths).unwrap()
+    }
+
+    /// Хозяин и гость целиком: от библиотеки одного до библиотеки другого.
+    #[tokio::test]
+    #[ignore = "нужен ffmpeg"]
+    async fn guest_keeps_the_episode_of_the_host() {
+        let root = std::env::temp_dir().join(format!("animebox-save-{}", std::process::id()));
+        let shelf = root.join("host/library/Кэйон!");
+        fs::create_dir_all(&shelf).unwrap();
+        let clip = "-f lavfi -i testsrc2=duration=2 -f lavfi -i sine=duration=2 -c:v mjpeg";
+        let file = shelf.join("Episode 01.mkv");
+        assert!(Command::new("ffmpeg").args(clip.split(' ')).arg(&file).output().unwrap().status.success());
+        let poster = [0xff, 0xd8, 0xff, 1, 2, 3];
+        fs::write(shelf.join("poster.jpg"), poster).unwrap();
+        let note = format!(
+            r#"{{"id":"{ID}","title":"Кэйон!","year":2009,"episodes":[{{"number":1,"voice":"AniDUB","quality":720,"file":"Episode 01.mkv"}}]}}"#
+        );
+        fs::write(shelf.join("animebox.json"), note).unwrap();
+        let (owner, friend) = (open(&root.join("host")), open(&root.join("guest")));
+        assert_eq!(owner.rescan().unwrap().added, 1);
+
+        let port = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (send, mut knocks) = unbounded_channel();
+        let host = Host::open("Дима", port, || vec![HERE], Library(owner), move |knock| _ = send.send(knock));
+        let host = host.await.unwrap();
+        host.show(ID);
+        let found = search(&[HERE], port, Duration::from_millis(400), false, &[]).await.remove(0);
+        let allow = async {
+            let Some(Knock::Here { id, .. }) = knocks.recv().await else { panic!() };
+            host.answer(id, true);
+        };
+        let guest = tokio::join!(Guest::knock(&found, "Аня"), allow).0.unwrap();
+        let lan = Lan::default();
+        assert!(lan.save(&friend, ID, &[1.0]).await.is_err());
+        lan.lock().side = Side::Guest(Arc::new(guest));
+
+        let mut events = friend.events();
+        assert_eq!(lan.save(&friend, ID, &[1.0, 2.0]).await.unwrap(), 1);
+        let done = async {
+            loop {
+                if let Ok(Event::Job { job }) = events.recv().await
+                    && matches!(job.state, JobState::Done | JobState::Failed)
+                {
+                    return job;
+                }
+            }
+        };
+        let job = timeout(Duration::from_secs(20), done).await.unwrap();
+        assert_eq!((job.state, job.error), (JobState::Done, None));
+        let saved = friend.library().unwrap().remove(0);
+        assert_eq!((saved.title.as_str(), saved.year), ("Кэйон!", Some(2009)));
+        assert_eq!(fs::read(saved.poster_file.unwrap()).unwrap(), poster);
+        assert_eq!(fs::read(&saved.episodes[0].path).unwrap(), fs::read(&file).unwrap());
+        assert_eq!((saved.episodes[0].voice.as_str(), saved.episodes[0].quality), ("AniDUB", 720));
+        assert!(lan.shared(&friend, ID).await.unwrap().episodes[0].downloaded);
+        drop((host, lan, friend));
+        let _ = fs::remove_dir_all(root);
+    }
 }

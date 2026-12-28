@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Core, Event, Result, files, import, store::StoredFile};
 
-const EXTENSIONS: [&str; 6] = ["mkv", "mp4", "webm", "m4v", "mov", "ts"];
+pub(crate) const EXTENSIONS: [&str; 6] = ["mkv", "mp4", "webm", "m4v", "mov", "ts"];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Rescanned {

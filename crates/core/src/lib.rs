@@ -36,6 +36,7 @@ pub use error::{Error, Result};
 pub use import::Imported;
 pub use library::Rescanned;
 pub use lists::{List, ListedTitle};
+pub use nearby::Loan;
 pub use settings::Settings;
 pub use store::{HistoryItem, LibraryEpisode, LibraryTitle, Updated};
 pub use streams::{Playable, Voice};

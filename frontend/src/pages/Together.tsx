@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, savedPoster, type Lobby, type Settings } from '../api'
+import { useJobs } from '../jobs'
 import { finished, matches, mergeResults, nextEpisode, plural, sentence, useLoad } from '../lib'
 import { chooseLink, watchLink } from '../links'
 import { NearbyLobbies } from '../nearby'
-import { Chat, useRoom } from '../room'
+import { Chat, useRoom, useSaving } from '../room'
 import { Button, Failure, Icon, IconButton, Line, Poster, Select, Spinner, Top, useToast } from '../ui'
 
 /** Так часто обновляем список лобби, пока он на экране. */
@@ -302,6 +303,12 @@ function Program({ id, title, now, back, children }: Choice & { now?: { number: 
     return { ...shared, poster: savedPoster(shared) }
   }, id)
   const list = data?.episodes ?? []
+  const saving = useSaving(id, list)
+  const { libraryTurn } = useJobs()
+  // Серия сохранилась: обновляем отметки.
+  useEffect(() => {
+    if (libraryTurn && near === 'guest') reload()
+  }, [libraryTurn, near, reload])
   const number = now?.number ?? nextEpisode(list)?.number
   const voices = useLoad(async () => (near || number === undefined ? [] : api.voices(id, number)), `${id}#${number}`)
   const [chosen, setChosen] = useState<string | null>(null)
@@ -342,9 +349,16 @@ function Program({ id, title, now, back, children }: Choice & { now?: { number: 
                 options={voices.data.map(({ name }) => ({ value: name, name }))}
               />
             )}
+            {saving.can && number !== undefined && data && (
+              <Button icon={saving.state(number) === 'saved' ? 'check' : 'download'} disabled={saving.state(number) !== 'none'} onClick={() => saving.save([number])}>
+                {{ saved: `Серия ${number} сохранена`, coming: `Сохраняем серию ${number}`, none: 'Сохранить себе' }[saving.state(number)]}
+              </Button>
+            )}
+            {saving.can && list.length > 1 && saving.missing.length > 0 && <Button onClick={() => saving.save(saving.missing)}>Сохранить все</Button>}
             {back && <Button onClick={back}>Назад</Button>}
             {children}
           </div>
+          {saving.can && saving.busy && <p className="muted">Серии идут с компьютера хозяина. Пока они сохраняются, лобби у него должно быть открыто.</p>}
         </div>
       </div>
       {error && (

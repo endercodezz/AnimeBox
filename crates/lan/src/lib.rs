@@ -61,4 +61,8 @@ pub struct Episode {
     pub number: f64,
     pub voice: String,
     pub quality: u32,
+    /// Какой это файл: `mkv` или `mp4`.
+    pub extension: String,
+    /// Уже сжата для Steam Deck.
+    pub compressed: bool,
 }

@@ -95,6 +95,7 @@ fn main() -> anyhow::Result<()> {
             commands::cancel_nearby,
             commands::answer_knock,
             commands::shared,
+            commands::save_nearby,
             commands::skip_media,
             commands::say,
             commands::sources,

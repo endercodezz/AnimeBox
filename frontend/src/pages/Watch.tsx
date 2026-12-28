@@ -3,7 +3,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, message, onPlayer, toggleFullscreen, type Playable, type PlayerEvent, type Settings, type Track, type Voice } from '../api'
 import { clock, finished, useLoad, type Loaded } from '../lib'
 import { chooseLink, watchLink } from '../links'
-import { Chat, useRoom } from '../room'
+import { useJobs } from '../jobs'
+import { Chat, useRoom, useSaving } from '../room'
 import { Button, Icon, IconButton, Select, Spinner, Tabs, type Option } from '../ui'
 
 const ATTEMPTS = 3
@@ -18,9 +19,9 @@ function Choice<T extends string | number>({ name, ...rest }: { name: string; va
   )
 }
 
-const short = (episode: { number: number; position: number; duration: number; watched: boolean }) => ({ number: episode.number, watched: finished(episode) })
+const short = (episode: { number: number; position: number; duration: number; watched: boolean; downloaded?: boolean }) => ({ number: episode.number, watched: finished(episode), downloaded: episode.downloaded })
 
-type About = { title: string; episodes: { number: number; watched: boolean }[] }
+type About = { title: string; episodes: { number: number; watched: boolean; downloaded?: boolean }[] }
 
 /** Название и серии. Без сети берём их из библиотеки, а в уже известном списке `known` меняем только отметки. */
 async function about(id: string, known: About | null, near: boolean): Promise<About> {
@@ -88,6 +89,13 @@ export function WatchPage() {
   const newest = lines.at(-1)
 
   const list = info.data?.episodes ?? []
+  const saving = useSaving(id, list)
+  const { libraryTurn } = useJobs()
+  const refresh = info.reload
+  // Серия сохранилась: обновляем отметку на кнопке.
+  useEffect(() => {
+    if (libraryTurn && near === 'guest') refresh()
+  }, [libraryTurn, near, refresh])
   const numbers = list.map((episode) => episode.number)
   // Самой серии в списке может не быть: сайт её убрал или открыт список скачанных.
   const next = numbers.find((other) => other > number)
@@ -497,6 +505,14 @@ export function WatchPage() {
                 <IconButton icon="chat" label={`Чат, в лобби ${room.members.length}`} aria-pressed={chatting} onClick={() => setChatting(!chatting)} />
                 {!chatting && lines.some((line) => line.from !== null && line.key > read) && <i />}
               </span>
+            )}
+            {saving.can && info.data && (
+              <IconButton
+                icon={saving.state(number) === 'saved' ? 'check' : 'download'}
+                label={{ saved: 'Серия сохранена', coming: 'Серия сохраняется', none: 'Сохранить себе' }[saving.state(number)]}
+                disabled={saving.state(number) !== 'none'}
+                onClick={() => saving.save([number])}
+              />
             )}
             {(list.length > 1 || room) && (
               <IconButton icon="episodes" label="Серии" aria-expanded={panel === 'episodes'} onClick={() => {

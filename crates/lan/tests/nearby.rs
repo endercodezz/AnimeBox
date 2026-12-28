@@ -21,7 +21,8 @@ struct Disk(PathBuf);
 
 impl Shelf for Disk {
     fn program(&self, id: &str) -> Option<Program> {
-        let episodes = vec![Episode { number: 1.5, voice: "AniLibria".into(), quality: 720 }];
+        let episodes =
+            vec![Episode { number: 1.5, voice: "AniLibria".into(), quality: 720, ..Episode::default() }];
         (id == ID).then(|| Program { title: "Кэйон!".into(), episodes, ..Program::default() })
     }
     fn poster(&self, _: &str) -> Option<PathBuf> {
@@ -42,7 +43,16 @@ impl Screen for Still {
 
 /// Свободный порт: проверки идут одновременно, а у программы порт один.
 fn free_port() -> u16 {
-    UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    // Система может выдать только что освободившийся порт второй раз.
+    static TAKEN: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+    let mut taken = TAKEN.lock().unwrap();
+    loop {
+        let port = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        if !taken.contains(&port) {
+            taken.push(port);
+            return port;
+        }
+    }
 }
 
 async fn open(file: PathBuf) -> (Host, u16, UnboundedReceiver<Knock>) {
@@ -212,6 +222,28 @@ async fn known_lobby_is_asked_directly() {
     assert_eq!(search(&[deaf], port, wait, false, &known).await.len(), 1);
     host.close().await;
     assert!(search(&[deaf], port, wait, false, &known).await.is_empty());
+}
+
+/// Докачка: конец приходит, только если файл прежний.
+#[tokio::test]
+async fn changed_episode_comes_whole() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.mkv");
+    std::fs::write(&file, b"0123456789").unwrap();
+    let (host, port, mut knocks) = open(file.clone()).await;
+    let guest = enter(&host, port, &mut knocks, true).await.unwrap();
+    host.show(ID);
+    let (url, client) = (guest.episode(ID, 1.5), guest.downloads().unwrap());
+    let first = client.get(&url).send().await.unwrap();
+    let tag = first.headers()["etag"].clone();
+    let rest = async || {
+        let answer =
+            client.get(&url).header("range", "bytes=6-").header("if-range", &tag).send().await.unwrap();
+        (answer.status().as_u16(), answer.bytes().await.unwrap().to_vec())
+    };
+    assert_eq!(rest().await, (206, b"6789".to_vec()));
+    std::fs::write(&file, b"abcdefghijkl").unwrap();
+    assert_eq!(rest().await, (200, b"abcdefghijkl".to_vec()));
 }
 
 /// Сеть хозяина моргнула: прежние ссылки гостя снова работают.

@@ -76,7 +76,7 @@ jobs:
             https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz | tar -xJ
           export PATH="$PWD/ffmpeg-master-latest-linux64-gpl/bin:$PATH"
           ffmpeg -version | head -n 1
-          cargo test -p animebox-core --locked -- --ignored
+          cargo test -p animebox-core -p animebox --locked -- --ignored
 
   # Пакет для macOS собирается только при выпуске, а ошибки в коде видны уже здесь.
   macos-code:

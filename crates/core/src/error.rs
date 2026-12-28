@@ -21,6 +21,8 @@ pub enum Error {
     NoFfmpeg,
     #[error("загрузка не удалась: {0}")]
     Download(String),
+    #[error("компьютер хозяина не отвечает")]
+    NoLender,
     #[error("ошибка базы данных: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("ошибка файла: {0}")]

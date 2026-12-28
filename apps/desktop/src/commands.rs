@@ -414,6 +414,17 @@ pub async fn shared(core: State<'_, Core>, lan: State<'_, Lan>, id: String) -> A
     lan.shared(&core, &id).await
 }
 
+/// «Сохранить себе»: серии хозяина идут в загрузки гостя.
+#[tauri::command]
+pub async fn save_nearby(
+    core: State<'_, Core>,
+    lan: State<'_, Lan>,
+    id: String,
+    numbers: Vec<f64>,
+) -> Answer<usize> {
+    lan.save(&core, &id, &numbers).await
+}
+
 /// Содержимое выбранного файла `.animebox`.
 #[tauri::command]
 pub async fn pick_pass(app: AppHandle) -> Answer<Option<String>> {

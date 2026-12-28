@@ -137,6 +137,7 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
       return ['AniLibria', 'Dream Cast', 'AniDUB', 'SHIZA Project', 'Субтитры'].map((name) => ({ name, subtitles: name === 'Субтитры' })).sort((a, b) => (settings.subtitles_first ? Number(b.subtitles) - Number(a.subtitles) : 0))
     case 'play':
       return { url: '', local: false, voice: args.voice ?? 'AniLibria', host: 'kodik', quality: args.quality ?? 720, qualities: [1080, 720, 480], position: 0, opening: { start: 0, end: 90 }, ending: null }
+    case 'save_nearby':
     case 'download':
       return (args.numbers as number[]).length
     case 'jobs':

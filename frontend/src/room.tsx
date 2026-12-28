@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, onRoom, type Role, type RoomView } from './api'
-import { newsOf, sameMedia, type Line } from './lib'
+import { useJobs } from './jobs'
+import { episodes, isWaiting, newsOf, sameMedia, sentence, type Line } from './lib'
 import { chooseLink, watchLink } from './links'
 import { Icon, IconButton, useToast } from './ui'
 
@@ -100,6 +101,27 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     forget()
   }
   return <RoomContext.Provider value={{ room, near, lines, join, createNearby, enterNearby, leave }}>{children}</RoomContext.Provider>
+}
+
+/** «Сохранить себе»: гость забирает серии хозяина в свою библиотеку. */
+export function useSaving(id: string, list: { number: number; downloaded?: boolean }[]) {
+  const { near } = useRoom()
+  const { jobs } = useJobs()
+  const toast = useToast()
+  const coming = (number: number) => jobs.some((job) => job.title_id === id && job.number === number && isWaiting(job))
+  const save = (numbers: number[]) =>
+    api.saveNearby(id, numbers).then(
+      (added) => toast(added ? `Сохраняем: ${episodes(added)}. Ход виден в «Загрузках»` : 'Эти серии уже сохранены или стоят в очереди'),
+      (error) => toast(sentence(error)),
+    )
+  return {
+    /** Сохранять можно только у гостя: у хозяина серии и так на диске. */
+    can: near === 'guest',
+    state: (number: number) => (list.find((episode) => episode.number === number)?.downloaded ? 'saved' : coming(number) ? 'coming' : 'none'),
+    missing: list.filter(({ number, downloaded }) => !downloaded && !coming(number)).map(({ number }) => number),
+    busy: list.some(({ number, downloaded }) => !downloaded && coming(number)),
+    save,
+  }
 }
 
 export function Chat({ close }: { close?: () => void }) {

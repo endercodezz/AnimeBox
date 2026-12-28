@@ -347,7 +347,7 @@ async fn episode(
 ) -> std::result::Result<Response, StatusCode> {
     let mut closed = door.closed.clone();
     let file = door.take(&token, which, |shelf, which| shelf.episode(&which.id, which.number)).await?;
-    let mut answer = ServeFile::new(file).oneshot(request).await.into_response();
+    let mut answer = serve(file, request.headers()).await;
     // Ссылку не должны запомнить: она живёт столько же, сколько лобби.
     answer.headers_mut().insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
     Ok(answer.map(|body| {
@@ -355,6 +355,22 @@ async fn episode(
         let end = async move { _ = closed.wait_for(|closed| *closed).await };
         Body::from_stream(body.into_data_stream().take_until(Box::pin(end)))
     }))
+}
+
+/// Докачку гость просит заголовком `If-Range`: «продолжи, если файл прежний». `ServeFile` его не понимает и приклеил
+/// бы к старому началу новый конец, поэтому спрашиваем через понятный ему `If-Match`.
+async fn serve(file: PathBuf, headers: &HeaderMap) -> Response {
+    let ask = |part: bool| {
+        let mut request = Request::new(Body::empty());
+        for (name, from) in [(header::RANGE, header::RANGE), (header::IF_MATCH, header::IF_RANGE)] {
+            if let Some(value) = headers.get(from).filter(|_| part) {
+                request.headers_mut().insert(name, value.clone());
+            }
+        }
+        ServeFile::new(&file).oneshot(request)
+    };
+    let answer = ask(true).await.into_response();
+    if answer.status() == StatusCode::PRECONDITION_FAILED { ask(false).await.into_response() } else { answer }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
