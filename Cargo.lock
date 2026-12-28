@@ -53,7 +53,7 @@ dependencies = [
 
 [[package]]
 name = "anicli"
-version = "3.1.2"
+version = "3.2.0"
 dependencies = [
  "base64 0.23.1",
  "regex",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "animebox"
-version = "3.1.2"
+version = "3.2.0"
 dependencies = [
  "animebox-core",
  "animebox-lan",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "animebox-cli"
-version = "3.1.2"
+version = "3.2.0"
 dependencies = [
  "animebox-core",
  "anyhow",
@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "animebox-core"
-version = "3.1.2"
+version = "3.2.0"
 dependencies = [
  "anicli",
  "fs4",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "animebox-lan"
-version = "3.1.2"
+version = "3.2.0"
 dependencies = [
  "animebox-server",
  "animebox-together",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "animebox-server"
-version = "3.1.2"
+version = "3.2.0"
 dependencies = [
  "animebox-together",
  "anyhow",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "animebox-together"
-version = "3.1.2"
+version = "3.2.0"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -6367,7 +6367,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "3.1.2"
+version = "3.2.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
