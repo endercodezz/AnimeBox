@@ -53,7 +53,7 @@ async fn open(file: PathBuf) -> (Host, u16, UnboundedReceiver<Knock>) {
 }
 
 async fn find(port: u16) -> Found {
-    let found = search(&[HERE], port, Duration::from_millis(400), false).await;
+    let found = search(&[HERE], port, Duration::from_millis(400), false, &[]).await;
     assert_eq!(found.len(), 1);
     found.into_iter().next().unwrap()
 }
@@ -146,7 +146,7 @@ async fn both_are_in_one_lobby_until_the_host_leaves() {
     };
     timeout(Duration::from_secs(2), over).await.unwrap();
     assert!(started.elapsed() < Duration::from_secs(2));
-    assert!(search(&[HERE], port, Duration::from_millis(300), false).await.is_empty());
+    assert!(search(&[HERE], port, Duration::from_millis(300), false, &[]).await.is_empty());
 }
 
 #[tokio::test]
@@ -201,6 +201,62 @@ async fn second_lobby_on_the_same_computer_is_an_error() {
     assert!(matches!(second, Err(Error::Busy)));
 }
 
+/// Роутер не пропускает вопрос «всем»: найденное лобби не пропадает, пока хозяин отвечает.
+#[tokio::test]
+async fn known_lobby_is_asked_directly() {
+    let (host, port, _knocks) = open(PathBuf::new()).await;
+    let deaf = Network { everyone: Ipv4Addr::new(127, 0, 0, 2), ..HERE };
+    let wait = Duration::from_millis(300);
+    assert!(search(&[deaf], port, wait, false, &[]).await.is_empty());
+    let known = [find(port).await];
+    assert_eq!(search(&[deaf], port, wait, false, &known).await.len(), 1);
+    host.close().await;
+    assert!(search(&[deaf], port, wait, false, &known).await.is_empty());
+}
+
+/// Сеть хозяина моргнула: прежние ссылки гостя снова работают.
+#[tokio::test]
+async fn guest_survives_a_network_blink() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.mkv");
+    std::fs::write(&file, b"0123").unwrap();
+    let networks = Arc::new(Mutex::new(vec![HERE]));
+    let (send, mut knocks) = unbounded_channel();
+    let (port, now) = (free_port(), networks.clone());
+    let look = move || now.lock().unwrap().clone();
+    let host = Host::open("Дима", port, look, Disk(file), move |knock| _ = send.send(knock)).await.unwrap();
+    let guest = enter(&host, port, &mut knocks, true).await.unwrap();
+    host.show(ID);
+    networks.lock().unwrap().clear();
+    sleep(Duration::from_secs(4)).await;
+    assert!(search(&[HERE], port, Duration::from_millis(200), false, &[]).await.is_empty());
+    networks.lock().unwrap().push(HERE);
+    sleep(Duration::from_secs(4)).await;
+    let url = guest.episode(ID, 1.5);
+    assert_eq!(get(&url, None).await.0, 200);
+    let again = guest.again(&find(port).await).unwrap();
+    assert_eq!(again.episode(ID, 1.5), url);
+    assert_eq!(again.pass().text(), guest.pass().text());
+}
+
+/// Лобби хозяина оборвалось без прощания: гости не остаются в нём одни, а порт свободен.
+#[tokio::test]
+async fn dropped_lobby_lets_everyone_go() {
+    let (host, port, mut knocks) = open(PathBuf::new()).await;
+    let (send, mut events) = unbounded_channel();
+    let owner = Rooms::new(Still, |_| {});
+    let friend = Rooms::new(Still, move |event| _ = send.send(event));
+    owner.join(host.pass(), "Дима", None, "Дима").await.unwrap();
+    let guest = enter(&host, port, &mut knocks, true).await.unwrap();
+    let lobbies = friend.lobbies(guest.pass()).await.unwrap();
+    friend.join(guest.pass(), "Аня", Some(&lobbies[0].code), "").await.unwrap();
+    drop(host);
+    let over = async { while !matches!(events.recv().await, Some(Event::Closed { .. })) {} };
+    timeout(Duration::from_secs(2), over).await.unwrap();
+    let next = Host::open("Дима", port, || vec![HERE], Disk(PathBuf::new()), |_| {}).await;
+    assert!(next.is_ok());
+}
+
 /// Wi-Fi раздали уже после того, как создали лобби.
 #[tokio::test]
 async fn new_network_is_noticed() {
@@ -210,7 +266,7 @@ async fn new_network_is_noticed() {
     let _host = Host::open("Дима", port, move || now.lock().unwrap().clone(), Disk(PathBuf::new()), |_| {})
         .await
         .unwrap();
-    assert!(search(&[HERE], port, Duration::from_millis(200), false).await.is_empty());
+    assert!(search(&[HERE], port, Duration::from_millis(200), false, &[]).await.is_empty());
     networks.lock().unwrap().push(HERE);
     sleep(Duration::from_secs(4)).await;
     find(port).await;

@@ -9,7 +9,7 @@ use std::{
 
 use animebox_core::{Core, EpisodeItem, Playable};
 use animebox_lan::{Episode, Error, Found, Guest, Host, Knock, PORT, Program, Shelf, networks, search};
-use animebox_together::{Pass, Rooms, View};
+use animebox_together::{Error as RoomError, Pass, Rooms, View};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, async_runtime::spawn_blocking};
@@ -130,7 +130,8 @@ impl Lan {
 
     pub async fn search(&self, sweep: bool) -> Nearby {
         let networks = spawn_blocking(networks).await.unwrap_or_default();
-        let found = search(&networks, PORT, SEARCH, sweep).await;
+        let known = self.lock().found.clone();
+        let found = search(&networks, PORT, SEARCH, sweep, &known).await;
         let lobbies = found.iter().map(|found| Lobby { id: found.id.clone(), name: found.name.clone() });
         let nearby = Nearby { online: !networks.is_empty(), lobbies: lobbies.collect() };
         self.lock().found = found;
@@ -163,7 +164,7 @@ impl Lan {
             (lobby.ok_or("этого лобби уже нет")?, state.known.get(id).cloned())
         };
         let guest = match known {
-            Some(guest) => guest,
+            Some(guest) => Arc::new(guest.again(&lobby).map_err(text)?),
             None => {
                 let (cancel, cancelled) = oneshot::channel();
                 self.lock().cancel = Some(cancel);
@@ -177,7 +178,11 @@ impl Lan {
         };
         let gone = |error| {
             tracing::warn!("лобби рядом: {error}");
-            Error::Silent.to_string()
+            match error {
+                // Лобби ответило отказом: например, в нём нет мест.
+                RoomError::Refused(reason) => reason.to_string(),
+                _ => Error::Silent.to_string(),
+            }
         };
         let lobbies = rooms.lobbies(guest.pass()).await.map_err(gone)?;
         let code = lobbies.into_iter().next().ok_or("хозяин уже закрыл лобби")?.code;

@@ -78,8 +78,16 @@ impl Answering {
 /// Спрашивает все сети разом и ждёт ответов.
 ///
 /// `sweep` — спросить ещё и каждый соседний адрес: некоторые роутеры не пропускают вопрос «всем».
-pub async fn search(networks: &[Network], port: u16, wait: Duration, sweep: bool) -> Vec<Found> {
-    let answers = join_all(networks.iter().map(|network| ask(*network, port, wait, sweep))).await;
+/// `known` — кто нашёлся в прошлый раз. Их спрашиваем лично, иначе за таким роутером лобби то появлялось бы, то
+/// пропадало.
+pub async fn search(
+    networks: &[Network],
+    port: u16,
+    wait: Duration,
+    sweep: bool,
+    known: &[Found],
+) -> Vec<Found> {
+    let answers = join_all(networks.iter().map(|network| ask(*network, port, wait, sweep, known))).await;
     let mut found: Vec<Found> = Vec::new();
     for lobby in answers.into_iter().flatten().flatten() {
         // По кабелю и по Wi-Fi может ответить один и тот же компьютер.
@@ -91,13 +99,22 @@ pub async fn search(networks: &[Network], port: u16, wait: Duration, sweep: bool
     found
 }
 
-async fn ask(network: Network, port: u16, wait: Duration, sweep: bool) -> std::io::Result<Vec<Found>> {
+async fn ask(
+    network: Network,
+    port: u16,
+    wait: Duration,
+    sweep: bool,
+    known: &[Found],
+) -> std::io::Result<Vec<Found>> {
     let socket = UdpSocket::bind((network.own, 0)).await?;
     socket.set_broadcast(true)?;
     let mut found = Vec::new();
     // Пакет по Wi-Fi может потеряться, поэтому спрашиваем дважды.
     for _ in 0..2 {
         let _ = socket.send_to(QUESTION, (network.everyone, port)).await;
+        for lobby in known.iter().filter(|lobby| lobby.own == network.own) {
+            let _ = socket.send_to(QUESTION, (*lobby.address.ip(), port)).await;
+        }
         if sweep {
             let [a, b, c, own] = network.own.octets();
             for last in (1..255).filter(|last| *last != own) {

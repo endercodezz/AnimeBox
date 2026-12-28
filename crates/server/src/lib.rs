@@ -223,6 +223,12 @@ impl Server {
         };
         tokio::select! { () = listen => {}, () = speak => {} }
         self.leave(&code, me);
+        // Если закрыть соединение, не дочитав присланное, система оборвёт его вместе с нашим последним сообщением.
+        let part = async {
+            let _ = write.close().await;
+            while let Some(Ok(_)) = read.next().await {}
+        };
+        let _ = timeout(Duration::from_secs(1), part).await;
     }
 
     async fn enter(

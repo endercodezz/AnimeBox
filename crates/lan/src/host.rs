@@ -122,7 +122,7 @@ impl Host {
             .layer(DefaultBodyLimit::max(1024))
             .with_state(door.clone())
             .merge(server.router());
-        let mut places = Places { app, id, name: clean(name, MAX_NAME), port, open: HashMap::new() };
+        let mut places = Places { app, id, name: clean(name, MAX_NAME), port, web: 0, open: HashMap::new() };
         let networks = Arc::new(networks);
         // Занятый порт — ошибка сразу, а не лобби, которое никто не найдёт.
         for network in look(&networks).await {
@@ -171,17 +171,22 @@ impl Host {
 
     /// Прощается с гостями и перестаёт раздавать. Без этого гости ещё долго ждали бы, что связь вернётся.
     pub async fn close(self) {
-        self.server.close();
-        let _ = self.closed.send(true);
+        self.stop();
         // Прощание должно успеть уйти.
         sleep(Duration::from_millis(300)).await;
+    }
+
+    /// Порты освобождаем сразу: следующее лобби могут создать, не дожидаясь конца прощания.
+    fn stop(&self) {
+        self.server.close();
+        let _ = self.closed.send(true);
+        self.work.abort();
     }
 }
 
 impl Drop for Host {
     fn drop(&mut self) {
-        let _ = self.closed.send(true);
-        self.work.abort();
+        self.stop();
     }
 }
 
@@ -191,6 +196,8 @@ struct Places {
     id: String,
     name: String,
     port: u16,
+    /// Где отдаём лобби и серии. Сеть моргнула или сменилась — порт прежний, и гости возвращаются сами.
+    web: u16,
     open: HashMap<Network, [Task; 2]>,
 }
 
@@ -206,8 +213,12 @@ impl Drop for Task {
 impl Places {
     async fn add(&mut self, network: Network) -> std::io::Result<()> {
         let answering = Answering::open(network, self.port).await?;
-        let listener = TcpListener::bind((network.own, 0)).await?;
-        let card = Card::new(self.id.clone(), self.name.clone(), listener.local_addr()?.port());
+        let listener = match TcpListener::bind((network.own, self.web)).await {
+            Err(_) if self.web != 0 => TcpListener::bind((network.own, 0)).await?,
+            listener => listener?,
+        };
+        self.web = listener.local_addr()?.port();
+        let card = Card::new(self.id.clone(), self.name.clone(), self.web);
         let answering = Task(tokio::spawn(answering.run(card)).abort_handle());
         self.open.insert(network, [answering, self.serve(listener)]);
         Ok(())

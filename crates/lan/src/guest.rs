@@ -20,6 +20,7 @@ const MAX_POSTER: usize = 8 * 1024 * 1024;
 pub struct Guest {
     pass: Pass,
     client: Client,
+    token: String,
     /// Всё, что раздаёт хозяин, лежит по этому адресу.
     base: Url,
 }
@@ -30,13 +31,7 @@ impl Guest {
         if lobby.protocol != PROTOCOL {
             return Err(Error::Protocol);
         }
-        // Ни прокси, ни VPN: только та сеть, в которой нашлось лобби.
-        let client = Client::builder()
-            .no_proxy()
-            .local_address(IpAddr::V4(lobby.own))
-            .connect_timeout(CONNECT)
-            .build()
-            .map_err(silent)?;
+        let client = client(lobby)?;
         let pair = Pair::random()?;
         let request = Request { name: name.to_owned(), key: pair.public() };
         let answer = client
@@ -57,11 +52,19 @@ impl Guest {
         }
         let reply: Reply = serde_json::from_slice(&answer.bytes().await.map_err(silent)?).map_err(silent)?;
         let invitation = Invitation::open(&reply, &pair).ok_or(Error::Silent)?;
-        let mut pass = Pass::parse(&invitation.pass).map_err(silent)?;
+        Self::new(lobby, client, &invitation.pass, invitation.token)
+    }
+
+    /// Возвращается в то же лобби. Адрес берём новый: у хозяина или у нас могла смениться сеть.
+    pub fn again(&self, lobby: &Found) -> Result<Self> {
+        Self::new(lobby, client(lobby)?, &self.pass.text(), self.token.clone())
+    }
+
+    fn new(lobby: &Found, client: Client, pass: &str, token: String) -> Result<Self> {
+        let mut pass = Pass::parse(pass).map_err(silent)?;
         pass.address = Address { host: lobby.address.to_string(), secure: false };
-        let base =
-            Url::parse(&format!("http://{}/lan/{}/", lobby.address, invitation.token)).map_err(silent)?;
-        Ok(Self { pass, client, base })
+        let base = Url::parse(&format!("http://{}/lan/{token}/", lobby.address)).map_err(silent)?;
+        Ok(Self { pass, client, token, base })
     }
 
     /// С ним гость заходит в лобби, как на обычный сервер.
@@ -102,6 +105,12 @@ impl Guest {
             _ => Err(Error::Silent),
         }
     }
+}
+
+/// Ни прокси, ни VPN: только та сеть, в которой нашлось лобби.
+fn client(lobby: &Found) -> Result<Client> {
+    let client = Client::builder().no_proxy().local_address(IpAddr::V4(lobby.own)).connect_timeout(CONNECT);
+    client.build().map_err(silent)
 }
 
 /// Причина нужна только в журнале. Адрес из неё убираем: в нём ключ к серии.

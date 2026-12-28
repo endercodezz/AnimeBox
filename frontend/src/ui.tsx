@@ -110,26 +110,29 @@ function SharpImage({ image }: { image: HTMLImageElement }) {
 const arts = new Map<string, Promise<string | null>>()
 
 function findArt(title: string, original: string | null, year: number | null) {
-  let art = arts.get(title)
+  // У ремейка бывает то же название, но другой постер.
+  const key = `${title}#${year}`
+  let art = arts.get(key)
   if (!art) {
     art = api.art(title, original, year).then((file) => file && fileUrl(file), () => null)
-    arts.set(title, art)
+    arts.set(key, art)
   }
   return art
 }
 
 /** Постер для больших мест: крупный, если он уже скачан, иначе тот, что на сайте. */
 export function LargePoster({ src, title, original = null, year = null }: { src: string | null; title: string; original?: string | null; year?: number | null }) {
-  const [art, setArt] = useState<{ title: string; url: string | null } | null>(null)
+  const [art, setArt] = useState<{ key: string; url: string | null } | null>(null)
+  const key = `${title}#${year}`
   useEffect(() => {
     let gone = false
-    void findArt(title, original, year).then((url) => gone || setArt({ title, url }))
+    void findArt(title, original, year).then((url) => gone || setArt({ key, url }))
     return () => {
       gone = true
     }
-  }, [title, original, year])
+  }, [key, title, original, year])
   // Ответ приходит с диска, поэтому ждать почти нечего.
-  return art?.title === title ? <Poster src={art.url ?? src} title={title} /> : <div className="poster" />
+  return art?.key === key ? <Poster src={art.url ?? src} title={title} /> : <div className="poster" />
 }
 
 /** Заголовок раздела: сколько всего и действия — в одной строке, чтобы не отнимать место у постеров. */

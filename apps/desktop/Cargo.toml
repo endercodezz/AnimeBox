@@ -8,7 +8,7 @@ publish.workspace = true
 
 [dependencies]
 animebox-core = { path = "../../crates/core" }
-animebox-lan = { version = "3.1.2", path = "../../crates/lan" }
+animebox-lan = { path = "../../crates/lan" }
 animebox-together = { path = "../../crates/together", features = ["client"] }
 anyhow = "1"
 base64 = "0.23.1"
