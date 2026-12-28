@@ -102,9 +102,12 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     forget()
   }
   // Серия, которая играет не в лобби, закрывается: войти можно только из раздела «Вместе».
-  const fromAgent = (act: () => Promise<void>) => {
+  const fromAgent = async (act: () => Promise<void>) => {
     if (pathname.startsWith('/watch/')) navigate('/together', { replace: true })
-    return act()
+    // Человек входит, только когда он не в лобби. Без выхода прежнее лобби рядом осталось бы открытым.
+    if (room) await api.leaveRoom()
+    await act()
+    if (!last.current) throw new Error('Войти не вышло: ждать хозяина перестали')
   }
   useAgent({
     room: () => ({ room, near, chat: lines.map(({ from, name, text }) => ({ from, name, text })) }),

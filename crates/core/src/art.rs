@@ -26,14 +26,16 @@ impl Core {
         let folder = self.art_folder().join(folder_name(title, year));
         let place = folder.clone();
         let ready = spawn_blocking(move || files::poster(&place)).await.ok().flatten();
-        // Одна попытка за запуск: чего нет на Shikimori, за час там не появится.
+        // Один ответ за запуск: чего нет на Shikimori, за час там не появится.
         if ready.is_none() && lock(&self.0.arts).insert(folder.clone()) {
             let (core, names) = (self.clone(), [Some(title), original].map(|name| name.map(str::to_owned)));
             tokio::spawn(async move {
                 // По одному: постеры не должны отнимать сеть у поиска и видео.
                 let _turn = core.0.art_turn.lock().await;
-                if let Err(error) = core.fetch_art(names, year, folder).await {
+                if let Err(error) = core.fetch_art(names, year, folder.clone()).await {
                     tracing::debug!("крупный постер: {error}");
+                    // Программу могли открыть без интернета: когда он появится, попробуем снова.
+                    lock(&core.0.arts).remove(&folder);
                 }
             });
         }

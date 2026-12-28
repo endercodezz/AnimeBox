@@ -418,7 +418,11 @@ export function WatchPage() {
     stop: leave,
     refresh: () => {
       refresh()
-      return api.settings().then(setSettings)
+      return api.settings().then((fresh) => {
+        // Иначе громкость с экрана тут же записалась бы поверх новой.
+        if (settings && fresh.volume !== settings.volume) changeVolume(fresh.volume)
+        setSettings(fresh)
+      })
     },
   })
 

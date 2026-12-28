@@ -147,21 +147,37 @@ const invitation = (address: string, key: string) =>
 function Agent({ saved, save }: { saved: Settings; save: Save }) {
   const toast = useToast()
   const { data } = useLoad(api.agentStatus, `agent ${saved.mcp}`)
+  // Подключение, которое не дала скопировать система.
+  const [text, setText] = useState('')
   async function turn(mcp: boolean) {
     const now = await save({ mcp })
     if (!now?.mcp) return
     const { address, error } = await api.agentStatus()
     if (error) return
-    await navigator.clipboard.writeText(invitation(address, now.mcp_key))
-    toast('Подключение скопировано. Вставьте его агенту')
+    const text = invitation(address, now.mcp_key)
+    // На macOS и Linux буфер открыт только в самый миг щелчка, а ключ приходит позже.
+    try {
+      await navigator.clipboard.writeText(text)
+      toast('Подключение скопировано. Вставьте его агенту')
+    } catch {
+      setText(text)
+    }
   }
   return (
-    <Toggle
-      title="Управление из ИИ-агента"
-      note={saved.mcp && data?.error ? `Не включилось: ${data.error}` : 'Агент сможет всё, что и вы, и увидит ваши списки и историю. При включении скопируем подключение, его нужно вставить агенту'}
-      on={saved.mcp}
-      change={(on) => void turn(on).catch((error) => toast(message(error)))}
-    />
+    <>
+      <Toggle
+        title="Управление из ИИ-агента"
+        note={saved.mcp && data?.error ? `Не включилось: ${data.error}` : 'Агент сможет всё, что и вы, и увидит ваши списки и историю. При включении скопируем подключение, его нужно вставить агенту'}
+        on={saved.mcp}
+        change={(on) => void turn(on).catch((error) => toast(message(error)))}
+      />
+      {text && (
+        <Dialog title="Подключение для агента" close={() => setText('')}>
+          <p>Скопируйте этот текст и вставьте его агенту.</p>
+          <pre className="report">{text}</pre>
+        </Dialog>
+      )}
+    </>
   )
 }
 
