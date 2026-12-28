@@ -1,6 +1,7 @@
 //! Вся логика AnimeBox без окна: поиск, выбор озвучки, библиотека, история, загрузки.
 #![forbid(unsafe_code)]
 
+mod art;
 mod check;
 mod discover;
 mod downloads;
@@ -11,12 +12,13 @@ mod hls;
 mod import;
 mod library;
 mod lists;
+mod nearby;
 mod settings;
 mod store;
 mod streams;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -34,6 +36,7 @@ pub use error::{Error, Result};
 pub use import::Imported;
 pub use library::Rescanned;
 pub use lists::{List, ListedTitle};
+pub use nearby::Loan;
 pub use settings::Settings;
 pub use store::{HistoryItem, LibraryEpisode, LibraryTitle, Updated};
 pub use streams::{Playable, Voice};
@@ -69,6 +72,9 @@ struct Inner {
     titles: Cache<Title>,
     players: Cache<Vec<Player>>,
     shelves: Cache<Vec<anicli::Shelf>>,
+    /// Крупные постеры, которые в этом запуске уже искали.
+    arts: Mutex<HashSet<PathBuf>>,
+    art_turn: tokio::sync::Mutex<()>,
     failures: Mutex<HashMap<String, (u32, Instant)>>,
     queue: downloads::Queue,
     events: broadcast::Sender<Event>,
@@ -126,6 +132,8 @@ impl Core {
             titles: Cache::new(TITLE_LIFETIME),
             players: Cache::new(PLAYERS_LIFETIME),
             shelves: Cache::new(discover::LIFETIME),
+            arts: Mutex::default(),
+            art_turn: Default::default(),
             failures: Mutex::default(),
             queue: downloads::Queue::default(),
             events: broadcast::channel(256).0,

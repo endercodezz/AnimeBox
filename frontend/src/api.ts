@@ -117,6 +117,10 @@ export type Settings = {
   room_pass: string
   room_name: string
   auto_update: boolean
+  /** Пускать ИИ-агента по MCP. */
+  mcp: boolean
+  mcp_key: string
+  mcp_port: number
 }
 /** Где человек сейчас. Названия совпадают с `Place` в `discord.rs`. */
 export type Place =
@@ -148,10 +152,19 @@ export type RoomView = {
   online: boolean
 }
 export type Lobby = { code: string; title: string; people: string[]; media: RoomView['playback']['media'] }
+/** Кто мы в лобби рядом. */
+export type Role = 'host' | 'guest'
+/** `online` — есть ли Wi-Fi или кабель. */
+export type Nearby = { online: boolean; lobbies: { id: string; name: string }[] }
+/** Аниме, которое смотрят рядом. */
+export type Shared = { title: string; poster: string | null; poster_file: string | null; episodes: Episode[] }
+export type Knock = { kind: 'here'; id: number; name: string } | { kind: 'gone'; id: number }
 export type RoomEvent =
   | { kind: 'state'; view: RoomView }
   | { kind: 'chat'; from: number; name: string; text: string }
   | { kind: 'closed'; reason: string }
+/** Просьба ИИ-агента. На каждую отвечаем `agentAnswer`. */
+export type AgentAsk = { id: number; action: string; args: unknown }
 /** Файл `.animebox`, который тащат в окно. */
 export type PassEvent = { kind: 'over' | 'away' } | { kind: 'file'; text: string } | { kind: 'wrong'; reason: string }
 export type Imported = { episodes: number; history: number; missing: number; library: string }
@@ -167,7 +180,7 @@ export type PlayerEvent =
   | { kind: 'started' | 'ended' | 'lost' }
   | { kind: 'error'; message: string }
 
-const inApp = '__TAURI_INTERNALS__' in globalThis
+export const inApp = '__TAURI_INTERNALS__' in globalThis
 
 async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!inApp) {
@@ -187,6 +200,8 @@ export const api = {
     return call<SourceResult[]>('search', { query, found: new Channel<SourceResult>(each) })
   },
   discover: () => call<FreshShelf[]>('discover'),
+  /** Файл крупного постера. `null` — его ещё нет на диске, показываем тот, что на сайте. */
+  art: (title: string, original: string | null, year: number | null) => call<string | null>('art', { title, original, year }),
   title: (id: string) => call<Title>('title', { id }),
   voices: (id: string, number: number) => call<Voice[]>('voices', { id, number }),
   play: (id: string, number: number, voice: string | null, quality: number | null, failed: string | null) =>
@@ -213,6 +228,9 @@ export const api = {
   markWatched: (id: string, numbers: number[], watched: boolean) => call<void>('mark_watched', { id, numbers, watched }),
   settings: () => call<Settings>('settings'),
   saveSettings: (settings: Settings) => call<Settings>('save_settings', { settings }),
+  /** Адрес для ИИ-агента. `error` — почему не включилось. */
+  agentStatus: () => call<{ address: string; error: string | null }>('agent_status'),
+  agentAnswer: (id: number, value: unknown, error: string | null) => call<void>('agent_answer', { id, value, error }),
   sources: () => call<SourceInfo[]>('sources'),
   checkSource: (id: string) => call<Checked>('check_source', { id }),
   diagnostics: () => call<string>('diagnostics'),
@@ -224,6 +242,17 @@ export const api = {
   lobbies: () => call<{ address: string; lobbies: Lobby[] }>('lobbies'),
   joinRoom: (name: string, code: string | null, title: string) => call<RoomView>('join_room', { name, code, title }),
   gather: () => call<boolean>('gather'),
+  /** `sweep` — искать старательнее, но дольше шуметь в сети. */
+  nearby: (sweep: boolean) => call<Nearby>('nearby', { sweep }),
+  nearbyRole: () => call<Role | null>('nearby_role'),
+  hostNearby: (name: string) => call<RoomView>('host_nearby', { name }),
+  /** Ждёт решения хозяина. `null` — передумали. */
+  enterNearby: (id: string, name: string) => call<RoomView | null>('enter_nearby', { id, name }),
+  cancelNearby: () => call<void>('cancel_nearby'),
+  answerKnock: (id: number, allow: boolean) => call<void>('answer_knock', { id, allow }),
+  /** «Сохранить себе»: сколько серий хозяина добавлено в загрузки. */
+  saveNearby: (id: string, numbers: number[]) => call<number>('save_nearby', { id, numbers }),
+  shared: (id: string) => call<Shared>('shared', { id }),
   leaveRoom: () => call<void>('leave_room'),
   skipMedia: () => call<void>('skip_media'),
   say: (text: string) => call<void>('say', { text }),
@@ -257,7 +286,14 @@ function listen<T>(name: string, handler: (payload: T) => void): () => void {
 
 export const onCore = (handler: (event: CoreEvent) => void) => listen('core', handler)
 export const onRoom = (handler: (event: RoomEvent) => void) => listen('room', handler)
+export function onKnock(handler: (event: Knock) => void): () => void {
+  if (inApp) return listen('knock', handler)
+  const show = (event: globalThis.Event) => handler((event as CustomEvent<Knock>).detail)
+  window.addEventListener('fake-knock', show)
+  return () => window.removeEventListener('fake-knock', show)
+}
 export const onPass = (handler: (event: PassEvent) => void) => listen('pass', handler)
+export const onAgent = (handler: (ask: AgentAsk) => void) => listen('agent', handler)
 export const onUpdate = (handler: (state: UpdateState) => void) => listen('update', handler)
 export function onPlayer(handler: (event: PlayerEvent) => void): () => void {
   if (inApp) return listen('player', handler)
@@ -285,12 +321,14 @@ export async function toggleFullscreen(value?: boolean): Promise<boolean> {
   return next
 }
 
-/** Постер скачанного тайтла берём с диска: так библиотека не меняется без интернета. */
-export function savedPoster(title: SavedTitle): string | null {
-  if (!title.poster_file || !inApp) return title.poster
-  // То же, что convertFileSrc из @tauri-apps/api, но без загрузки модуля.
-  const path = encodeURIComponent(title.poster_file)
+/** То же, что convertFileSrc из @tauri-apps/api, но без загрузки модуля. */
+export function fileUrl(file: string): string {
+  if (!inApp) return file
+  const path = encodeURIComponent(file)
   return navigator.userAgent.includes('Windows') ? `http://asset.localhost/${path}` : `asset://localhost/${path}`
 }
+
+/** Постер скачанного тайтла берём с диска: так библиотека не меняется без интернета. */
+export const savedPoster = (title: Pick<SavedTitle, 'poster' | 'poster_file'>): string | null => (title.poster_file && inApp ? fileUrl(title.poster_file) : title.poster)
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

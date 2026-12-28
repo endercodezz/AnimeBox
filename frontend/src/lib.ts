@@ -33,6 +33,12 @@ export function plural(count: number, one: string, few: string, many: string): s
   return `${count} ${last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many}`
 }
 
+/** Есть ли в названии то, что набрали в поле отбора. */
+export const matches = (title: string, filter: string) => {
+  const clean = (text: string) => text.trim().toLowerCase().replaceAll('ё', 'е')
+  return clean(title).includes(clean(filter))
+}
+
 export const episodes = (count: number) => plural(count, 'серия', 'серии', 'серий')
 
 /** Серию досмотрели: титры до конца смотрят не все. */

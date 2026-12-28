@@ -19,7 +19,7 @@ use crate::player::PlayerEvent;
 const APPLICATION: Option<&str> = option_env!("DISCORD_APPLICATION_ID");
 const SITE: &str = "https://github.com/endercodezz/AnimeBox";
 /// Картинка из конкретного коммита: ссылка не сломается, когда ветку вольют.
-const ICON: &str = "https://raw.githubusercontent.com/endercodezz/AnimeBox/29661b2edabda3dc08652c7ebbb4b48d17486e58/apps/desktop/icons/icon.png";
+const ICON: &str = "https://raw.githubusercontent.com/endercodezz/AnimeBox/2ca3c2a6e156c5d3dc61ba4772ace6a864bcadbc/apps/desktop/icons/icon.png";
 
 /// Discord принимает не больше пяти обновлений за 20 секунд.
 const PAUSE_BETWEEN: Duration = Duration::from_secs(4);
@@ -364,9 +364,10 @@ fn show(
 }
 
 fn activity(card: &Card) -> Activity<'_> {
-    let mut assets = Assets::new().large_text("AnimeBox");
+    // Кнопку Discord не показывает самому человеку, поэтому ссылка есть и на картинке.
+    let mut assets = Assets::new().large_text("AnimeBox").large_url(SITE);
     assets = match &card.poster {
-        Some(poster) => assets.large_image(poster).small_image(ICON).small_text("AnimeBox"),
+        Some(poster) => assets.large_image(poster).small_image(ICON).small_text("AnimeBox").small_url(SITE),
         None => assets.large_image(ICON),
     };
     let mut activity = Activity::new()

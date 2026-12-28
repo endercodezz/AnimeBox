@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, message } from './api'
-import { Button, useToast } from './ui'
+import { Button, Dialog, useToast } from './ui'
+import icon from '../../apps/desktop/icons/icon.png'
 import { releasesSince, updateNote, useUpdate, type Block, type Release } from './update'
 
 /** Версии, для которых нажали «Позже». До следующего запуска о них не напоминаем. */
@@ -28,10 +29,15 @@ export function NewVersion() {
   const download = run(() => api.checkUpdate(true))
   return (
     <aside className="new-version" aria-label="Новая версия">
-      <h2>Вышла новая версия</h2>
-      <p className="muted" role="status">
-        {state.kind === 'available' ? `AnimeBox ${version} можно скачать` : updateNote(state, automatic)}
-      </p>
+      <div className="new-version-top">
+        <img src={icon} alt="" width={56} height={56} />
+        <div>
+          <h2>Вышла новая версия</h2>
+          <p className="muted" role="status">
+            {state.kind === 'available' ? `AnimeBox ${version} можно скачать` : updateNote(state, automatic)}
+          </p>
+        </div>
+      </div>
       <div className="row">
         {state.kind === 'available' && <Button main onClick={download}>Обновить</Button>}
         {state.kind === 'failed' && <Button main onClick={download}>Ещё раз</Button>}
@@ -80,7 +86,6 @@ async function unread(): Promise<Release[]> {
 /** «Что нового» после обновления. Пока окно не закрыли, оно появится и при следующем запуске. */
 export function WhatsNew() {
   const [releases, setReleases] = useState<Release[]>([])
-  const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     let left = false
     unread().then((found) => !left && setReleases(found), () => {})
@@ -88,24 +93,16 @@ export function WhatsNew() {
       left = true
     }
   }, [])
-  useEffect(() => {
-    if (releases.length && !dialog.current?.open) dialog.current?.showModal()
-  }, [releases])
   if (!releases.length) return null
   const close = () => {
     setReleases([])
     api.newsSeen().catch(() => {})
   }
   return (
-    <dialog ref={dialog} className="news" aria-labelledby="news-title" onClose={close}>
-      <h1 id="news-title">Что нового</h1>
-      {/* Окно отдаёт фокус тексту: его сразу можно листать стрелками. */}
-      <div className="news-text notes" tabIndex={0}>
+    <Dialog title="Что нового" close={close}>
+      <div className="notes">
         <Notes releases={releases} />
       </div>
-      <Button main onClick={() => dialog.current?.close()}>
-        Понятно
-      </Button>
-    </dialog>
+    </Dialog>
   )
 }

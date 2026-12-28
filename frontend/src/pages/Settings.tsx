@@ -1,20 +1,16 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import icon from '../../../apps/desktop/icons/icon.png'
 import { licenses } from '../about'
 import { api, message, type Checked, type Imported, type Settings } from '../api'
 import { episodes, useLoad } from '../lib'
 import { Blocks, Notes, notesOf } from '../news'
+import { savedTheme, setGlass, setTheme, solidDock } from '../theme'
 import { updateNote, useUpdate } from '../update'
-import { Button, Failure, Line, Select, Spinner, Tabs, useToast } from '../ui'
+import { Button, Dialog, Failure, Icon, Line, Select, Spinner, Tabs, Top, useToast, type IconName } from '../ui'
 
-type Section = 'watch' | 'downloads' | 'sources' | 'app' | 'updates' | 'about'
-const parts: { value: Section; name: string }[] = [
-  { value: 'watch', name: 'Просмотр' },
-  { value: 'downloads', name: 'Загрузки' },
-  { value: 'sources', name: 'Источники' },
-  { value: 'app', name: 'Приложение' },
-  { value: 'updates', name: 'Обновления' },
-  { value: 'about', name: 'О программе' },
-]
+/** Отвечает тем, что сохранилось. */
+type Save = (change: Partial<Settings>) => Promise<Settings | undefined>
+
 const heights = (list: number[]) => list.map((value) => ({ value, name: `${value}p` }))
 
 /** Перенесённое из 2.0 значение может не входить в список. */
@@ -28,9 +24,82 @@ function verdict(checked: Checked | 'busy' | undefined): string | undefined {
   return `Сбой на этапе «${checked.stage}»: ${checked.error}`
 }
 
-function Sources({ disabled, change }: { disabled: string[]; change: (disabled: string[]) => void }) {
+/** Группа настроек. Все они на одном экране: искать нужную по вкладкам не приходится. */
+const Group = ({ icon, title, aside, children }: { icon: IconName; title: string; aside?: ReactNode; children: ReactNode }) => (
+  <section className="panel group">
+    <div className="group-top">
+      <Icon name={icon} size={22} />
+      <h2>{title}</h2>
+      {aside}
+    </div>
+    {children}
+  </section>
+)
+
+const Toggle = ({ title, note, on, change }: { title: string; note?: string; on: boolean; change: (on: boolean) => void }) => (
+  <Line title={title} note={note}>
+    <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
+  </Line>
+)
+
+function Watching({ saved, save }: { saved: Settings; save: Save }) {
+  return (
+    <Group icon="play" title="Просмотр">
+      <Line title="Качество" note="Если такого нет, возьмём ближайшее ниже">
+        <Select label="Качество" value={saved.quality} onChange={(quality) => save({ quality })} options={heights([2160, 1440, 1080, 720, 480, 360])} />
+      </Line>
+      <Line title="В новом аниме включать">
+        <Tabs
+          label="В новом аниме включать"
+          value={saved.subtitles_first ? 'subtitles' : 'voice'}
+          onChange={(value) => save({ subtitles_first: value === 'subtitles' })}
+          options={[
+            { value: 'voice', name: 'Озвучку' },
+            { value: 'subtitles', name: 'Субтитры' },
+          ]}
+        />
+      </Line>
+      <Toggle title="Включать следующую серию" on={saved.autoplay} change={(autoplay) => save({ autoplay })} />
+    </Group>
+  )
+}
+
+function Downloading({ saved, save }: { saved: Settings; save: Save }) {
+  const toast = useToast()
+  const pick = () => api.pickFolder().then((library) => (library ? save({ library }) : undefined), (error) => toast(message(error)))
+  return (
+    <Group icon="download" title="Загрузки">
+      <Line title="Папка" note={saved.library}>
+        <Button onClick={pick}>Выбрать</Button>
+      </Line>
+      <Line title="Серий одновременно">
+        <Select label="Серий одновременно" value={saved.parallel} onChange={(parallel) => save({ parallel })} options={[1, 2, 3, 4, 5, 6].map((value) => ({ value, name: String(value) }))} />
+      </Line>
+      <Toggle title="Сжимать для Steam Deck" note="Файлы станут меньше, но сжатие может идти дольше, чем загрузка" on={saved.compress} change={(compress) => save({ compress })} />
+      {saved.compress && (
+        <>
+          <Line title="Высота кадра" note="У экрана Steam Deck — 800 точек">
+            <Select label="Высота кадра" value={saved.compress_height} onChange={(compress_height) => save({ compress_height })} options={heights(options([1080, 720, 480], saved.compress_height))} />
+          </Line>
+          <Line title="Картинка">
+            <Select
+              label="Картинка"
+              value={saved.compress_crf}
+              onChange={(compress_crf) => save({ compress_crf })}
+              options={options([20, 23, 28], saved.compress_crf).map((value) => ({ value, name: { 20: 'Лучше', 23: 'Обычная', 28: 'Файл меньше' }[value] ?? `CRF ${value}` }))}
+            />
+          </Line>
+        </>
+      )}
+    </Group>
+  )
+}
+
+function Sources({ saved, save }: { saved: Settings; save: Save }) {
   const { data } = useLoad(api.sources, 'sources')
   const [results, setResults] = useState<Record<string, Checked | 'busy'>>({})
+  const [proxy, setProxy] = useState(saved.proxy ?? '')
+  const { disabled } = saved
   const busy = Object.values(results).includes('busy')
   const on = data?.filter((source) => !disabled.includes(source.id)) ?? []
 
@@ -45,189 +114,291 @@ function Sources({ disabled, change }: { disabled: string[]; change: (disabled: 
   }
 
   return (
-    <section>
-      <div className="row spread">
-        <h2>Источники</h2>
+    <Group
+      icon="globe"
+      title="Источники"
+      aside={
         <Button disabled={busy || !on.length} onClick={check}>
-          {busy ? 'Проверяем…' : 'Проверить включённые'}
+          {busy ? 'Проверяем…' : 'Проверить'}
         </Button>
-      </div>
+      }
+    >
       {data?.map(({ id, label }) => (
-        <Line key={id} title={label} note={verdict(results[id]) ?? (id === 'anilib' ? 'Сайт не пускает сторонние программы, поэтому выключен' : undefined)}>
-          <input
-            type="checkbox"
-            checked={!disabled.includes(id)}
-            onChange={(e) => change(e.target.checked ? disabled.filter((item) => item !== id) : [...disabled, id])}
-          />
-        </Line>
+        <Toggle
+          key={id}
+          title={label}
+          note={verdict(results[id]) ?? (id === 'anilib' ? 'Сайт не пускает сторонние программы' : undefined)}
+          on={!disabled.includes(id)}
+          change={(on) => save({ disabled: on ? disabled.filter((item) => item !== id) : [...disabled, id] })}
+        />
       ))}
-    </section>
-  )
-}
-
-function Discord({ saved, save }: { saved: Settings; save: (change: Partial<Settings>) => void }) {
-  const { data } = useLoad(api.discordAvailable, 'discord')
-  if (!data) return null
-  return (
-    <section>
-      <h2>Discord</h2>
-      <Line title="Показывать в профиле, что я делаю" note="Друзья видят серию и озвучку, а вне плеера — раздел, в котором вы сейчас. Discord должен быть запущен">
-        <input type="checkbox" checked={saved.discord} onChange={(e) => save({ discord: e.target.checked })} />
+      <Line title="Прокси" note="http:// или socks5://. Видео через socks5 не пойдёт">
+        <input value={proxy} placeholder="Не используется" spellCheck={false} onChange={(e) => setProxy(e.target.value)} onBlur={() => save({ proxy: proxy.trim() || null })} />
       </Line>
-      {saved.discord && (
-        <Line title="Скрывать название" note="Друзья не узнают, какое аниме вы смотрите или выбираете">
-          <input type="checkbox" checked={saved.discord_hide} onChange={(e) => save({ discord_hide: e.target.checked })} />
-        </Line>
-      )}
-    </section>
+    </Group>
   )
 }
 
-function Update({ automatic, save }: { automatic: boolean; save: (change: Partial<Settings>) => void }) {
+/** То, что человек вставляет агенту: понятно и ему, и терминалу Claude Code. */
+const invitation = (address: string, key: string) =>
+  `Подключи MCP-сервер программы AnimeBox. Адрес (HTTP): ${address}, заголовок Authorization: Bearer ${key}
+Для Claude Code: claude mcp add --transport http --scope user animebox ${address} --header "Authorization: Bearer ${key}"`
+
+function Agent({ saved, save }: { saved: Settings; save: Save }) {
+  const toast = useToast()
+  const { data } = useLoad(api.agentStatus, `agent ${saved.mcp}`)
+  // Подключение, которое не дала скопировать система.
+  const [text, setText] = useState('')
+  async function turn(mcp: boolean) {
+    const now = await save({ mcp })
+    if (!now?.mcp) return
+    const { address, error } = await api.agentStatus()
+    if (error) return
+    const text = invitation(address, now.mcp_key)
+    // На macOS и Linux буфер открыт только в самый миг щелчка, а ключ приходит позже.
+    try {
+      await navigator.clipboard.writeText(text)
+      toast('Подключение скопировано. Вставьте его агенту')
+    } catch {
+      setText(text)
+    }
+  }
+  return (
+    <>
+      <Toggle
+        title="Управление из ИИ-агента"
+        note={saved.mcp && data?.error ? `Не включилось: ${data.error}` : 'Агент сможет всё, что и вы, и увидит ваши списки и историю. При включении скопируем подключение, его нужно вставить агенту'}
+        on={saved.mcp}
+        change={(on) => void turn(on).catch((error) => toast(message(error)))}
+      />
+      {text && (
+        <Dialog title="Подключение для агента" close={() => setText('')}>
+          <p>Скопируйте этот текст и вставьте его агенту.</p>
+          <pre className="report">{text}</pre>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+function Appearance({ saved, save }: { saved: Settings; save: Save }) {
+  const { data: discord } = useLoad(api.discordAvailable, 'discord')
+  const [theme, choose] = useState(savedTheme)
+  const [solid, setSolid] = useState(solidDock)
+  return (
+    <Group icon="settings" title="Приложение">
+      <Line title="Тема" note="Плеер всегда тёмный">
+        <Select
+          label="Тема"
+          value={theme}
+          onChange={(value) => {
+            choose(value)
+            setTheme(value)
+          }}
+          options={[
+            { value: 'system', name: 'Как в системе' },
+            { value: 'light', name: 'Светлая' },
+            { value: 'dark', name: 'Тёмная' },
+          ]}
+        />
+      </Line>
+      <Toggle
+        title="Стеклянная панель внизу"
+        note="Со сплошной легче видеокарте и батарее"
+        on={!solid}
+        change={(glass) => {
+          setSolid(!glass)
+          setGlass(glass)
+        }}
+      />
+      <Agent saved={saved} save={save} />
+      {discord && (
+        <Toggle title="Статус в Discord" note="Друзья видят, что вы смотрите. Discord должен быть запущен" on={saved.discord} change={(discord) => save({ discord })} />
+      )}
+      {discord && saved.discord && <Toggle title="Скрывать название в статусе" on={saved.discord_hide} change={(discord_hide) => save({ discord_hide })} />}
+    </Group>
+  )
+}
+
+type Window = 'news' | 'report' | 'licenses' | 'import'
+
+function About({ saved, save, imported }: { saved: Settings; save: Save; imported: () => void }) {
   const { version, state } = useUpdate()
-  const { data: notes } = useLoad(() => notesOf(version), version)
+  const [open, setOpen] = useState<Window | null>(null)
   const toast = useToast()
   const run = (action: () => Promise<void>) => () => void action().catch((error) => toast(message(error)))
+  const close = () => setOpen(null)
+  const rows: { window: Window; icon: IconName; name: string }[] = [
+    { window: 'news', icon: 'star', name: 'Что нового' },
+    { window: 'report', icon: 'chat', name: 'Сообщить об ошибке' },
+    { window: 'import', icon: 'swap', name: 'Перенести из старой версии' },
+    { window: 'licenses', icon: 'file', name: 'Лицензии' },
+  ]
   return (
-    <>
-      <section>
-        <div className="setting">
-          <span role="status">
-            <b>AnimeBox {version}</b>
-            <small className="muted">{updateNote(state, automatic)}</small>
-          </span>
-          {state?.kind === 'ready' ? (
-            <Button onClick={run(api.restartToUpdate)}>Перезапустить</Button>
-          ) : state?.kind === 'available' ? (
-            <Button onClick={run(() => api.checkUpdate(true))}>Обновить</Button>
-          ) : (
-            state && (
-              <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(() => api.checkUpdate(automatic))}>
-                Проверить
-              </Button>
-            )
-          )}
+    <section className="panel group about">
+      <div className="about-top">
+        <img src={icon} alt="" width={84} height={84} />
+        <div>
+          <h2>AnimeBox {version}</h2>
+          <p className="muted">
+            Автор —{' '}
+            <button type="button" className="link" onClick={run(() => api.openPage('author'))}>
+              enderlit
+            </button>
+            , код на{' '}
+            <button type="button" className="link" onClick={run(() => api.openPage('repository'))}>
+              GitHub
+            </button>
+          </p>
         </div>
-        {state && (
-          <Line title="Обновляться автоматически" note="Новая версия скачается в фоне. Если выключить, программа только скажет о ней">
-            <input type="checkbox" checked={automatic} onChange={(e) => save({ auto_update: e.target.checked })} />
-          </Line>
-        )}
-      </section>
-      {notes && notes.length > 0 && (
-        <section>
-          <h2>Что нового</h2>
-          <div className="notes">
-            <Notes releases={notes} />
-          </div>
-        </section>
-      )}
-    </>
-  )
-}
-
-function About() {
-  const { version } = useUpdate()
-  const { data, error } = useLoad(licenses, 'licenses')
-  const [shown, setShown] = useState<'own' | 'others' | null>(null)
-  const toast = useToast()
-  const open = (page: Parameters<typeof api.openPage>[0]) => () => void api.openPage(page).catch((error) => toast(message(error)))
-  const toggle = (part: 'own' | 'others') => (
-    <Button aria-expanded={shown === part} disabled={!data} onClick={() => setShown(shown === part ? null : part)}>
-      {shown === part ? 'Скрыть' : 'Показать'}
-    </Button>
-  )
-  return (
-    <>
-      <section>
-        <div className="setting">
-          <span>
-            <b>AnimeBox {version}</b>
-            <small className="muted">Бесплатная программа с открытым кодом: github.com/endercodezz/AnimeBox</small>
-          </span>
-          <Button onClick={open('repository')}>Открыть GitHub</Button>
-        </div>
-        <div className="setting">
-          <span>
-            <b>Автор — enderlit</b>
-            <small className="muted">На GitHub — endercodezz</small>
-          </span>
-          <Button onClick={open('author')}>Профиль</Button>
-        </div>
-        <div className="setting">
-          <span>
-            <b>Нашли ошибку?</b>
-            <small className="muted">Расскажите о ней на GitHub. Сведения для сообщения — в разделе «Приложение»</small>
-          </span>
-          <Button onClick={open('issues')}>Сообщить</Button>
-        </div>
-      </section>
-      <section>
-        <h2>Лицензии</h2>
-        <div className="setting">
-          <span>
-            <b>AnimeBox — MIT</b>
-            <small className="muted">{error ?? 'Можно использовать, менять и распространять, сохранив имя автора'}</small>
-          </span>
-          {toggle('own')}
-        </div>
-        {shown === 'own' && data && (
-          <pre className="report" tabIndex={0}>
-            {data.own}
-          </pre>
-        )}
-        <div className="setting">
-          <span>
-            <b>Сторонние проекты</b>
-            <small className="muted">anicli-api, mpv, FFmpeg, Tauri, React и другие</small>
-          </span>
-          {toggle('others')}
-        </div>
-        {shown === 'others' && data && (
-          <div className="notes">
-            {data.projects.map(({ name, blocks }) => (
-              <section key={name}>
-                <h3>{name}</h3>
-                <Blocks blocks={blocks} />
-                {name === 'anicli-api' && (
-                  <pre className="report" tabIndex={0}>
-                    {data.anicli}
-                  </pre>
-                )}
-              </section>
-            ))}
-          </div>
-        )}
-      </section>
-    </>
-  )
-}
-
-function Diagnostics() {
-  const toast = useToast()
-  const [report, setReport] = useState<string | null>(null)
-  return (
-    <section>
-      <h2>Если что-то сломалось</h2>
+      </div>
       <div className="setting">
-        <span>
-          <b>Сведения о программе</b>
-          <small className="muted">Приложите их к сообщению об ошибке. Пароля от прокси и имени пользователя в них нет</small>
+        <span role="status">
+          <b>Обновление</b>
+          <small className="muted">{updateNote(state, saved.auto_update)}</small>
         </span>
-        {report === null ? (
-          <Button onClick={() => api.diagnostics().then(setReport, (error) => toast(message(error)))}>Показать</Button>
-        ) : (
-          <Button onClick={() => navigator.clipboard.writeText(report).then(() => toast('Скопировано'), () => toast('Не удалось скопировать, выделите текст вручную'))}>
-            Скопировать
+        {state?.kind === 'ready' ? (
+          <Button main onClick={run(api.restartToUpdate)}>
+            Перезапустить
           </Button>
+        ) : state?.kind === 'available' ? (
+          <Button main onClick={run(() => api.checkUpdate(true))}>
+            Обновить
+          </Button>
+        ) : (
+          state && (
+            <Button disabled={state.kind === 'checking' || state.kind === 'loading'} onClick={run(() => api.checkUpdate(saved.auto_update))}>
+              Проверить
+            </Button>
+          )
         )}
       </div>
-      {report !== null && (
-        <pre className="report" tabIndex={0}>
-          {report}
-        </pre>
-      )}
+      {state && <Toggle title="Обновляться автоматически" note="Иначе программа только скажет о новой версии" on={saved.auto_update} change={(auto_update) => save({ auto_update })} />}
+      <div className="about-rows">
+        {rows.map(({ window, icon, name }) => (
+          <button key={window} type="button" className="about-row" onClick={() => setOpen(window)}>
+            <Icon name={icon} />
+            <span className="grow">{name}</span>
+            <Icon name="right" size={18} />
+          </button>
+        ))}
+      </div>
+      {open === 'news' && <News version={version} close={close} />}
+      {open === 'report' && <Report close={close} />}
+      {open === 'licenses' && <Licenses close={close} />}
+      {open === 'import' && <Import close={close} imported={imported} />}
     </section>
+  )
+}
+
+function News({ version, close }: { version: string; close: () => void }) {
+  const { data } = useLoad(() => notesOf(version), version)
+  return (
+    <Dialog title="Что нового" close={close}>
+      <div className="notes">{data && (data.length ? <Notes releases={data} /> : <p>Об этой версии ничего не записано.</p>)}</div>
+    </Dialog>
+  )
+}
+
+function Report({ close }: { close: () => void }) {
+  const { data, error } = useLoad(api.diagnostics, 'diagnostics')
+  // Подсказки программы лежат под окном, поэтому итог пишем в нём самом.
+  const [note, setNote] = useState('')
+  const copy = () =>
+    navigator.clipboard.writeText(data ?? '').then(
+      () => setNote('Скопировано. Вставьте сведения в сообщение'),
+      () => setNote('Не удалось скопировать, выделите текст вручную'),
+    )
+  return (
+    <Dialog
+      title="Сообщить об ошибке"
+      close={close}
+      actions={
+        <>
+          <Button main onClick={() => api.openPage('issues').catch((error) => setNote(message(error)))}>
+            Открыть GitHub
+          </Button>
+          <Button disabled={!data} onClick={copy}>
+            Скопировать сведения
+          </Button>
+        </>
+      }
+    >
+      <p>Опишите на GitHub, что вы делали и что пошло не так, и приложите эти сведения. Пароля от прокси и имени пользователя в них нет.</p>
+      {error ? <p className="danger first-up">{error}</p> : <pre className="report">{data ?? 'Собираем сведения…'}</pre>}
+      <p className="muted" role="status">
+        {note}
+      </p>
+    </Dialog>
+  )
+}
+
+function Licenses({ close }: { close: () => void }) {
+  const { data, error } = useLoad(licenses, 'licenses')
+  return (
+    <Dialog title="Лицензии" close={close}>
+      {error && <p className="danger first-up">{error}</p>}
+      {data && (
+        <div className="notes">
+          <section>
+            <h3>AnimeBox</h3>
+            <p>Лицензия MIT: программу можно использовать, менять и распространять, сохранив имя автора.</p>
+            <pre className="report">{data.own}</pre>
+          </section>
+          {data.projects.map(({ name, blocks }) => (
+            <section key={name}>
+              <h3>{name}</h3>
+              <Blocks blocks={blocks} />
+              {name === 'anicli-api' && <pre className="report">{data.anicli}</pre>}
+            </section>
+          ))}
+        </div>
+      )}
+    </Dialog>
+  )
+}
+
+function Import({ close, imported }: { close: () => void; imported: () => void }) {
+  const [moving, setMoving] = useState(false)
+  const [moved, setMoved] = useState<Imported | null>(null)
+  const [error, setError] = useState('')
+
+  async function start() {
+    setError('')
+    try {
+      const folder = await api.pickFolder()
+      if (!folder) return
+      setMoving(true)
+      setMoved(await api.importOld(folder))
+      imported()
+    } catch (error) {
+      setError(message(error))
+    } finally {
+      setMoving(false)
+    }
+  }
+
+  return (
+    <Dialog
+      title="Перенести из старой версии"
+      close={close}
+      actions={
+        <Button main={!moved} disabled={moving} onClick={start}>
+          {moving ? 'Переносим…' : moved ? 'Выбрать другую папку' : 'Выбрать папку'}
+        </Button>
+      }
+    >
+      <p>Укажите папку AnimeBox 1.x или 2.0. Перейдут история, скачанные серии и настройки. Сами видео останутся на месте, поэтому старую папку не удаляйте.</p>
+      <div role="status">
+        {moved && (
+          <p>
+            <b>{moved.episodes || moved.history ? `Перенесено: ${episodes(moved.episodes)}, записей истории: ${moved.history}.` : 'Новых данных нет.'}</b>
+            {moved.missing > 0 && ` Не нашли файлов: ${moved.missing}.`} Видео лежат в {moved.library}
+          </p>
+        )}
+        {error && <p className="danger first-up">{error}</p>}
+      </div>
+    </Dialog>
   )
 }
 
@@ -237,143 +408,67 @@ export function SettingsPage() {
   return data ? <Form start={data} /> : <Spinner />
 }
 
-function Form({ start }: { start: Settings }) {
-  const [saved, setSaved] = useState(start)
-  const [proxy, setProxy] = useState(start.proxy ?? '')
-  const [solid, setSolid] = useState(localStorage.getItem('solid') === 'true')
-  const toast = useToast()
-  const [part, setPart] = useState<Section>('watch')
-  const [moving, setMoving] = useState(false)
-  const [moved, setMoved] = useState<Imported | null>(null)
+const roomy = window.matchMedia('(min-width: 1361px)')
+function onRoomy(changed: () => void) {
+  roomy.addEventListener('change', changed)
+  return () => roomy.removeEventListener('change', changed)
+}
 
-  async function importOld() {
-    try {
-      const folder = await api.pickFolder()
-      if (!folder) return
-      setMoving(true)
-      setMoved(await api.importOld(folder))
-      setSaved(await api.settings())
-    } catch (error) {
-      toast(message(error))
-    } finally {
-      setMoving(false)
-    }
-  }
+function Form({ start }: { start: Settings }) {
+  const wide = useSyncExternalStore(onRoomy, () => roomy.matches)
+  const [saved, setSaved] = useState(start)
+  // Поле прокси помнит набранное, поэтому после переноса группу создаём заново.
+  const [turn, setTurn] = useState(0)
+  const toast = useToast()
 
   async function save(change: Partial<Settings>) {
-    if (Object.entries(change).every(([key, value]) => String(saved[key as keyof Settings] ?? '') === String(value ?? ''))) return
+    if (Object.entries(change).every(([key, value]) => String(saved[key as keyof Settings] ?? '') === String(value ?? ''))) return saved
     try {
       // Громкость меняет плеер, поэтому остальные значения берём свежие.
-      setSaved(await api.saveSettings({ ...(await api.settings()), ...change }))
+      const now = await api.saveSettings({ ...(await api.settings()), ...change })
+      setSaved(now)
       toast('Сохранено')
+      return now
     } catch (error) {
       toast(message(error))
     }
   }
+  const imported = () =>
+    void api.settings().then(
+      (settings) => {
+        setSaved(settings)
+        setTurn((count) => count + 1)
+      },
+      () => {},
+    )
+
+  const watching = <Watching key="watching" saved={saved} save={save} />
+  const downloading = <Downloading key="downloading" saved={saved} save={save} />
+  const sources = <Sources key={`sources ${turn}`} saved={saved} save={save} />
+  const about = <About key="about" saved={saved} save={save} imported={imported} />
+  const appearance = <Appearance key="appearance" saved={saved} save={save} />
+  // Каждая колонка растёт сама по себе: длинная группа не оставляет дыру в соседней.
+  const columns = wide
+    ? [
+        [watching, downloading],
+        [sources],
+        [about, appearance],
+      ]
+    : [
+        [watching, downloading, appearance],
+        [sources, about],
+      ]
 
   return (
-    <div className="settings">
-      <h1>Настройки</h1>
-      <Tabs label="Раздел настроек" value={part} options={parts} onChange={setPart} />
-      <div className="panel" key={part}>
-        {part === 'watch' && (
-          <section>
-            <Line title="Качество" note="Если такого нет, возьмём ближайшее ниже">
-              <Select label="Качество" value={saved.quality} onChange={(quality) => save({ quality })} options={heights([2160, 1440, 1080, 720, 480, 360])} />
-            </Line>
-            <Line title="Озвучка или субтитры" note="Что включать в новом аниме. Если такого варианта нет, включим другой">
-              <Select
-                label="Озвучка или субтитры"
-                value={saved.subtitles_first ? 'subtitles' : 'voice'}
-                onChange={(value) => save({ subtitles_first: value === 'subtitles' })}
-                options={[
-                  { value: 'voice', name: 'Озвучка' },
-                  { value: 'subtitles', name: 'Субтитры' },
-                ]}
-              />
-            </Line>
-            <Line title="Включать следующую серию">
-              <input type="checkbox" checked={saved.autoplay} onChange={(e) => save({ autoplay: e.target.checked })} />
-            </Line>
-          </section>
-        )}
-        {part === 'downloads' && (
-          <section>
-            <div className="setting">
-              <span>
-                <b>Папка</b>
-                <small className="muted">{saved.library}</small>
-              </span>
-              <Button onClick={() => api.pickFolder().then((library) => (library ? save({ library }) : undefined), (error) => toast(message(error)))}>Выбрать</Button>
-            </div>
-            <Line title="Серий одновременно">
-              <Select label="Серий одновременно" value={saved.parallel} onChange={(parallel) => save({ parallel })} options={[1, 2, 3, 4, 5, 6].map((value) => ({ value, name: String(value) }))} />
-            </Line>
-            <Line title="Сжимать для Steam Deck" note="Файлы станут меньше, но сжатие серии может идти дольше, чем загрузка">
-              <input type="checkbox" checked={saved.compress} onChange={(e) => save({ compress: e.target.checked })} />
-            </Line>
-            {saved.compress && (
-              <>
-                <Line title="Высота кадра" note="У экрана Steam Deck — 800 точек">
-                  <Select label="Высота кадра" value={saved.compress_height} onChange={(compress_height) => save({ compress_height })} options={heights(options([1080, 720, 480], saved.compress_height))} />
-                </Line>
-                <Line title="Картинка">
-                  <Select
-                    label="Картинка"
-                    value={saved.compress_crf}
-                    onChange={(compress_crf) => save({ compress_crf })}
-                    options={options([20, 23, 28], saved.compress_crf).map((value) => ({ value, name: { 20: 'Лучше', 23: 'Обычная', 28: 'Файл меньше' }[value] ?? `CRF ${value}` }))}
-                  />
-                </Line>
-              </>
-            )}
-          </section>
-        )}
-        {part === 'sources' && <Sources disabled={saved.disabled} change={(disabled) => save({ disabled })} />}
-        {part === 'updates' && <Update automatic={saved.auto_update} save={save} />}
-        {part === 'about' && <About />}
-        {part === 'app' && (
-          <>
-            <section>
-              <Line title="Прокси" note="http:// или socks5://. Видео через socks5 не пойдёт">
-                <input value={proxy} placeholder="Не используется" onChange={(e) => setProxy(e.target.value)} onBlur={() => save({ proxy: proxy.trim() || null })} />
-              </Line>
-              <Line title="Стекло у нижней панели" note="Без него панель и кнопка «Назад» сплошные. Так легче видеокарте и батарее">
-                <input
-                  type="checkbox"
-                  checked={!solid}
-                  onChange={(e) => {
-                    const next = !e.target.checked
-                    setSolid(next)
-                    localStorage.setItem('solid', String(next))
-                    document.documentElement.dataset.solid = String(next)
-                  }}
-                />
-              </Line>
-            </section>
-            <Discord saved={saved} save={save} />
-            <section>
-              <h2>Старая версия</h2>
-              <div className="setting">
-                <span role="status">
-                  <b>Перенести данные из AnimeBox 1.x или 2.0</b>
-                  <small className="muted">
-                    {moved
-                      ? moved.episodes || moved.history
-                        ? `Перенесено: ${episodes(moved.episodes)}, записей истории: ${moved.history}.${moved.missing ? ` Не нашли файлов: ${moved.missing}.` : ''} Видео осталось в ${moved.library}, не удаляйте эту папку.`
-                        : `Новых данных нет.${moved.missing ? ` Не нашли файлов: ${moved.missing}.` : ''}`
-                      : 'Укажите папку старой версии. Перейдут история, скачанные серии и настройки, сами файлы останутся на месте.'}
-                  </small>
-                </span>
-                <Button disabled={moving} onClick={importOld}>
-                  {moving ? 'Переносим…' : 'Выбрать папку'}
-                </Button>
-              </div>
-            </section>
-            <Diagnostics />
-          </>
-        )}
+    <>
+      <Top title="Настройки" />
+      <div className="board">
+        {columns.map((groups, column) => (
+          <div key={column} className="stack">
+            {groups}
+          </div>
+        ))}
       </div>
-    </div>
+    </>
   )
 }

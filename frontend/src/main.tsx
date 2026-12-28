@@ -1,12 +1,14 @@
 import '@fontsource-variable/onest/wght.css'
 import '@fontsource-variable/geologica/wght.css'
-import { StrictMode, useEffect, useRef } from 'react'
+import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './style.css'
+import { Agent, useAgent } from './agent'
 import { JobsProvider, useJobs } from './jobs'
 import { startPresses, useDrop, useLens } from './liquid'
 import { NewVersion, WhatsNew } from './news'
+import { Knocks } from './nearby'
 import { PassDrop } from './pass'
 import { DownloadsPage } from './pages/Downloads'
 import { HomePage } from './pages/Home'
@@ -19,7 +21,7 @@ import { TogetherPage } from './pages/Together'
 import { WatchPage } from './pages/Watch'
 import { Presence } from './presence'
 import { RoomProvider } from './room'
-import { Stage } from './stage'
+import { startTheme } from './theme'
 import { Icon, IconButton, ToastProvider, type IconName } from './ui'
 
 const sections: { to: string; name: string; icon: IconName }[] = [
@@ -72,23 +74,26 @@ function Shell() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [pathname, navigate])
+  // Агент поменял данные: страница открывается заново. Поиск он не меняет, а запрос человека пропал бы.
+  const [turn, setTurn] = useState(0)
+  useAgent({ refresh: () => (pathname === '/search' ? undefined : setTurn((turn) => turn + 1)) })
   // У окна нет кнопок браузера, поэтому со вложенных страниц возвращаем сами.
   const nested = /^\/(title|library)\/./.test(pathname)
   return (
-    <Stage>
+    <>
       {nested && <IconButton className="back glass" icon="back" label="Назад" onClick={() => navigate(-1)} />}
-      <main key={pathname} data-nested={nested}>
+      <main key={`${pathname}#${turn}`} data-nested={nested}>
         <Outlet />
       </main>
       <Dock />
       <NewVersion />
       <WhatsNew />
-    </Stage>
+    </>
   )
 }
 
 startPresses()
-document.documentElement.dataset.solid = localStorage.getItem('solid') ?? 'false'
+startTheme()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -96,8 +101,10 @@ createRoot(document.getElementById('root')!).render(
       <JobsProvider>
         <HashRouter>
           <Presence />
+          <Agent />
           <RoomProvider>
             <PassDrop />
+            <Knocks />
             <Routes>
               <Route path="/watch/:id/:number" element={<WatchPage />} />
               <Route element={<Shell />}>

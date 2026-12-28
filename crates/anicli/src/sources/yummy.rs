@@ -24,7 +24,12 @@ pub async fn title(http: &Http, key: &str) -> Result<Title> {
     // Серии отдают только по номеру.
     let videos = text(http.get(&format!("{API}/anime/{}/videos", item.anime_id))).await?;
     Ok(Title {
-        poster: item.poster(),
+        poster: item
+            .poster
+            .as_ref()
+            .and_then(|poster| poster.fullsize.as_deref())
+            .map(absolute)
+            .or_else(|| item.poster()),
         title: item.title,
         original: item.other_titles.into_iter().next(),
         year: item.year,
@@ -69,6 +74,8 @@ struct Item {
 #[derive(Deserialize)]
 struct Poster {
     big: Option<String>,
+    /// Исходный, около 1200 точек в ширину. В списках хватает `big`.
+    fullsize: Option<String>,
 }
 
 #[derive(Deserialize)]

@@ -43,7 +43,10 @@
 | [rusqlite](https://github.com/rusqlite/rusqlite) с SQLite внутри | MIT; SQLite — общественное достояние | База |
 | [axum](https://github.com/tokio-rs/axum), [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | Комнаты для совместного просмотра |
 | [RustCrypto](https://github.com/RustCrypto) argon2, hmac, sha2 и chacha20poly1305, [getrandom](https://github.com/rust-random/getrandom) | MIT или Apache-2.0 | Ключ сервера и шифрование комнат |
+| [x25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek) | BSD-3-Clause | Вход в лобби в одной сети |
+| [tower-http](https://github.com/tower-rs/tower-http), [if-addrs](https://github.com/messense/if-addrs), [windows-registry](https://github.com/microsoft/windows-rs) | MIT, часть — также Apache-2.0 или BSD-3-Clause | Раздача серии и выбор сетевого адаптера |
 | [zip](https://github.com/zip-rs/zip2), [minisign-verify](https://github.com/jedisct1/rust-minisign-verify) | MIT | Обновление и проверка его подписи |
+| [rmcp](https://github.com/modelcontextprotocol/rust-sdk), [schemars](https://github.com/GREsau/schemars) | Apache-2.0; MIT | Управление из ИИ-агента по MCP |
 | [open](https://github.com/Byron/open-rs) | MIT | Страницы AnimeBox в браузере |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | MIT | Статус в Discord |
 | [objc2](https://github.com/madsmtm/objc2) и его крейты для библиотек Apple | MIT; часть — Zlib или Apache-2.0 | Вывод видео в macOS |
@@ -60,10 +63,8 @@
 
 ## Только идеи
 
-Кода этих проектов в AnimeBox нет.
+Кода этого проекта в AnimeBox нет.
 
 | Проект | Лицензия | Что взяли |
 |---|---|---|
 | [ani-cli-ru](https://github.com/vypivshiy/ani-cli-ru), vypivshiy | GPL-3.0 | Путь «поиск → серия → озвучка → просмотр» |
-| [HakuNeko](https://github.com/manga-download/hakuneko) | Unlicense | Устройство источников и очереди загрузок |
-| [Sonarr](https://github.com/Sonarr/Sonarr) | GPL-3.0 | Надёжная очередь, проверка файлов до импорта, осторожная сверка библиотеки |

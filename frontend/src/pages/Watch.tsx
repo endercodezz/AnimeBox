@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useAgent } from '../agent'
 import { api, message, onPlayer, toggleFullscreen, type Playable, type PlayerEvent, type Settings, type Track, type Voice } from '../api'
 import { clock, finished, useLoad, type Loaded } from '../lib'
 import { chooseLink, watchLink } from '../links'
-import { Chat, useRoom } from '../room'
+import { useJobs } from '../jobs'
+import { Chat, useRoom, useSaving } from '../room'
 import { Button, Icon, IconButton, Select, Spinner, Tabs, type Option } from '../ui'
 
 const ATTEMPTS = 3
@@ -18,12 +20,16 @@ function Choice<T extends string | number>({ name, ...rest }: { name: string; va
   )
 }
 
-const short = (episode: { number: number; position: number; duration: number; watched: boolean }) => ({ number: episode.number, watched: finished(episode) })
+const short = (episode: { number: number; position: number; duration: number; watched: boolean; downloaded?: boolean }) => ({ number: episode.number, watched: finished(episode), downloaded: episode.downloaded })
 
-type About = { title: string; episodes: { number: number; watched: boolean }[] }
+type About = { title: string; episodes: { number: number; watched: boolean; downloaded?: boolean }[] }
 
 /** Название и серии. Без сети берём их из библиотеки, а в уже известном списке `known` меняем только отметки. */
-async function about(id: string, known: About | null): Promise<About> {
+async function about(id: string, known: About | null, near: boolean): Promise<About> {
+  if (near) {
+    const { title, episodes } = await api.shared(id)
+    return { title, episodes: episodes.map(short) }
+  }
   try {
     const title = await api.title(id)
     return { title: title.title, episodes: title.episodes.map(short) }
@@ -44,7 +50,8 @@ export function WatchPage() {
   const voice = search.get('voice')
   const navigate = useNavigate()
 
-  const info: Loaded<About> = useLoad(() => about(id, info.data), id)
+  const { room, near, lines } = useRoom()
+  const info: Loaded<About> = useLoad(() => about(id, info.data, !!near), `${id}#${near}`)
   const [voices, setVoices] = useState<Voice[]>([])
   const [quality, setQuality] = useState<number | null>(null)
   const [tracks, setTracks] = useState<{ audio: Track[]; subtitles: Track[] }>({ audio: [], subtitles: [] })
@@ -76,7 +83,6 @@ export function WatchPage() {
   // Серия играла и оборвалась. Пока связи нет, повторы тоже не откроются.
   const [lost, setLost] = useState(false)
   const current = useRef<Playable | null>(null)
-  const { room, lines } = useRoom()
   const [chatting, setChatting] = useState(false)
   // До какой строки чат прочитан.
   const [read, setRead] = useState(lines.at(-1)?.key ?? 0)
@@ -84,6 +90,13 @@ export function WatchPage() {
   const newest = lines.at(-1)
 
   const list = info.data?.episodes ?? []
+  const saving = useSaving(id, list)
+  const { libraryTurn } = useJobs()
+  const refresh = info.reload
+  // Серия сохранилась: обновляем отметку на кнопке.
+  useEffect(() => {
+    if (libraryTurn && near === 'guest') refresh()
+  }, [libraryTurn, near, refresh])
   const numbers = list.map((episode) => episode.number)
   // Самой серии в списке может не быть: сайт её убрал или открыт список скачанных.
   const next = numbers.find((other) => other > number)
@@ -157,12 +170,14 @@ export function WatchPage() {
 
   useEffect(() => {
     setVoices([])
+    // Рядом озвучка одна: та, что скачал хозяин.
+    if (near) return
     let actual = true
     api.voices(id, number).then((list) => actual && setVoices(list), () => {})
     return () => {
       actual = false
     }
-  }, [id, number])
+  }, [id, number, near])
 
   useEffect(() => {
     if (!newest) return
@@ -332,6 +347,85 @@ export function WatchPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [togglePause, time, volume, next, panel, chatting, seek, changeVolume, toggleSound, go, leave, wake])
 
+  // Без открытого видео mpv не послушается, а экран покажет, будто всё вышло.
+  const ready = () => {
+    if (state !== 'playing') throw new Error('Серия ещё не играет')
+  }
+  const track = (list: Track[], id: number) => {
+    ready()
+    if (!list.some((track) => track.id === id)) throw new Error('Такой дорожки нет')
+  }
+  useAgent({
+    player: () => ({
+      state,
+      error: state === 'error' ? error || 'связь прервалась' : null,
+      id,
+      title: info.data?.title ?? null,
+      number,
+      next: next ?? null,
+      previous: previous ?? null,
+      voice: video?.voice ?? voice,
+      local: video?.local ?? null,
+      quality: video?.quality ?? null,
+      qualities: video?.qualities ?? [],
+      time,
+      duration,
+      paused,
+      buffering: waiting,
+      volume,
+      speed: room?.playback.speed ?? speed,
+      opening: video?.opening ?? null,
+      ending: video?.ending ?? null,
+      audio: tracks.audio,
+      subtitles: tracks.subtitles,
+    }),
+    again: () => {
+      if (state === 'error') {
+        attempt.current = 0
+        return void open(null)
+      }
+      return state === 'playing' && paused ? api.pause(false) : undefined
+    },
+    pause: (value: boolean) => {
+      ready()
+      return api.pause(value)
+    },
+    seek: ({ to, by }: { to?: number; by?: number }) => {
+      ready()
+      seek(to ?? time + by!)
+    },
+    volume: changeVolume,
+    speed: (value: number) => {
+      ready()
+      setSpeed(value)
+      return api.speed(value)
+    },
+    quality: (value: number) => {
+      ready()
+      if (!video?.qualities.includes(value)) throw new Error(`Есть только: ${video?.qualities.join(', ')}`)
+      setQuality(value)
+    },
+    audio: (id: number) => {
+      track(tracks.audio, id)
+      return api.audioTrack(id)
+    },
+    subtitles: (id: number | null) => {
+      if (id === null) ready()
+      else track(tracks.subtitles, id)
+      return api.subtitleTrack(id)
+    },
+    fullscreen: (value: boolean) => toggleFullscreen(value),
+    stop: leave,
+    refresh: () => {
+      refresh()
+      return api.settings().then((fresh) => {
+        // Иначе громкость с экрана тут же записалась бы поверх новой.
+        if (settings && fresh.volume !== settings.volume) changeVolume(fresh.volume)
+        setSettings(fresh)
+      })
+    },
+  })
+
   const shown = visible || paused || panel !== null || dragged !== null || state !== 'playing'
   const inside = (segment: Playable['opening']) => segment && time >= segment.start && time < segment.end - 2
   const skip = state === 'playing' && (inside(video?.opening ?? null) ? video!.opening! : null)
@@ -357,7 +451,7 @@ export function WatchPage() {
           <h1>{info.data?.title}</h1>
           <span className="muted">
             Серия {number}
-            {video && `, ${video.voice}, ${video.quality}p${video.local ? ', с диска' : ''}`}
+            {video && [video.voice, video.quality ? `${video.quality}p` : '', video.local ? 'с диска' : near ? 'от хозяина лобби' : ''].filter(Boolean).map((part) => `, ${part}`)}
           </span>
         </div>
       </header>
@@ -366,7 +460,7 @@ export function WatchPage() {
       {state === 'error' && (
         <div className="veil watch-error">
           <h2>{lost ? 'Связь прервалась' : 'Видео не открылось'}</h2>
-          <p className="first-up">{lost ? 'Место в серии сохранено. Проверьте интернет и попробуйте ещё раз.' : error}</p>
+          <p className="first-up">{lost ? `Место в серии сохранено. ${near ? 'Проверьте, что вы в одной сети с хозяином,' : 'Проверьте интернет'} и попробуйте ещё раз.` : error}</p>
           {!lost && voices.length > 0 && (
             <div className="chips">
               {voices.map(({ name }) => (
@@ -492,6 +586,14 @@ export function WatchPage() {
                 {!chatting && lines.some((line) => line.from !== null && line.key > read) && <i />}
               </span>
             )}
+            {saving.can && info.data && (
+              <IconButton
+                icon={saving.state(number) === 'saved' ? 'check' : 'download'}
+                label={{ saved: 'Серия сохранена', coming: 'Серия сохраняется', none: 'Сохранить себе' }[saving.state(number)]}
+                disabled={saving.state(number) !== 'none'}
+                onClick={() => saving.save([number])}
+              />
+            )}
             {(list.length > 1 || room) && (
               <IconButton icon="episodes" label="Серии" aria-expanded={panel === 'episodes'} onClick={() => {
                 setPanel(panel === 'episodes' ? null : 'episodes')
@@ -507,7 +609,7 @@ export function WatchPage() {
           <div className="veil tuning watch-episodes" role="group" aria-label="Серии">
             <div className="row spread">
               <h2>{room ? 'Серия для всех в лобби' : 'Серии'}</h2>
-              {room && (
+              {room && near !== 'guest' && (
                 <Button icon="swap" onClick={() => navigate(chooseLink, { replace: true })}>
                   Сменить аниме
                 </Button>

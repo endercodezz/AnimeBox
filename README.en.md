@@ -1,30 +1,41 @@
+<div align="center">
+
+<img src="apps/desktop/icons/icon.png" width="160" alt="A cat girl in a box, the AnimeBox icon">
+
 # AnimeBox
+
+Anime with Russian voiceovers: watch online or take episodes with you
+
+**[Download](https://github.com/endercodezz/AnimeBox/releases/latest)** · [Install](#install) · [Features](#features) · [What's new (in Russian)](CHANGELOG.md)
+
+Windows · Linux · Steam Deck · macOS
 
 [Русский](README.md) | **English**
 
-A desktop app for anime with Russian voiceovers: find a title, pick a voiceover, watch it, or download episodes and watch
-them offline. The main use case is loading a laptop or Steam Deck before a trip. No account or cloud is needed: episodes
-are regular files on your disk. The interface is in Russian.
+</div>
+
+AnimeBox searches several sites for anime, shows the available voiceovers, plays episodes and downloads them to your disk.
+Downloads can be watched offline, for example on a trip with a laptop or Steam Deck. No account is needed. The interface
+is in Russian.
 
 ## Features
 
-- **What's new** on the home screen: fresh episodes, the best of what is airing, and the new season.
-- **Search** across several sites at once. Results appear as soon as the first site answers, and if one does not respond,
-  the others still show theirs.
-- **Voiceovers**: a list of those available for each episode. AnimeBox remembers the one you watched with.
-  If the site offers a subtitled version, it is in the same list, and the settings can make it the default.
-- **Player** for HEVC and MKV that resumes where you stopped, starts the next episode, and skips openings when the site
+- Search across all enabled sites at once. If one does not respond, the others still show their results.
+- Home screen with new episodes, the best of what is airing, and the new season.
+- A choice of voiceover for every episode. AnimeBox remembers the one you watched with. Subtitled versions, when a site has
+  them, are in the same list and can be made the default in the settings.
+- Player with HEVC and MKV support. It resumes where you stopped, starts the next episode and skips openings when the site
   provides their timing. Quality, audio track, subtitles and speed can be changed while watching.
-- **Downloads**: one episode or a whole season, pause, resume after a restart. A file enters the library only after it is
-  checked to be complete.
-- **Library** works offline: posters, descriptions, watched marks. The "Проверить папку" (rescan) button finds episodes
-  moved to another disk or computer.
-- **Lists**: watching, planned, completed, paused, dropped, plus a watched mark on every episode.
-- **Steam Deck compression** makes downloaded episodes smaller.
-- **Watch together**: shared episode, pause and seeking, plus chat. One person runs the server
-  ([guide in Russian](docs/SERVER.md)), the others only need the `.animebox` file and its password.
-- **Discord status** shows the title, episode, voiceover and poster in your profile while you watch, and what you
-  are doing the rest of the time. It is off by default, and the title can be hidden.
+- Downloads of one episode or a whole season. Pause them or close the app, and they will continue later.
+- Library with posters, descriptions and watched marks. It works offline.
+- Lists: watching, planned, completed, paused and dropped.
+- Compression of downloaded episodes for Steam Deck.
+- Watching together with shared pause, seeking and chat. On the same Wi-Fi it works without internet: the downloaded
+  episode plays from your computer, and your friend can keep a copy. For friends far away you need [your own server](docs/SERVER.md) (guide in Russian):
+  one person sets it up and gives the others an `.animebox` file and a password.
+- Control from an AI agent over MCP: "find me an anime and download it". It is off by default, see
+  [docs/MCP.md](docs/MCP.md) (in Russian).
+- Discord status with the title, episode and voiceover. It is off by default, and the title can be hidden.
 
 ### Sources
 
@@ -34,12 +45,13 @@ are regular files on your disk. The interface is in Russian.
 | AniLiberty, AnimeVost, Dream Cast, SameBand | Their own only |
 | AniLib | Many. Off by default: the site rejects third-party apps |
 
-Sources can be switched and checked in the settings. AnimeBox does not bypass CAPTCHAs or other site protection, so
-HDRezka is not supported.
+Sources can be enabled and checked in **Настройки → Источники** (Settings → Sources). HDRezka is not supported because it
+would require bypassing the site's protection.
 
 ## Install
 
-Packages are on the [releases page](https://github.com/endercodezz/AnimeBox/releases) with everything included.
+Download the file for your system from the [latest release](https://github.com/endercodezz/AnimeBox/releases/latest). Nothing
+else has to be installed.
 
 | System | File |
 |---|---|
@@ -48,21 +60,26 @@ Packages are on the [releases page](https://github.com/endercodezz/AnimeBox/rele
 | NixOS | `nix run github:endercodezz/AnimeBox`, see [docs/NIXOS.md](docs/NIXOS.md) (in Russian) |
 | macOS 13.3 or later, Apple Silicon | `…-macOS-arm64.dmg`: drag AnimeBox to Applications |
 
-After that AnimeBox updates itself: it looks for a new version at launch, downloads it in the background and installs it
-when you close the program. You can turn this off in **Настройки → Обновления** (Settings → Updates): AnimeBox will then only
-tell you that a new version is out. On NixOS the system updates it instead.
+### First launch
 
-Windows may show a SmartScreen warning because the packages have no certificate. Files can be checked against
-`SHA256SUMS.txt`.
+**Windows** may show a SmartScreen warning because the app has no paid certificate. Press "More info", then "Run anyway".
+You can check the downloaded file against `SHA256SUMS.txt` from the release.
 
-macOS blocks the first launch because the app has no Apple certificate. Try to open it, then press "Open Anyway" in
-**System Settings → Privacy & Security**. The disk image also has a guide (in Russian) and a script that unblocks only
-AnimeBox: type `bash ` in Terminal, drag the `.sh` file there and press Enter. Intel Macs stay on 2.0.
+**macOS** blocks the first launch for the same reason. Try to open the app, then go to **System Settings → Privacy &
+Security** and press "Open Anyway". If that does not help, the disk image has a guide (in Russian) and a script that
+unblocks AnimeBox. Version 3 does not support Intel Macs, so they stay on 2.0.
+
+### Updates
+
+AnimeBox checks for updates at launch, downloads them in the background and installs them after you close it. You can turn
+automatic installation off in **Настройки** (Settings), and AnimeBox will only tell you about a new
+version. On NixOS, update it [together with the system](docs/NIXOS.md#обновить).
 
 ## Moving from 1.x and 2.0
 
-Open **Настройки → Старая версия** (Settings → Old version) and pick the old AnimeBox folder. History, downloaded episodes
-and settings are imported. The old folder is not changed and the videos stay in it, so keep its `library/`.
+In **Настройки** (Settings) press "Перенести из старой версии" (Import from an old version) and pick the old AnimeBox
+folder. AnimeBox imports the history, the settings and the list of downloaded episodes. The videos stay in the old folder, so keep
+its `library/`.
 
 ## Keyboard shortcuts
 
@@ -70,7 +87,7 @@ and settings are imported. The old folder is not changed and the videos stay in 
 |---|---|
 | Space or K | Pause |
 | ← and → | 5 seconds |
-| J and L | 85 seconds, the length of an opening |
+| J and L | 85 seconds, about the length of an opening |
 | ↑ and ↓ | Volume |
 | M | Mute |
 | F | Full screen |
@@ -87,12 +104,14 @@ and settings are imported. The old folder is not changed and the videos stay in 
 
 ## Troubleshooting
 
-- **A video does not open.** Pick another voiceover or quality, then check the sites in **Настройки → Источники**.
-- **A site does not respond.** It may be unreachable from your network. A proxy from the settings is used for search and
-  downloads; playback works only through an `http://` proxy.
-- **Episodes disappeared from the library.** Press "Проверить папку" on the "На диске" page.
-- **Nothing helped.** Open an [issue](https://github.com/endercodezz/AnimeBox/issues) and attach the report from the
-  "Если что-то сломалось" section of the settings. It has no proxy password or user name.
+- **A video does not open.** Pick another voiceover or quality. If that does not help, check the sites in **Настройки →
+  Источники**.
+- **A site does not respond.** It may be unreachable from your network. Set a proxy in **Настройки → Источники**. Online
+  playback works only through `http://`, while search also works through `socks5://`.
+- **Episodes disappeared from the library.** Press "Проверить папку" (Check the folder) on the "На диске" (On disk) page. It
+  also finds episodes moved from another disk or computer.
+- **Nothing helped.** Open an [issue](https://github.com/endercodezz/AnimeBox/issues) and attach the report from
+  **Настройки → Сообщить об ошибке**. It has no proxy password or user name.
 
 ## Build from source
 
@@ -114,28 +133,28 @@ cd ../apps/desktop
 node ../../frontend/node_modules/@tauri-apps/cli/tauri.js dev
 ```
 
-To get the Discord status, put `DISCORD_APPLICATION_ID=` with the ID of your own application from the
-[Discord Developer Portal](https://discord.com/developers/applications) into `.env` in the repository root. Without it the
-app is built without this setting.
+The Discord status needs the ID of your own application from the
+[Discord Developer Portal](https://discord.com/developers/applications). Put it into `.env` in the repository root:
+`DISCORD_APPLICATION_ID=…`. Without the ID the app builds, but does not have this setting.
 
-The core also runs without a window: `cargo run -p animebox-cli -- --help`.
+Search and downloads can be tried from a terminal, without the window: `cargo run -p animebox-cli -- --help`.
 
-Developer documentation is in Russian: [design](docs/RUST_REWRITE.md), [watch-together server](docs/SERVER.md),
-[releasing](docs/RELEASING.md).
+Developer documents are in Russian: [architecture](docs/RUST_REWRITE.md), [sites and players](docs/SITES.md),
+[releasing](docs/RELEASING.md), [plans](docs/ROADMAP.md).
 
 ## Legal notice
 
-AnimeBox is a local client and does not host any media. Use it only with sources and content permitted by applicable
-law and the sources' terms. You are responsible for the sources you choose and the files you save.
+AnimeBox does not host or distribute video. It comes from the sites in the list of sources. Follow the laws of your country
+and the rules of those sites. You are responsible for what you watch and download.
 
 ## Credits
 
-AnimeBox uses and is inspired by:
+- [anicli-api](https://github.com/vypivshiy/anicli-api) by vypivshiy is the basis for the work with sites and players.
+- [ani-cli-ru](https://github.com/vypivshiy/ani-cli-ru) by the same author inspired the flow from search to watching.
+- [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org) play, download and compress video.
 
-- [anicli-api](https://github.com/vypivshiy/anicli-api) — the basis for sources and players;
-- [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org) — playback and downloads;
-- [ani-cli-ru](https://github.com/vypivshiy/ani-cli-ru) — the flow from search to watching;
-- [HakuNeko](https://github.com/manga-download/hakuneko) — download manager design;
-- [Sonarr](https://github.com/Sonarr/Sonarr) — durable queues, failed-download handling and library lifecycle.
+Other projects and their licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md) (in Russian).
 
-With gratitude to the authors of the original projects. Licenses and reuse details: [THIRD_PARTY.md](THIRD_PARTY.md).
+## Author and license
+
+Made by [enderlit](https://github.com/endercodezz). The code is under the [MIT](LICENSE) license.
