@@ -1,14 +1,15 @@
-import { useState, type ReactNode } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import icon from '../../../apps/desktop/icons/icon.png'
 import { licenses } from '../about'
 import { api, message, type Checked, type Imported, type Settings } from '../api'
 import { episodes, useLoad } from '../lib'
 import { Blocks, Notes, notesOf } from '../news'
-import { savedTheme, setTheme } from '../theme'
+import { savedTheme, setGlass, setTheme, solidDock } from '../theme'
 import { updateNote, useUpdate } from '../update'
 import { Button, Dialog, Failure, Icon, Line, Select, Spinner, Tabs, Top, useToast, type IconName } from '../ui'
 
-type Save = (change: Partial<Settings>) => void
+/** Отвечает тем, что сохранилось. */
+type Save = (change: Partial<Settings>) => Promise<Settings | undefined>
 
 const heights = (list: number[]) => list.map((value) => ({ value, name: `${value}p` }))
 
@@ -138,10 +139,36 @@ function Sources({ saved, save }: { saved: Settings; save: Save }) {
   )
 }
 
+/** То, что человек вставляет агенту: понятно и ему, и терминалу Claude Code. */
+const invitation = (address: string, key: string) =>
+  `Подключи MCP-сервер программы AnimeBox. Адрес (HTTP): ${address}, заголовок Authorization: Bearer ${key}
+Для Claude Code: claude mcp add --transport http --scope user animebox ${address} --header "Authorization: Bearer ${key}"`
+
+function Agent({ saved, save }: { saved: Settings; save: Save }) {
+  const toast = useToast()
+  const { data } = useLoad(api.agentStatus, `agent ${saved.mcp}`)
+  async function turn(mcp: boolean) {
+    const now = await save({ mcp })
+    if (!now?.mcp) return
+    const { address, error } = await api.agentStatus()
+    if (error) return
+    await navigator.clipboard.writeText(invitation(address, now.mcp_key))
+    toast('Подключение скопировано. Вставьте его агенту')
+  }
+  return (
+    <Toggle
+      title="Управление из ИИ-агента"
+      note={saved.mcp && data?.error ? `Не включилось: ${data.error}` : 'Агент сможет всё, что и вы, и увидит ваши списки и историю. При включении скопируем подключение, его нужно вставить агенту'}
+      on={saved.mcp}
+      change={(on) => void turn(on).catch((error) => toast(message(error)))}
+    />
+  )
+}
+
 function Appearance({ saved, save }: { saved: Settings; save: Save }) {
   const { data: discord } = useLoad(api.discordAvailable, 'discord')
   const [theme, choose] = useState(savedTheme)
-  const [solid, setSolid] = useState(localStorage.getItem('solid') === 'true')
+  const [solid, setSolid] = useState(solidDock)
   return (
     <Group icon="settings" title="Приложение">
       <Line title="Тема" note="Плеер всегда тёмный">
@@ -165,10 +192,10 @@ function Appearance({ saved, save }: { saved: Settings; save: Save }) {
         on={!solid}
         change={(glass) => {
           setSolid(!glass)
-          localStorage.setItem('solid', String(!glass))
-          document.documentElement.dataset.solid = String(!glass)
+          setGlass(glass)
         }}
       />
+      <Agent saved={saved} save={save} />
       {discord && (
         <Toggle title="Статус в Discord" note="Друзья видят, что вы смотрите. Discord должен быть запущен" on={saved.discord} change={(discord) => save({ discord })} />
       )}
@@ -365,18 +392,27 @@ export function SettingsPage() {
   return data ? <Form start={data} /> : <Spinner />
 }
 
+const roomy = window.matchMedia('(min-width: 1361px)')
+function onRoomy(changed: () => void) {
+  roomy.addEventListener('change', changed)
+  return () => roomy.removeEventListener('change', changed)
+}
+
 function Form({ start }: { start: Settings }) {
+  const wide = useSyncExternalStore(onRoomy, () => roomy.matches)
   const [saved, setSaved] = useState(start)
   // Поле прокси помнит набранное, поэтому после переноса группу создаём заново.
   const [turn, setTurn] = useState(0)
   const toast = useToast()
 
   async function save(change: Partial<Settings>) {
-    if (Object.entries(change).every(([key, value]) => String(saved[key as keyof Settings] ?? '') === String(value ?? ''))) return
+    if (Object.entries(change).every(([key, value]) => String(saved[key as keyof Settings] ?? '') === String(value ?? ''))) return saved
     try {
       // Громкость меняет плеер, поэтому остальные значения берём свежие.
-      setSaved(await api.saveSettings({ ...(await api.settings()), ...change }))
+      const now = await api.saveSettings({ ...(await api.settings()), ...change })
+      setSaved(now)
       toast('Сохранено')
+      return now
     } catch (error) {
       toast(message(error))
     }
@@ -390,21 +426,32 @@ function Form({ start }: { start: Settings }) {
       () => {},
     )
 
+  const watching = <Watching key="watching" saved={saved} save={save} />
+  const downloading = <Downloading key="downloading" saved={saved} save={save} />
+  const sources = <Sources key={`sources ${turn}`} saved={saved} save={save} />
+  const about = <About key="about" saved={saved} save={save} imported={imported} />
+  const appearance = <Appearance key="appearance" saved={saved} save={save} />
+  // Каждая колонка растёт сама по себе: длинная группа не оставляет дыру в соседней.
+  const columns = wide
+    ? [
+        [watching, downloading],
+        [sources],
+        [about, appearance],
+      ]
+    : [
+        [watching, downloading, appearance],
+        [sources, about],
+      ]
+
   return (
     <>
       <Top title="Настройки" />
       <div className="board">
-        <div className="stack">
-          <Watching saved={saved} save={save} />
-          <Downloading saved={saved} save={save} />
-        </div>
-        <div className="stack">
-          <Sources key={turn} saved={saved} save={save} />
-        </div>
-        <div className="stack">
-          <About saved={saved} save={save} imported={imported} />
-          <Appearance saved={saved} save={save} />
-        </div>
+        {columns.map((groups, column) => (
+          <div key={column} className="stack">
+            {groups}
+          </div>
+        ))}
       </div>
     </>
   )

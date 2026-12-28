@@ -4,6 +4,7 @@ mod commands;
 mod discord;
 mod drop;
 mod lan;
+mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
 mod output;
@@ -19,10 +20,13 @@ use animebox_together::Rooms;
 use anyhow::Context;
 use discord::Discord;
 use lan::Lan;
+use mcp::Mcp;
 use player::Player;
 use session::Session;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, async_runtime, webview::PageLoadEvent};
 use tokio::sync::broadcast::error::RecvError;
+use tracing::Level;
+use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
 use update::Updates;
 
 fn main() -> anyhow::Result<()> {
@@ -79,6 +83,8 @@ fn main() -> anyhow::Result<()> {
             commands::mark_watched,
             commands::settings,
             commands::save_settings,
+            commands::agent_status,
+            commands::agent_answer,
             commands::discord_available,
             commands::show_place,
             commands::room,
@@ -140,6 +146,7 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     app.manage(Session::default());
     app.manage(Discord::new(&core.settings()?));
     app.manage(Lan::default());
+    app.manage(Mcp::default());
     app.manage(room::rooms(app.handle()));
     forward_core_events(app.handle().clone(), &core);
     update::watch(app.handle().clone());
@@ -157,7 +164,16 @@ fn setup(app: &mut App) -> anyhow::Result<()> {
     output::attach(&window, mpv, move || match handle.state::<Player>().mark_ready() {
         Ok(()) => tracing::info!("видео готово"),
         Err(error) => tracing::error!("не удалось открыть видео: {error}"),
-    })
+    })?;
+    // Последним: агенту нужно всё остальное.
+    let handle = app.handle().clone();
+    async_runtime::spawn(async move {
+        match handle.state::<Core>().settings() {
+            Ok(settings) => handle.state::<Mcp>().configure(&handle, &settings).await,
+            Err(error) => tracing::error!("настройки MCP не прочитаны: {error}"),
+        }
+    });
+    Ok(())
 }
 
 /// С этого начинается журнал. По этим же строкам `cargo xtask smoke` узнаёт, что программа запустилась.
@@ -193,11 +209,10 @@ fn ffmpeg() -> PathBuf {
 fn start_log(paths: &Paths) -> anyhow::Result<()> {
     std::fs::create_dir_all(&paths.data)?;
     let file = std::fs::File::create(paths.data.join(LOG_FILE))?;
-    tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_max_level(tracing::Level::INFO)
-        .with_writer(std::sync::Mutex::new(file))
-        .init();
+    // Крейт MCP пишет по три строки на каждую просьбу агента и вытеснил бы из журнала остальное.
+    let levels = Targets::new().with_default(Level::INFO).with_target("rmcp", Level::WARN);
+    let lines = tracing_subscriber::fmt::layer().with_ansi(false).with_writer(std::sync::Mutex::new(file));
+    tracing_subscriber::registry().with(lines).with(levels).init();
     Ok(())
 }
 

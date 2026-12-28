@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, onRoom, type Role, type RoomView } from './api'
+import { useAgent } from './agent'
 import { useJobs } from './jobs'
 import { episodes, isWaiting, newsOf, sameMedia, sentence, type Line } from './lib'
 import { chooseLink, watchLink } from './links'
@@ -100,6 +101,26 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     void api.leaveRoom()
     forget()
   }
+  // Серия, которая играет не в лобби, закрывается: войти можно только из раздела «Вместе».
+  const fromAgent = (act: () => Promise<void>) => {
+    if (pathname.startsWith('/watch/')) navigate('/together', { replace: true })
+    return act()
+  }
+  useAgent({
+    room: () => ({ room, near, chat: lines.map(({ from, name, text }) => ({ from, name, text })) }),
+    join: ({ name, code, title }: { name: string; code: string | null; title: string }) => fromAgent(() => join(name, code, title)),
+    hostNearby: ({ name }: { name: string }) => fromAgent(() => createNearby(name)),
+    enterNearby: ({ id, name }: { id: string; name: string }) => fromAgent(() => enterNearby(id, name)),
+    leave: () => {
+      if (!room) return
+      if (near === 'guest' && pathname.startsWith('/watch/')) navigate('/together', { replace: true })
+      leave()
+    },
+    say: (text: string) => {
+      if (!room?.online) throw new Error('Сейчас мы не в лобби')
+      return api.say(text)
+    },
+  })
   return <RoomContext.Provider value={{ room, near, lines, join, createNearby, enterNearby, leave }}>{children}</RoomContext.Provider>
 }
 

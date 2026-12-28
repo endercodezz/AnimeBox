@@ -46,6 +46,7 @@
 | [x25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek) | BSD-3-Clause | Вход в лобби в одной сети |
 | [tower-http](https://github.com/tower-rs/tower-http), [if-addrs](https://github.com/messense/if-addrs), [windows-registry](https://github.com/microsoft/windows-rs) | MIT, часть — также Apache-2.0 или BSD-3-Clause | Раздача серии и выбор сетевого адаптера |
 | [zip](https://github.com/zip-rs/zip2), [minisign-verify](https://github.com/jedisct1/rust-minisign-verify) | MIT | Обновление и проверка его подписи |
+| [rmcp](https://github.com/modelcontextprotocol/rust-sdk), [schemars](https://github.com/GREsau/schemars) | Apache-2.0; MIT | Управление из ИИ-агента по MCP |
 | [open](https://github.com/Byron/open-rs) | MIT | Страницы AnimeBox в браузере |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | MIT | Статус в Discord |
 | [objc2](https://github.com/madsmtm/objc2) и его крейты для библиотек Apple | MIT; часть — Zlib или Apache-2.0 | Вывод видео в macOS |

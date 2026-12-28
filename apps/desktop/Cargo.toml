@@ -11,10 +11,13 @@ animebox-core = { path = "../../crates/core" }
 animebox-lan = { path = "../../crates/lan" }
 animebox-together = { path = "../../crates/together", features = ["client"] }
 anyhow = "1"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.23.1"
 discord-rich-presence = "1.2"
 libmpv2 = "7"
 open = "5"
+rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.13", features = ["protocol-asset"] }

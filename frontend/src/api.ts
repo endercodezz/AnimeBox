@@ -117,6 +117,10 @@ export type Settings = {
   room_pass: string
   room_name: string
   auto_update: boolean
+  /** Пускать ИИ-агента по MCP. */
+  mcp: boolean
+  mcp_key: string
+  mcp_port: number
 }
 /** Где человек сейчас. Названия совпадают с `Place` в `discord.rs`. */
 export type Place =
@@ -159,6 +163,8 @@ export type RoomEvent =
   | { kind: 'state'; view: RoomView }
   | { kind: 'chat'; from: number; name: string; text: string }
   | { kind: 'closed'; reason: string }
+/** Просьба ИИ-агента. На каждую отвечаем `agentAnswer`. */
+export type AgentAsk = { id: number; action: string; args: unknown }
 /** Файл `.animebox`, который тащат в окно. */
 export type PassEvent = { kind: 'over' | 'away' } | { kind: 'file'; text: string } | { kind: 'wrong'; reason: string }
 export type Imported = { episodes: number; history: number; missing: number; library: string }
@@ -222,6 +228,9 @@ export const api = {
   markWatched: (id: string, numbers: number[], watched: boolean) => call<void>('mark_watched', { id, numbers, watched }),
   settings: () => call<Settings>('settings'),
   saveSettings: (settings: Settings) => call<Settings>('save_settings', { settings }),
+  /** Адрес для ИИ-агента. `error` — почему не включилось. */
+  agentStatus: () => call<{ address: string; error: string | null }>('agent_status'),
+  agentAnswer: (id: number, value: unknown, error: string | null) => call<void>('agent_answer', { id, value, error }),
   sources: () => call<SourceInfo[]>('sources'),
   checkSource: (id: string) => call<Checked>('check_source', { id }),
   diagnostics: () => call<string>('diagnostics'),
@@ -284,6 +293,7 @@ export function onKnock(handler: (event: Knock) => void): () => void {
   return () => window.removeEventListener('fake-knock', show)
 }
 export const onPass = (handler: (event: PassEvent) => void) => listen('pass', handler)
+export const onAgent = (handler: (ask: AgentAsk) => void) => listen('agent', handler)
 export const onUpdate = (handler: (state: UpdateState) => void) => listen('update', handler)
 export function onPlayer(handler: (event: PlayerEvent) => void): () => void {
   if (inApp) return listen('player', handler)

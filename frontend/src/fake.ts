@@ -106,6 +106,9 @@ let settings: Settings = {
   room_pass: 'animebox:anime.example.org/пример',
   room_name: 'Аня',
   auto_update: true,
+  mcp: false,
+  mcp_key: 'ПРИМЕРКЛЮЧА',
+  mcp_port: 7737,
 }
 
 export function fake(command: string, args: Record<string, unknown>): unknown {
@@ -168,6 +171,8 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
     case 'save_settings':
       settings = args.settings as Settings
       return settings
+    case 'agent_status':
+      return { address: 'http://127.0.0.1:7737/mcp', error: null }
     case 'sources':
       return ['AniLiberty', 'AnimeGO', 'Yummy Anime', 'AnimeVost', 'AniLib', 'Dream Cast', 'SameBand'].map((label) => {
         const id = label.toLowerCase().split(' ')[0]

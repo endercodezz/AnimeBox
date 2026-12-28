@@ -15,6 +15,7 @@ use tokio::io::AsyncReadExt;
 use crate::{
     discord::{Discord, Place, Watching},
     lan::{Lan, Nearby, Role, Shared},
+    mcp::{self, Mcp},
     player::{Media, Player},
     session::Session,
     update::{self, Updates},
@@ -272,14 +273,31 @@ pub async fn save_settings(
     app: AppHandle,
     core: State<'_, Core>,
     discord: State<'_, Discord>,
+    agent: State<'_, Mcp>,
     settings: Settings,
 ) -> Answer<Settings> {
-    // Пропуск меняет только `open_pass`: устаревшие настройки с экрана его не сотрут.
-    let room_pass = core.settings().map_err(text)?.room_pass;
-    let saved = core.save_settings(Settings { room_pass, ..settings }).map_err(text)?;
+    // Пропуск меняет только `open_pass`, ключ агента создаём здесь: устаревшие настройки с экрана их не сотрут.
+    let Settings { room_pass, mut mcp_key, mcp_port, .. } = core.settings().map_err(text)?;
+    if settings.mcp && mcp_key.is_empty() {
+        mcp_key = mcp::new_key()?;
+    }
+    let saved = core.save_settings(Settings { room_pass, mcp_key, mcp_port, ..settings }).map_err(text)?;
     discord.configure(&saved);
     allow_posters(&app, &saved);
+    agent.configure(&app, &saved).await;
     Ok(saved)
+}
+
+/// По какому адресу программу ждёт ИИ-агент и всё ли включилось.
+#[tauri::command(async)]
+pub fn agent_status(core: State<'_, Core>, agent: State<'_, Mcp>) -> Answer<mcp::Status> {
+    Ok(agent.status(&core.settings().map_err(text)?))
+}
+
+/// Интерфейс выполнил просьбу агента. `error` — не вышло и почему.
+#[tauri::command]
+pub fn agent_answer(agent: State<'_, Mcp>, id: u64, value: serde_json::Value, error: Option<String>) {
+    agent.answered(id, error.map_or(Ok(value), Err));
 }
 
 /// Собрана ли программа с номером приложения Discord.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useAgent } from '../agent'
 import { api, message, onPlayer, toggleFullscreen, type Playable, type PlayerEvent, type Settings, type Track, type Voice } from '../api'
 import { clock, finished, useLoad, type Loaded } from '../lib'
 import { chooseLink, watchLink } from '../links'
@@ -345,6 +346,81 @@ export function WatchPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [togglePause, time, volume, next, panel, chatting, seek, changeVolume, toggleSound, go, leave, wake])
+
+  // Без открытого видео mpv не послушается, а экран покажет, будто всё вышло.
+  const ready = () => {
+    if (state !== 'playing') throw new Error('Серия ещё не играет')
+  }
+  const track = (list: Track[], id: number) => {
+    ready()
+    if (!list.some((track) => track.id === id)) throw new Error('Такой дорожки нет')
+  }
+  useAgent({
+    player: () => ({
+      state,
+      error: state === 'error' ? error || 'связь прервалась' : null,
+      id,
+      title: info.data?.title ?? null,
+      number,
+      next: next ?? null,
+      previous: previous ?? null,
+      voice: video?.voice ?? voice,
+      local: video?.local ?? null,
+      quality: video?.quality ?? null,
+      qualities: video?.qualities ?? [],
+      time,
+      duration,
+      paused,
+      buffering: waiting,
+      volume,
+      speed: room?.playback.speed ?? speed,
+      opening: video?.opening ?? null,
+      ending: video?.ending ?? null,
+      audio: tracks.audio,
+      subtitles: tracks.subtitles,
+    }),
+    again: () => {
+      if (state === 'error') {
+        attempt.current = 0
+        return void open(null)
+      }
+      return state === 'playing' && paused ? api.pause(false) : undefined
+    },
+    pause: (value: boolean) => {
+      ready()
+      return api.pause(value)
+    },
+    seek: ({ to, by }: { to?: number; by?: number }) => {
+      ready()
+      seek(to ?? time + by!)
+    },
+    volume: changeVolume,
+    speed: (value: number) => {
+      ready()
+      setSpeed(value)
+      return api.speed(value)
+    },
+    quality: (value: number) => {
+      ready()
+      if (!video?.qualities.includes(value)) throw new Error(`Есть только: ${video?.qualities.join(', ')}`)
+      setQuality(value)
+    },
+    audio: (id: number) => {
+      track(tracks.audio, id)
+      return api.audioTrack(id)
+    },
+    subtitles: (id: number | null) => {
+      if (id === null) ready()
+      else track(tracks.subtitles, id)
+      return api.subtitleTrack(id)
+    },
+    fullscreen: (value: boolean) => toggleFullscreen(value),
+    stop: leave,
+    refresh: () => {
+      refresh()
+      return api.settings().then(setSettings)
+    },
+  })
 
   const shown = visible || paused || panel !== null || dragged !== null || state !== 'playing'
   const inside = (segment: Playable['opening']) => segment && time >= segment.start && time < segment.end - 2

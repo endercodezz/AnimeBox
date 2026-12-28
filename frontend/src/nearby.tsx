@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, onKnock, type Nearby } from './api'
+import { perform, useAgent } from './agent'
 import { sentence } from './lib'
 import { useRoom } from './room'
 import { Button, Icon, useToast } from './ui'
@@ -102,22 +103,29 @@ export function Knocks() {
       ),
     [],
   )
+  const answer = (guest: number, allow: boolean) => {
+    void api.answerKnock(guest, allow)
+    setWaiting((old) => old.filter(({ id }) => id !== guest))
+  }
+  useAgent({
+    lobby: async () => ({ ...((await perform('room', null)) as object), knocks: waiting.map(({ id, name }) => ({ id, name })) }),
+    answerKnock: ({ id, allow }: { id: number; allow: boolean }) => {
+      if (!waiting.some((guest) => guest.id === id)) throw new Error('Этот гость уже не ждёт')
+      answer(id, allow)
+    },
+  })
   const first = waiting[0]
   if (!first) return null
-  const answer = (allow: boolean) => {
-    void api.answerKnock(first.id, allow)
-    setWaiting((old) => old.filter(({ id }) => id !== first.id))
-  }
   return (
     <div key={first.id} className="knock" role="alertdialog" aria-label={`${first.name} хочет войти`}>
       <Icon name="people" />
       <span>
         <b>{first.name}</b> хочет войти
       </span>
-      <Button main onClick={() => answer(true)}>
+      <Button main onClick={() => answer(first.id, true)}>
         Пустить
       </Button>
-      <Button onClick={() => answer(false)}>Нет</Button>
+      <Button onClick={() => answer(first.id, false)}>Нет</Button>
     </div>
   )
 }

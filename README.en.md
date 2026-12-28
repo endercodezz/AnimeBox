@@ -33,6 +33,8 @@ is in Russian.
 - Watching together with shared pause, seeking and chat. On the same Wi-Fi it works without internet: the downloaded
   episode plays from your computer, and your friend can keep a copy. For friends far away you need [your own server](docs/SERVER.md) (guide in Russian):
   one person sets it up and gives the others an `.animebox` file and a password.
+- Control from an AI agent over MCP: "find me an anime and download it". It is off by default, see
+  [docs/MCP.md](docs/MCP.md) (in Russian).
 - Discord status with the title, episode and voiceover. It is off by default, and the title can be hidden.
 
 ### Sources

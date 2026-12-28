@@ -33,7 +33,16 @@ export function setTheme(theme: Theme) {
   apply()
 }
 
+/** Сплошная панель внизу вместо стеклянной: легче видеокарте. */
+export const solidDock = () => localStorage.getItem('solid') === 'true'
+
+export function setGlass(glass: boolean) {
+  localStorage.setItem('solid', String(!glass))
+  document.documentElement.dataset.solid = String(!glass)
+}
+
 export function startTheme() {
+  document.documentElement.dataset.solid = String(solidDock())
   apply()
   light.addEventListener('change', paint)
 }

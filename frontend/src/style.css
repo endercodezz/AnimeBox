@@ -309,7 +309,7 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 
 
 /* Настройки: все группы на одном экране */
-.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 20px; }
+.board { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; align-items: start; gap: 20px; }
 .stack { display: grid; gap: 20px; min-width: 0; }
 .group { padding: 18px 24px 12px; }
 .group-top { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 2px; }
@@ -324,14 +324,6 @@ label:active input[type='checkbox']:checked::before { translate: 15px; }
 .about-row { display: flex; margin: 0 -14px; align-items: center; gap: 14px; min-height: 50px; padding: 0 14px; border-radius: 18px; font-weight: 600; text-align: left; transition: background 0.2s; }
 .about-row:hover { background: var(--fill); }
 .about-row svg:last-child { color: var(--muted); }
-@media (max-width: 1360px) {
-  /* Слева загрузки и «Приложение», справа источники и «О программе»: так колонки почти равны и без дыр. */
-  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; }
-  .stack:first-child { grid-area: 1 / 1 / span 2; }
-  .stack:last-child { display: contents; }
-  .stack:last-child > :first-child { grid-area: 2 / 2 / span 2; }
-  .stack:last-child > :last-child { grid-area: 3 / 1; }
-}
 
 .empty { display: grid; justify-items: start; align-content: center; gap: 16px; max-width: 620px; min-height: 56vh; }
 .toast { position: fixed; left: 50%; bottom: 112px; z-index: 30; translate: -50% 0; max-width: 80vw; padding: 14px 26px; border-radius: 26px; background: var(--text); color: var(--ink); font-weight: 550; box-shadow: 0 16px 44px rgb(0 0 0 / calc(0.5 * var(--shadow))); animation: toast 0.6s var(--spring); }
