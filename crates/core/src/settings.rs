@@ -34,6 +34,12 @@ pub struct Settings {
     pub room_name: String,
     /// Скачивать новые версии и ставить их при выходе.
     pub auto_update: bool,
+    /// Пускать к программе ИИ-агента по MCP.
+    pub mcp: bool,
+    /// Ключ, с которым приходит агент.
+    pub mcp_key: String,
+    /// Постоянный: адрес записан в настройках агента.
+    pub mcp_port: u16,
 }
 
 impl Default for Settings {
@@ -56,6 +62,9 @@ impl Default for Settings {
             room_pass: String::new(),
             room_name: String::new(),
             auto_update: true,
+            mcp: false,
+            mcp_key: String::new(),
+            mcp_port: 7737,
         }
     }
 }

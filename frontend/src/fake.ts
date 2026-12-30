@@ -11,6 +11,15 @@ const posters = [
   '5a/5a6e62aa912c4',
 ].map((path) => `https://img.animego.me/anime/${path}`)
 
+const large = [
+  '5680/dbea6bd3879512c3847373021f6e2940',
+  '52991/dc841cc9fce2aa1e9907a4b61c5d1d92',
+  '9253/475db7c6df0f11d567138322aebf411b',
+  '32281/279580fb7589fe16df042f043f4bc6f3',
+  '33352/ca7dab80729f41d67712d5a1f0f95a43',
+  '1/6ad45d9decad83014a484a54f4dba6a7',
+].map((path) => `https://shikimori.io/uploads/poster/animes/${path}.jpeg`)
+
 const names = ['Кэйон!', 'Провожающая в последний путь Фрирен', 'Врата Штейна', 'Твоё имя', 'Вайолет Эвергарден', 'Ковбой Бибоп']
 const hits = names.map((title, i) => ({
   id: `animego:/anime/${i}`,
@@ -97,6 +106,9 @@ let settings: Settings = {
   room_pass: 'animebox:anime.example.org/пример',
   room_name: 'Аня',
   auto_update: true,
+  mcp: false,
+  mcp_key: 'ПРИМЕРКЛЮЧА',
+  mcp_port: 7737,
 }
 
 export function fake(command: string, args: Record<string, unknown>): unknown {
@@ -120,12 +132,15 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
         source: 'AniLiberty',
         items: (i ? hits.toReversed() : hits).map((hit, n) => ({ ...hit, episode: i ? null : n + 3, description: title(hit.id).description })),
       }))
+    case 'art':
+      return large[names.indexOf(String(args.title))] ?? null
     case 'title':
       return title(String(args.id))
     case 'voices':
       return ['AniLibria', 'Dream Cast', 'AniDUB', 'SHIZA Project', 'Субтитры'].map((name) => ({ name, subtitles: name === 'Субтитры' })).sort((a, b) => (settings.subtitles_first ? Number(b.subtitles) - Number(a.subtitles) : 0))
     case 'play':
       return { url: '', local: false, voice: args.voice ?? 'AniLibria', host: 'kodik', quality: args.quality ?? 720, qualities: [1080, 720, 480], position: 0, opening: { start: 0, end: 90 }, ending: null }
+    case 'save_nearby':
     case 'download':
       return (args.numbers as number[]).length
     case 'jobs':
@@ -156,6 +171,8 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
     case 'save_settings':
       settings = args.settings as Settings
       return settings
+    case 'agent_status':
+      return { address: 'http://127.0.0.1:7737/mcp', error: null }
     case 'sources':
       return ['AniLiberty', 'AnimeGO', 'Yummy Anime', 'AnimeVost', 'AniLib', 'Dream Cast', 'SameBand'].map((label) => {
         const id = label.toLowerCase().split(' ')[0]
@@ -183,6 +200,19 @@ export function fake(command: string, args: Record<string, unknown>): unknown {
           { code: 'WXYZ2345', title: 'Лобби', people: ['Катя'], media: null },
         ],
       }
+    case 'nearby':
+      return { online: true, lobbies: [{ id: 'dima', name: 'Дима' }] }
+    case 'nearby_role':
+      return null
+    case 'host_nearby':
+      setTimeout(() => window.dispatchEvent(new CustomEvent('fake-knock', { detail: { kind: 'here', id: 1, name: 'Дима' } })), 1500)
+      return { ...(fake('join_room', { name: args.name, title: args.name, code: null }) as object), members: [{ id: 1, name: args.name }] }
+    case 'enter_nearby':
+      return new Promise((enter) => setTimeout(enter, 2500, { ...(fake('join_room', { name: args.name, title: 'Дима', code: 'A' }) as object), host: 2, members: [{ id: 1, name: args.name }, { id: 2, name: 'Дима' }] }))
+    case 'shared': {
+      const { title: name, poster, episodes } = title(String(args.id))
+      return { title: name, poster, poster_file: null, episodes: episodes.slice(0, 6) }
+    }
     case 'join_room':
       return {
         server: 'anime.example.org',

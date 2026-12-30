@@ -9,6 +9,8 @@ pub enum Error {
     UnknownTitle,
     #[error("такой серии нет")]
     NoEpisode,
+    #[error("эта серия не скачана, а рядом можно включить только скачанные")]
+    NotSaved,
     #[error("озвучки «{0}» у этой серии нет")]
     NoVoice(String),
     #[error("ни один плеер не отдал видео: {0}")]
@@ -19,6 +21,8 @@ pub enum Error {
     NoFfmpeg,
     #[error("загрузка не удалась: {0}")]
     Download(String),
+    #[error("компьютер хозяина не отвечает")]
+    NoLender,
     #[error("ошибка базы данных: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("ошибка файла: {0}")]

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, type SourceResult } from '../api'
 import { mergeResults, useLoad } from '../lib'
 import { titleLink } from '../links'
-import { Empty, Failure, Icon, IconButton, Poster, Spinner } from '../ui'
+import { Empty, Failure, FreshShelves, Icon, IconButton, Poster, Spinner } from '../ui'
 
 const RECENT = 'recent-searches'
 function recentSearches(): string[] {
@@ -60,7 +60,21 @@ export function SearchPage() {
       </form>
       {query ? (
         <Results key={query} query={query} />
-      ) : recent.length ? (
+      ) : (
+        <Ideas recent={recent} search={search} forget={forget} />
+      )}
+    </>
+  )
+}
+
+/** Пока ничего не ищут: прошлые запросы и то, из чего можно выбрать. */
+function Ideas({ recent, search, forget }: { recent: string[]; search: (text: string) => void; forget: () => void }) {
+  const { data } = useLoad(api.discover, 'discover')
+  // Новые серии уже есть на главной, здесь начинаем с лучшего.
+  const shelves = data && data.length > 1 ? data.slice(1) : data
+  return (
+    <>
+      {recent.length ? (
         <section className="recent">
           <div className="row spread">
             <h2>Недавно искали</h2>
@@ -79,6 +93,7 @@ export function SearchPage() {
       ) : (
         <p className="muted">Ищем сразу на всех включённых сайтах. Подойдёт и русское, и оригинальное название.</p>
       )}
+      {shelves && <FreshShelves shelves={shelves} />}
     </>
   )
 }

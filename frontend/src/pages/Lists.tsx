@@ -1,20 +1,30 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { api, type List } from '../api'
-import { listNames, useLoad } from '../lib'
+import { api, type List, type ListedTitle } from '../api'
+import { listNames, matches, plural, useLoad } from '../lib'
 import { titleLink } from '../links'
-import { Bar, Empty, Failure, Poster, Spinner, Tabs } from '../ui'
+import { Bar, Card, Empty, Failure, Select, Spinner, Tabs, Top } from '../ui'
 
 const saved = () => {
   const name = sessionStorage.getItem('list')
   return name && name in listNames ? (name as List) : null
 }
 
+const left = (title: ListedTitle) => (title.total && title.watched < title.total ? title.total - title.watched : Infinity)
+const orders = {
+  recent: { name: 'Сначала новые', compare: () => 0 },
+  title: { name: 'По названию', compare: (a: ListedTitle, b: ListedTitle) => a.title.localeCompare(b.title, 'ru') },
+  left: { name: 'Почти досмотрено', compare: (a: ListedTitle, b: ListedTitle) => (left(a) === left(b) ? 0 : left(a) - left(b)) },
+}
+type Order = keyof typeof orders
+
 export function ListsPage() {
   const { data, error, reload } = useLoad(api.lists, 'lists')
   // Возвращаясь с тайтла, попадаем в тот же список.
   const [list, setList] = useState<List | null>(saved)
-  const shown = data?.filter((title) => !list || title.list === list) ?? []
+  const [filter, setFilter] = useState('')
+  const [order, setOrder] = useState<Order>('recent')
+  // Списки приходят от недавних к старым, поэтому для «Сначала новые» порядок не трогаем.
+  const shown = (data ?? []).filter((title) => (!list || title.list === list) && matches(title.title, filter)).sort(orders[order].compare)
   if (error) return <Failure text={error} retry={reload} />
   if (!data) return <Spinner />
   if (!data.length)
@@ -29,7 +39,10 @@ export function ListsPage() {
   }
   return (
     <>
-      <h1>Мои списки</h1>
+      <Top title="Мои списки" note={plural(data.length, 'аниме', 'аниме', 'аниме')}>
+        <input value={filter} placeholder="Название" aria-label="Найти в списках" onChange={(e) => setFilter(e.target.value)} />
+        <Select label="Порядок" value={order} onChange={setOrder} options={(Object.keys(orders) as Order[]).map((value) => ({ value, name: orders[value].name }))} />
+      </Top>
       <Tabs
         label="Список"
         value={list}
@@ -42,19 +55,17 @@ export function ListsPage() {
       {shown.length ? (
         <div className="grid" key={list}>
           {shown.map((title) => (
-            <Link key={title.id} className="card" to={titleLink(title.id)}>
-              <Poster src={title.poster} title={title.title} />
-              <h3>{title.title}</h3>
+            <Card key={title.id} to={titleLink(title.id)} poster={title.poster} title={title.title}>
               <p className="muted">
                 {title.watched}/{title.total ?? '?'}
                 {!list && `, ${listNames[title.list].toLowerCase()}`}
               </p>
               {!!title.total && title.watched > 0 && <Bar value={title.watched / title.total} />}
-            </Link>
+            </Card>
           ))}
         </div>
       ) : (
-        <p className="muted">В этом списке пока пусто.</p>
+        <p className="muted">{filter.trim() ? 'Ничего не подошло. Измените название или выберите другой список.' : 'В этом списке пока пусто.'}</p>
       )}
     </>
   )

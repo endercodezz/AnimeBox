@@ -1,0 +1,31 @@
+[package]
+name = "animebox-lan"
+description = "Совместный просмотр в одной локальной сети: поиск, вход и раздача серии"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+animebox-server = { path = "../server" }
+animebox-together = { path = "../together", features = ["client"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+futures-util = "0.3.34"
+getrandom = "0.4.4"
+if-addrs = "0.16.0"
+reqwest = { version = "0.13.5", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = ["rt", "macros", "net", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+tracing = "0.1.45"
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
+
+[target."cfg(windows)".dependencies]
+windows-registry = "0.101.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"

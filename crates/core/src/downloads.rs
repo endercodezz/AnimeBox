@@ -9,11 +9,15 @@ use std::{
 
 use anicli::{Video, VideoKind};
 use futures_util::StreamExt;
+use reqwest::RequestBuilder;
 use serde::Serialize;
 use tokio::{io::AsyncWriteExt, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
-use crate::{Core, Error, Event, Result, ffmpeg, files, hls, lock, store::NewFile, streams::Stream};
+use crate::{
+    Core, Error, Event, Result, ffmpeg, files, hls, library::EXTENSIONS, lock, nearby::Loan, store::NewFile,
+    streams::Stream,
+};
 
 /// Счёт начинается заново, если попытка что-то докачала.
 const RETRY_DELAYS: [Duration; 4] =
@@ -82,6 +86,8 @@ pub(crate) struct Queue {
     closed: CancellationToken,
     /// Сжатие занимает весь процессор, поэтому идёт по одной серии.
     compressor: tokio::sync::Mutex<()>,
+    /// Какие задачи берут серию у хозяина лобби, а не с сайта. Живёт, пока открыта программа.
+    loans: Mutex<HashMap<i64, Loan>>,
 }
 
 struct Running {
@@ -112,6 +118,30 @@ impl Core {
                 continue;
             }
             if let Some(job) = self.0.store.add_job(id, *number, voice, quality)? {
+                // Номер мог достаться от прежней задачи.
+                lock(&self.0.queue.loans).remove(&job);
+                added += 1;
+                self.emit_job(job);
+            }
+        }
+        self.pump();
+        Ok(added)
+    }
+
+    /// Ставит в очередь серии с компьютера хозяина лобби. Аниме уже должно быть известно: см. `remember`.
+    pub fn save_loans(&self, id: &str, loans: Vec<Loan>) -> Result<usize> {
+        let quality = self.settings()?.quality;
+        let ready = self.0.store.downloaded(id)?;
+        let mut added = 0;
+        for loan in loans {
+            if ready.contains(&loan.number) || !EXTENSIONS.contains(&loan.extension.as_str()) {
+                continue;
+            }
+            // Под этой блокировкой задача не начнётся раньше, чем узнает, откуда качать.
+            let mut known = lock(&self.0.queue.loans);
+            if let Some(job) = self.0.store.add_job(id, loan.number, Some(&loan.voice), quality)? {
+                known.insert(job, loan);
+                drop(known);
                 added += 1;
                 self.emit_job(job);
             }
@@ -160,10 +190,11 @@ impl Core {
         };
         self.0.store.remove_job(id)?;
         self.stop(id).await;
+        lock(&self.0.queue.loans).remove(&id);
         if job.state != JobState::Done
             && let Ok(folder) = self.folder(&job)
         {
-            for extension in ["mkv", "mp4", "etag", COMPRESSED] {
+            for extension in EXTENSIONS.into_iter().chain(["etag", COMPRESSED]) {
                 let _ = tokio::fs::remove_file(files::part(&folder, job.number, extension)).await;
             }
             remove_pieces(&files::part(&folder, job.number, PIECES)).await;
@@ -182,6 +213,14 @@ impl Core {
             lock(&self.0.queue.running).values_mut().filter_map(|running| running.task.take()).collect();
         for task in tasks {
             let _ = task.await;
+        }
+        // После запуска лобби уже не будет, а сама качать с сайта то, что просили у друга, программа не должна.
+        let loans = std::mem::take(&mut *lock(&self.0.queue.loans));
+        for job in loans.into_keys() {
+            let state = self.0.store.job(job).ok().flatten().map(|job| job.state);
+            if matches!(state, Some(JobState::Queued | JobState::Running | JobState::Paused)) {
+                self.set_state(job, JobState::Failed, Some(&from_site("программу закрыли")));
+            }
         }
     }
 
@@ -284,7 +323,12 @@ impl Core {
                 }
             }
         };
-        self.set_state(job.id, JobState::Failed, Some(&error.to_string()));
+        let mut text = error.to_string();
+        if matches!(error, Error::NoLender) {
+            lock(&self.0.queue.loans).remove(&job.id);
+            text = from_site(&text);
+        }
+        self.set_state(job.id, JobState::Failed, Some(&text));
     }
 
     /// `blame` — запомнить сбой плеера, чтобы в следующий раз взять другой.
@@ -294,21 +338,37 @@ impl Core {
             return Ok(());
         }
         let folder = self.folder(job)?;
-        // Ссылки живут недолго, поэтому берём свежую на каждую попытку.
-        let stream = tokio::select! {
-            () = stop.cancelled() => return Err(Error::Stopped),
-            stream = self.resolve(&job.title_id, job.number, job.voice.as_deref(), job.quality) => stream?,
+        let loan = lock(&self.0.queue.loans).get(&job.id).cloned();
+        let stream = match &loan {
+            Some(loan) => loan.stream(),
+            // Ссылки живут недолго, поэтому берём свежую на каждую попытку.
+            None => tokio::select! {
+                () = stop.cancelled() => return Err(Error::Stopped),
+                stream = self.resolve(&job.title_id, job.number, job.voice.as_deref(), job.quality) => stream?,
+            },
         };
+        let blame = blame && loan.is_none();
         tokio::fs::create_dir_all(&folder).await?;
         check_space(&folder, 0)?;
 
         let mut meter = Meter::new(self, job.id);
         let direct = stream.video.kind == VideoKind::Mp4;
-        let extension = if direct { "mp4" } else { "mkv" };
+        let extension = match &loan {
+            Some(loan) => &loan.extension,
+            None if direct => "mp4",
+            None => "mkv",
+        };
         let pieces = files::part(&folder, job.number, PIECES);
         let part = files::part(&folder, job.number, extension);
         let fetched = if direct {
-            self.fetch_file(&stream.video, &part, stop, &mut meter).await.map(|()| None)
+            let client = self.client();
+            let url = &stream.video.url;
+            let request = loan.as_ref().map_or_else(|| client.http().get(url), |loan| loan.http.get(url));
+            let update = |share, bytes| meter.update(share, bytes);
+            match self.fetch_file(request, &stream.video, &part, stop, update).await {
+                Err(Error::Site(_) | Error::Download(_)) if loan.is_some() => Err(Error::NoLender),
+                fetched => fetched.map(|()| None),
+            }
         } else {
             self.fetch_stream(&stream, &pieces, &part, stop, &mut meter).await
         };
@@ -328,13 +388,20 @@ impl Core {
             let _ = tokio::fs::remove_file(&part).await;
             // Среди кусочков есть испорченный, поэтому качаем все заново.
             remove_pieces(&pieces).await;
-            self.report_failure(&stream.player.host);
+            if loan.is_none() {
+                self.report_failure(&stream.player.host);
+            }
             return Err(error);
         }
         // Дальше останавливаться нельзя: файл готов, осталось его записать.
+        lock(&self.0.queue.loans).remove(&job.id);
         let previous = self.0.store.file(&job.title_id, job.number)?;
-        let target =
-            files::free_path(&folder, &files::episode_name(job.number), extension, previous.as_deref());
+        // По имени видно, что серия уже сжата: второй раз её не сжимаем.
+        let name = match &loan {
+            Some(loan) if loan.compressed => files::compressed_name(job.number),
+            _ => files::episode_name(job.number),
+        };
+        let target = files::free_path(&folder, &name, extension, previous.as_deref());
         tokio::fs::rename(&part, &target).await?;
         let _ = tokio::fs::remove_file(files::part(&folder, job.number, "etag")).await;
         remove_pieces(&pieces).await;
@@ -351,6 +418,11 @@ impl Core {
             let _ = tokio::fs::remove_file(previous).await;
         }
         self.write_note(&job.title_id);
+        if let Some(poster) = loan.and_then(|loan| loan.poster).filter(|_| files::poster(&folder).is_none())
+            && let Err(error) = files::save_poster(&folder, &poster)
+        {
+            tracing::warn!("постер хозяина: {error}");
+        }
         self.fetch_poster(&job.title_id, &folder).await;
         Ok(())
     }
@@ -459,7 +531,9 @@ impl Core {
         let part = |extension| files::part(&folder, job.number, extension);
         let mut size = 0;
         if part("etag").is_file() {
-            size += tokio::fs::metadata(part("mp4")).await.map_or(0, |meta| meta.len());
+            for extension in EXTENSIONS {
+                size += tokio::fs::metadata(part(extension)).await.map_or(0, |meta| meta.len());
+            }
         }
         if let Ok(mut entries) = tokio::fs::read_dir(part(PIECES)).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
@@ -471,19 +545,59 @@ impl Core {
         size
     }
 
+    /// Скачивает пакет обновления в `part`. Прерванный продолжится с места остановки, даже после перезапуска.
+    pub async fn fetch_package(
+        &self,
+        url: &str,
+        part: &Path,
+        progress: impl FnMut(Option<f64>),
+    ) -> Result<()> {
+        self.fetch_patiently(url, part, &RETRY_DELAYS, progress).await
+    }
+
+    async fn fetch_patiently(
+        &self,
+        url: &str,
+        part: &Path,
+        delays: &[Duration],
+        mut progress: impl FnMut(Option<f64>),
+    ) -> Result<()> {
+        let video = Video { url: url.into(), kind: VideoKind::Mp4, quality: 0, headers: Vec::new() };
+        let stop = CancellationToken::new();
+        let saved = async || tokio::fs::metadata(part).await.map_or(0, |meta| meta.len());
+        let (mut attempt, mut best) = (0, saved().await);
+        loop {
+            let client = self.client();
+            let load =
+                self.fetch_file(client.http().get(url), &video, part, &stop, |share, _| progress(share));
+            let Err(error) = load.await else { return Ok(()) };
+            // Сервер без докачки каждый раз шлёт файл с начала: это не продвижение.
+            let now = saved().await;
+            if now > best {
+                (best, attempt) = (now, 0);
+            }
+            let Some(delay) = delays.get(attempt).filter(|_| worth_retrying(&error)) else {
+                return Err(error);
+            };
+            attempt += 1;
+            tracing::warn!("загрузка пакета прервалась: {error}");
+            tokio::time::sleep(*delay).await;
+        }
+    }
+
     /// Обычный файл качаем сами, с продолжением с места остановки.
     async fn fetch_file(
         &self,
+        mut request: RequestBuilder,
         video: &Video,
         part: &Path,
         stop: &CancellationToken,
-        meter: &mut Meter<'_>,
+        mut progress: impl FnMut(Option<f64>, u64),
     ) -> Result<()> {
         let tag_file = part.with_extension("etag");
         let tag = tokio::fs::read_to_string(&tag_file).await.ok();
         let have = tokio::fs::metadata(part).await.map_or(0, |meta| meta.len());
 
-        let mut request = self.client().http().get(&video.url);
         for (name, value) in &video.headers {
             request = request.header(name, value);
         }
@@ -511,15 +625,17 @@ impl Core {
         let headers = response.headers();
         let strong =
             headers.get("etag").and_then(|tag| tag.to_str().ok()).filter(|tag| !tag.starts_with("W/"));
-        match strong.or_else(|| headers.get("last-modified").and_then(|date| date.to_str().ok())) {
-            Some(tag) => tokio::fs::write(&tag_file, tag).await?,
-            None => _ = tokio::fs::remove_file(&tag_file).await,
-        }
+        let tag = strong.or_else(|| headers.get("last-modified").and_then(|date| date.to_str().ok()));
         let mut options = tokio::fs::OpenOptions::new();
+        // Сначала убираем старое содержимое, потом меняем метку: иначе после сбоя к нему приклеился бы новый файл.
         let mut file = match done {
             0 => options.write(true).create(true).truncate(true).open(part).await?,
             _ => options.append(true).open(part).await?,
         };
+        match tag {
+            Some(tag) => tokio::fs::write(&tag_file, tag).await?,
+            None => _ = tokio::fs::remove_file(&tag_file).await,
+        }
         let mut body = response.bytes_stream();
         loop {
             let chunk = tokio::select! {
@@ -536,7 +652,7 @@ impl Core {
             };
             file.write_all(&chunk).await?;
             done += chunk.len() as u64;
-            meter.update(total.map(|total| done as f64 / total as f64), done);
+            progress(total.map(|total| done as f64 / total as f64), done);
         }
         file.flush().await?;
         file.sync_all().await?;
@@ -614,6 +730,11 @@ async fn remove_when_closed(path: &Path, stop: &CancellationToken) -> Result<()>
             () = tokio::time::sleep(Duration::from_secs(5)) => {}
         }
     }
+}
+
+/// Чем кончится повтор загрузки, которая шла от хозяина лобби.
+fn from_site(reason: &str) -> String {
+    format!("{reason}. Если повторить, серия скачается с сайта")
 }
 
 fn loading(running: &HashMap<i64, Running>) -> usize {
@@ -770,22 +891,79 @@ mod tests {
         format!("http://{address}/video.mp4")
     }
 
+    fn open_core(folder: &Path) -> Core {
+        let paths =
+            crate::Paths { data: folder.join("data"), library: folder.into(), ffmpeg: "ffmpeg".into() };
+        Core::open(paths).unwrap()
+    }
+
+    #[tokio::test]
+    async fn server_without_ranges_is_not_asked_forever() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use tokio::io::AsyncReadExt;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/package", listener.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::Relaxed);
+                let _ = socket.read(&mut [0; 4096]).await;
+                let half = b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n0123456789";
+                let _ = socket.write_all(half).await;
+            }
+        });
+        let folder = tempfile::tempdir().unwrap();
+        let core = open_core(folder.path());
+        let part = folder.path().join("9.0.0.part");
+        let delays = [Duration::from_millis(1); 3];
+        let load = core.fetch_patiently(&url, &part, &delays, |_| ());
+        assert!(tokio::time::timeout(Duration::from_secs(20), load).await.unwrap().is_err());
+        // Первая попытка продвинулась, остальные три — нет.
+        assert_eq!(asked.load(Ordering::Relaxed), 4);
+    }
+
+    #[tokio::test]
+    async fn old_part_is_emptied_before_the_new_tag() {
+        let folder = tempfile::tempdir().unwrap();
+        let core = open_core(folder.path());
+        let url = flaky_server(b"0123456789abcdefghij", ["\"new\"", "\"new\""]).await;
+        let video = Video { url, kind: VideoKind::Mp4, quality: 480, headers: Vec::new() };
+        let part = folder.path().join("Episode 01.part.mp4");
+        std::fs::write(&part, "старая серия").unwrap();
+        // На месте метки папка: записать её не выйдет, как при сбое в этот момент.
+        std::fs::create_dir(part.with_extension("etag")).unwrap();
+        assert!(
+            core.fetch_file(
+                core.client().http().get(&video.url),
+                &video,
+                &part,
+                &CancellationToken::new(),
+                |_, _| ()
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(std::fs::metadata(&part).unwrap().len(), 0);
+    }
+
     async fn download_twice(etags: [&'static str; 2]) -> Vec<u8> {
         let folder = tempfile::tempdir().unwrap();
-        let paths = crate::Paths {
-            data: folder.path().join("data"),
-            library: folder.path().into(),
-            ffmpeg: "ffmpeg".into(),
-        };
-        let core = Core::open(paths).unwrap();
+        let core = open_core(folder.path());
         let url = flaky_server(b"0123456789abcdefghij", etags).await;
         let video = Video { url, kind: VideoKind::Mp4, quality: 480, headers: Vec::new() };
         let part = folder.path().join("Episode 01.part.mp4");
         let stop = CancellationToken::new();
-        let mut meter = Meter::new(&core, 1);
-        assert!(core.fetch_file(&video, &part, &stop, &mut meter).await.is_err());
+        assert!(
+            core.fetch_file(core.client().http().get(&video.url), &video, &part, &stop, |_, _| ())
+                .await
+                .is_err()
+        );
         assert_eq!(std::fs::metadata(&part).unwrap().len(), 10);
-        core.fetch_file(&video, &part, &stop, &mut meter).await.unwrap();
+        core.fetch_file(core.client().http().get(&video.url), &video, &part, &stop, |_, _| ()).await.unwrap();
         std::fs::read(&part).unwrap()
     }
 
@@ -809,6 +987,73 @@ mod tests {
         core.save_settings(crate::Settings { compress: true, ..core.settings().unwrap() }).unwrap();
         let job = core.0.store.add_job(id, 1.0, None, 1080).unwrap().unwrap();
         (core.clone(), core.0.store.job(job).unwrap().unwrap(), path)
+    }
+
+    const ID: &str = "animego:/anime/1";
+
+    fn loan(url: String) -> Loan {
+        Loan {
+            number: 1.0,
+            url,
+            voice: "AniDUB".into(),
+            quality: 720,
+            extension: "mkv".into(),
+            compressed: true,
+            poster: Some(std::sync::Arc::new(vec![0xff, 0xd8, 0xff, 0])),
+            http: reqwest::Client::builder().no_proxy().build().unwrap(),
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "нужен ffmpeg"]
+    async fn episode_of_the_host_gets_into_the_library() {
+        let folder = tempfile::tempdir().unwrap();
+        let clip = folder.path().join("clip.mkv");
+        let made = std::process::Command::new("ffmpeg").args(CLIP).arg(&clip).output().unwrap();
+        assert!(made.status.success());
+        let data: &'static [u8] = std::fs::read(&clip).unwrap().leak();
+        let core = open_core(folder.path());
+        core.remember(ID, "Кэйон!", None, Some(2009), "").unwrap();
+        // Первый раз связь рвётся на середине, потом загрузка продолжается.
+        let url = flaky_server(data, ["\"one\"", "\"one\""]).await;
+        let mut events = core.events();
+        assert_eq!(core.save_loans(ID, vec![loan(url.clone())]).unwrap(), 1);
+        assert_eq!(core.save_loans(ID, vec![loan(url.clone())]).unwrap(), 0);
+        let done = async {
+            loop {
+                if let Ok(Event::Job { job }) = events.recv().await
+                    && matches!(job.state, JobState::Done | JobState::Failed)
+                {
+                    return job;
+                }
+            }
+        };
+        let job = tokio::time::timeout(Duration::from_secs(20), done).await.unwrap();
+        assert_eq!((job.state, job.error), (JobState::Done, None));
+        let title = core.library().unwrap().remove(0);
+        assert_eq!((title.title.as_str(), title.year), ("Кэйон!", Some(2009)));
+        assert!(title.poster_file.unwrap().ends_with("poster.jpg"));
+        assert!(title.episodes[0].path.ends_with("Episode 01.steamdeck.mkv"));
+        assert_eq!((title.episodes[0].voice.as_str(), title.episodes[0].quality), ("AniDUB", 720));
+        assert_eq!(std::fs::read(&title.episodes[0].path).unwrap(), data);
+        assert!(core.progress(ID, [1.0]).unwrap()[0].downloaded);
+        assert_eq!(core.save_loans(ID, vec![loan(url)]).unwrap(), 0);
+        assert!(lock(&core.0.queue.loans).is_empty());
+    }
+
+    /// Программу закрыли: после запуска она не качает с сайта то, что просили у хозяина.
+    #[tokio::test]
+    async fn unfinished_loan_waits_for_the_viewer() {
+        let folder = tempfile::tempdir().unwrap();
+        let core = open_core(folder.path());
+        core.remember(ID, "Кэйон!", None, None, "").unwrap();
+        let bad = Loan { extension: "../../a.exe".into(), ..loan(String::new()) };
+        assert_eq!(core.save_loans(ID, vec![bad]).unwrap(), 0);
+        core.save_loans(ID, vec![loan("http://127.0.0.1:1/".into())]).unwrap();
+        core.shutdown().await;
+        let job = core.jobs().unwrap().remove(0);
+        assert_eq!(job.state, JobState::Failed);
+        assert!(job.error.unwrap().contains("с сайта"));
     }
 
     const CLIP: [&str; 10] = [

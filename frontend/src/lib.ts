@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { message, type Hit, type List, type RoomView, type SourceResult } from './api'
+import { message, type Hit, type JobState, type List, type RoomView, type SourceResult } from './api'
 
 const places = ['search', 'lists', 'together', 'library', 'downloads', 'settings'] as const
 
@@ -31,6 +31,12 @@ export function plural(count: number, one: string, few: string, many: string): s
   const [last, tens] = [count % 10, count % 100]
   if (last === 1 && tens !== 11) return `${count} ${one}`
   return `${count} ${last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many}`
+}
+
+/** Есть ли в названии то, что набрали в поле отбора. */
+export const matches = (title: string, filter: string) => {
+  const clean = (text: string) => text.trim().toLowerCase().replaceAll('ё', 'е')
+  return clean(title).includes(clean(filter))
 }
 
 export const episodes = (count: number) => plural(count, 'серия', 'серии', 'серий')
@@ -134,3 +140,13 @@ export function newsOf(old: RoomView | null, view: RoomView): Omit<Line, 'key'>[
   }
   return news.map((text) => ({ from: null, name: '', text }))
 }
+
+/** Не выпускает каплю за стенки: по инерции она проскакивает чуть дальше цели. */
+export const within = (left: number, right: number, start: number, end: number): [number, number] => [Math.max(start, left), Math.min(end, right)]
+
+/** Номер ближайшей к `at` точки. */
+export const nearest = (points: number[], at: number): number =>
+  points.reduce((best, point, index) => (Math.abs(point - at) < Math.abs(points[best] - at) ? index : best), 0)
+
+/** Серия ещё в загрузках. Неудавшуюся можно поставить снова, например с другой озвучкой. */
+export const isWaiting = ({ state }: { state: JobState }) => state !== 'done' && state !== 'failed'

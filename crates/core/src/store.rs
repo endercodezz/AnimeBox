@@ -96,6 +96,8 @@ pub struct LibraryEpisode {
     pub watched: bool,
     /// Файл на месте. Если диск отключён, запись остаётся.
     pub available: bool,
+    #[serde(skip)]
+    pub path: PathBuf,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -204,6 +206,22 @@ impl Store {
                 title.description,
                 title.episodes.len() as i64
             ],
+        )?;
+        Ok(())
+    }
+
+    /// Если аниме уже известно, ничего не меняет.
+    pub fn remember_title(
+        &self,
+        id: &str,
+        title: &str,
+        poster: Option<&str>,
+        year: Option<u16>,
+        description: &str,
+    ) -> Result<()> {
+        lock(&self.0).execute(
+            "INSERT INTO title (id, title, poster, year, description) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
+            params![id, title, poster, year, description],
         )?;
         Ok(())
     }
@@ -451,6 +469,7 @@ impl Store {
                 duration: row.get(11)?,
                 watched: row.get(12)?,
                 available: false,
+                path: PathBuf::new(),
             };
             if titles.last().is_none_or(|title| title.id != id) {
                 titles.push(LibraryTitle {
@@ -480,6 +499,7 @@ impl Store {
                 if index == 0 {
                     title.poster_file = path.parent().and_then(files::poster);
                 }
+                episode.path = path;
             }
         }
         Ok(titles)

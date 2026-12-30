@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     discord::Discord,
+    lan::Lan,
     player::{Player, PlayerEvent},
 };
 
@@ -42,6 +43,9 @@ pub fn rooms(app: &AppHandle) -> Rooms {
             Event::Closed { .. } => Some(0),
             Event::Chat { .. } => None,
         };
+        if let (Event::Closed { .. }, Some(lan)) = (&event, window.try_state::<Lan>()) {
+            lan.forget();
+        }
         if let (Some(company), Some(discord)) = (company, window.try_state::<Discord>()) {
             discord.company(company);
         }

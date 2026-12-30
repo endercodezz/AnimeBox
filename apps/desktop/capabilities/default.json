@@ -1,1 +1,1 @@
-{ "identifier": "default", "windows": ["main"], "permissions": ["core:default", "core:window:allow-set-fullscreen"] }
+{ "identifier": "default", "windows": ["main"], "permissions": ["core:default", "core:window:allow-set-fullscreen", "core:window:allow-set-theme"] }

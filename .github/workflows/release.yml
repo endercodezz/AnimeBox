@@ -1,12 +1,12 @@
 name: Release
 
-# Тег vX.Y.Z публикует релиз, vX.Y.Z-суффикс — предварительный.
-# Без тега пакеты собираются и проверяются, но остаются артефактами запуска.
+# Пакеты собираются на main и остаются артефактами запуска. Тег vX.Y.Z их не пересобирает, а публикует готовые с того же
+# коммита. vX.Y.Z-суффикс — предварительный релиз.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['apps/desktop/**', 'crates/server/**', 'crates/together/**', 'xtask/**', 'Cargo.lock', '.github/workflows/release.yml', '.github/actions/**']
+    paths: ['apps/desktop/**', 'crates/lan/**', 'crates/server/**', 'crates/together/**', 'xtask/**', 'Cargo.lock', '.github/workflows/release.yml', '.github/actions/**']
     tags: ['v*']
 
 permissions:
@@ -26,11 +26,8 @@ env:
   DISCORD_APPLICATION_ID: ${{ vars.DISCORD_APPLICATION_ID }}
 
 jobs:
-  checks:
-    if: startsWith(github.ref, 'refs/tags/')
-    uses: ./.github/workflows/ci.yml
-
   build:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,15 +51,11 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
-      - uses: actions/cache@v4
+      # Ключ не зависит от Cargo.lock целиком: после смены версии зависимости берутся из прошлой сборки.
+      # Другие ветки кэш main видят, а свой не сохраняют: места на всех не хватает.
+      - uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            !target/dist
-            !target/release/bundle
-          key: release-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
       - name: Linux packages
         if: runner.os == 'Linux'
@@ -121,9 +114,9 @@ jobs:
             target/dist/AnimeBox-*.AppImage
           if-no-files-found: error
 
-  # Только при выпуске и ручном запуске: на обычных коммитах код для macOS проверяет ci.yml.
+  # В PR код для macOS проверяет ci.yml, здесь собирается пакет.
   macos:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -142,15 +135,9 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
-      - uses: actions/cache@v4
+      - uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            !target/dist
-            !target/release/bundle
-          key: release-macos-${{ hashFiles('Cargo.lock') }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
       - uses: ./.github/actions/libmpv
 
@@ -205,9 +192,7 @@ jobs:
 
   # Образ сервера: https://github.com/endercodezz/AnimeBox/pkgs/container/animebox-server
   server:
-    needs: [checks, build, macos]
-    # Без тега checks и macos пропускаются, а собрать и проверить образ всё равно надо.
-    if: ${{ !cancelled() && !failure() }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -230,11 +215,9 @@ jobs:
 
       # Отправляет образ задача publish, когда релиз уже создан.
       - name: Save the image
-        if: startsWith(github.ref, 'refs/tags/v')
         run: docker save "$IMAGE" | gzip > server-image.tar.gz
 
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: server-image
           path: server-image.tar.gz
@@ -242,23 +225,57 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [checks, build, macos, server]
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     permissions:
+      actions: read
       contents: write
       packages: write
     steps:
       - uses: actions/checkout@v5
+
+      # Тег обычно ставят сразу после слияния, когда проверки и сборка на main ещё идут.
+      - name: Wait for the checks and the packages from main
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed() {
+            for attempt in {1..200}; do
+              # Сбой GitHub на одной из попыток ничего не значит.
+              run=$(gh run list --workflow "$1" --branch main --commit "$GITHUB_SHA" --limit 1 \
+                --json databaseId,status,conclusion --jq '.[0] | "\(.databaseId) \(.status) \(.conclusion)"') || run=
+              case "$run" in
+                *' completed success') echo "${run%% *}"; return ;;
+                *' completed '*) echo "$1 на main закончился не успехом: $run" >&2; return 1 ;;
+              esac
+              # Запуск появляется через несколько секунд после слияния. Нет его и через пять минут — уже не будет.
+              if [ "$attempt" -gt 10 ] && [[ "$run" != *' '*' '* || "$run" == null* ]]; then
+                echo "Для этого коммита нет запуска $1 на main: запустите его вручную и повторите" >&2
+                return 1
+              fi
+              sleep 30
+            done
+            echo "$1 на main так и не закончился" >&2
+            return 1
+          }
+          passed ci.yml
+          packages=$(passed release.yml)
+          echo "run=$packages" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v4
         with:
           pattern: packages-*
           path: packages
           merge-multiple: true
+          run-id: ${{ steps.main.outputs.run }}
+          github-token: ${{ github.token }}
 
       - uses: actions/download-artifact@v4
         with:
           name: server-image
+          run-id: ${{ steps.main.outputs.run }}
+          github-token: ${{ github.token }}
 
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable

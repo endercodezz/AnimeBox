@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use scraper::Html;
+use scraper::{ElementRef, Html};
 use serde::Deserialize;
 
 use super::{attribute, element_text, first, non_empty, number, plain_text, select};
@@ -67,12 +67,17 @@ fn parse_search(page: &str) -> Result<Vec<Hit>> {
             key: link.attr("href").ok_or(Error::Parse("поиск AnimeGO"))?.replace(BASE, ""),
             title: element_text(link).ok_or(Error::Parse("поиск AnimeGO"))?,
             original: first(item, ".ani-grid__item-body > .fw-lighter").and_then(element_text),
-            poster: attribute(item, ".image__img", "src"),
+            poster: poster(item),
             year: details.iter().find_map(|text| text.parse().ok()),
             kind: details.into_iter().find(|text| text.parse::<u16>().is_err()),
         });
     }
     Ok(hits)
+}
+
+/// Исходный постер: уменьшенный мутный, а исходный и сам невелик.
+fn poster(item: ElementRef<'_>) -> Option<String> {
+    attribute(item, ".image__img", "src").map(|url| url.replace("/v/250x350/", "/"))
 }
 
 /// Верхняя карусель главной страницы. Сезон в её названии сайт меняет сам.
@@ -85,8 +90,7 @@ fn parse_home(page: &str) -> Result<Shelf> {
             key: link.attr("href").ok_or(Error::Parse("главная AnimeGO"))?.replace(BASE, ""),
             title: element_text(link).ok_or(Error::Parse("главная AnimeGO"))?,
             original: first(item, ".ani-grid__item-body > .fw-lighter").and_then(element_text),
-            // Нужен исходный постер, а не уменьшенный: он идёт на всю высоту окна.
-            poster: attribute(item, ".image__img", "src").map(|url| url.replace("/v/250x350/", "/")),
+            poster: poster(item),
             year: None,
             kind: None,
         };
